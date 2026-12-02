@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import type { AccountRecord, Book } from '../types';
+import { categoryTotals, filterRecords, tagTotals } from '../utils/records';
+
+const book: Book = {
+  id: 'book-a',
+  name: '测试',
+  currency: 'CNY',
+  budget: '0',
+  tags: ['日常'],
+  categories: [
+    { id: 'parent', name: '服饰' },
+    { id: 'child', name: '鞋靴', parent_id: 'parent' },
+  ],
+};
+
+function record(partial: Partial<AccountRecord>): AccountRecord {
+  return {
+    id: partial.id || 'r1',
+    book_id: 'book-a',
+    type: 'expense',
+    title: '运动鞋',
+    amount: '500',
+    currency: 'CNY',
+    date: '2026-11-18',
+    tags: [],
+    images: [],
+    ...partial,
+  };
+}
+
+describe('账本与分类隔离', () => {
+  const records = [
+    record({ id: 'a1', category_id: 'child', tags: ['日常'] }),
+    record({ id: 'a2', book_id: 'book-b', category_id: 'child', tags: ['日常'] }),
+  ];
+
+  it('筛选绝不串入其他账本', () => {
+    expect(filterRecords(records, 'book-a', {}, book.categories).map((item) => item.id)).toEqual(['a1']);
+    expect(filterRecords(records, 'book-b', {}, book.categories).map((item) => item.id)).toEqual(['a2']);
+  });
+
+  it('父分类下钻包含子类但不会重复累加', () => {
+    expect(filterRecords(records, 'book-a', { category_id: 'parent' }, book.categories)).toHaveLength(1);
+    expect(categoryTotals([records[0]], book)[0].amount).toBe('500');
+  });
+
+  it('一笔多标签只贡献一次真实支出', () => {
+    const tagged = record({ tags: ['日常', '运动'] });
+    expect(tagTotals([tagged], 'book-a')).toHaveLength(2);
+    expect(categoryTotals([tagged], book)[0].amount).toBe('500');
+  });
+});

@@ -1,0 +1,237 @@
+export type RecordType = 'expense' | 'income' | 'transfer' | 'refund';
+export type AccountType = 'cash' | 'bank' | 'wallet' | 'credit' | 'asset';
+
+export interface Category {
+  id: string;
+  name: string;
+  icon?: string;
+  color?: string;
+  parent_id?: string | null;
+}
+
+export interface Book {
+  id: string;
+  name: string;
+  currency: string;
+  categories: Category[];
+  tags: string[];
+  budget: string;
+}
+
+export interface Account {
+  id: string;
+  book_id: string;
+  name: string;
+  type: AccountType;
+  currency: string;
+  opening_balance: string;
+  credit_limit: string;
+  balance: string;
+  available_credit: string;
+}
+
+export interface RecordItem {
+  title: string;
+  amount: string;
+  category_id?: string;
+  tags?: string[];
+}
+
+export interface RecordInput {
+  id?: string;
+  type: RecordType;
+  title: string;
+  amount: string;
+  currency: string;
+  date: string;
+  account_id?: string | null;
+  to_account_id?: string | null;
+  to_amount?: string | null;
+  category_id?: string | null;
+  tags: string[];
+  items?: RecordItem[];
+  images: string[];
+  merchant?: string;
+  note?: string;
+  refund_of?: string | null;
+  source_id?: string | null;
+}
+
+export interface AccountRecord extends RecordInput {
+  id: string;
+  book_id: string;
+}
+
+export interface Candidate extends RecordInput {
+  id: string;
+  source_id: string;
+  uncertain: string[];
+  duplicate_id?: string | null;
+  mergedSourceIds?: string[];
+}
+
+export interface RecognitionTask {
+  id: string;
+  book_id: string;
+  status: 'queued' | 'processing' | 'done' | 'failed';
+  images: string[];
+  note: string;
+  result: Candidate[];
+  error: string | null;
+  created_at: string;
+}
+
+export interface CategorySummary {
+  id: string;
+  name: string;
+  amount: string;
+  count: number;
+  parent_id?: string | null;
+}
+
+export interface TagSummary {
+  name: string;
+  amount: string;
+  count: number;
+}
+
+export interface TrendPoint {
+  date: string;
+  income: string;
+  expense: string;
+}
+
+export interface Summary {
+  income: string;
+  expense: string;
+  balance: string;
+  budget: string;
+  budget_remaining: string;
+  currency: string;
+  count: number;
+  categories: CategorySummary[];
+  tags: TagSummary[];
+  trend: TrendPoint[];
+  other_currencies: { currency: string; income: string; expense: string }[];
+}
+
+export interface AiSettings {
+  ai_base_url: string;
+  ai_api_key: string;
+  ai_key_set: boolean;
+  ai_model: string;
+  ai_provider: 'direct' | 'magpie';
+  magpie_url: string;
+  magpie_admin_key?: string;
+  magpie_admin_key_set?: boolean;
+  magpie_workbuddy_agent?: string;
+}
+
+export interface RecordQuery {
+  start?: string;
+  end?: string;
+  query?: string;
+  type?: RecordType;
+  account_id?: string;
+  category_id?: string;
+  tag?: string;
+}
+
+export interface ImportPreview {
+  session_id: string;
+  sheets: string[];
+  sheet: string;
+  rows: RecordInput[];
+  warnings: string[];
+  errors: { row: number; error: string }[];
+}
+
+export interface ImportResult {
+  imported: number;
+  skipped: number;
+  warnings: string[];
+}
+
+export interface MagpieStatus {
+  connected: boolean;
+  version?: string;
+  management: boolean;
+  message: string;
+  manager_url: string;
+}
+
+export interface MagpieProvider {
+  id: string;
+  name: string;
+  type: 'preset' | 'subscription' | 'plugin' | 'custom' | string;
+  status: 'ready' | 'off' | 'error' | 'not_ready' | string;
+}
+
+export interface WorkBuddyCapability {
+  detected: boolean;
+  agent_id?: string;
+  plugin: boolean;
+  package?: string;
+}
+
+export interface WorkBuddyAuth {
+  supported: boolean;
+  id?: string;
+  agent_id?: string;
+  url?: string;
+  code?: string;
+  state?: string;
+  paste_callback?: boolean;
+  paste_code?: boolean;
+  instructions?: string;
+  message: string;
+}
+
+export interface MagpieRoute {
+  id: string;
+  name: string;
+  model: string;
+  provider_id: string;
+  members: string[];
+  routing?: string;
+  affinity?: string;
+}
+
+export interface SharedImage {
+  name: string;
+  mime: string;
+  data: string;
+}
+
+export interface AppPreferences {
+  serverUrl: string;
+  accessKey: string;
+  theme: string;
+  selectedBookId: string;
+  demoMode: boolean;
+}
+
+export type MainPage = 'home' | 'records' | 'report' | 'settings';
+export type PageName =
+  | MainPage
+  | 'record'
+  | 'recognition'
+  | 'books'
+  | 'accounts'
+  | 'taxonomy'
+  | 'budget'
+  | 'reminder'
+  | 'server'
+  | 'ai'
+  | 'magpie'
+  | 'import'
+  | 'export'
+  | 'backup'
+  | 'theme'
+  | 'about';
+
+export interface Route {
+  name: PageName;
+  id?: string;
+  recordPreset?: Partial<RecordQuery>;
+}

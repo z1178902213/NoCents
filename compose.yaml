@@ -1,0 +1,16 @@
+services:
+  jianzhang:
+    build: .
+    image: jianzhang:local
+    ports:
+      - "8317:8080"
+    volumes:
+      - ./data:/data
+    environment:
+      TZ: Asia/Shanghai
+      DATA_DIR: /data
+      WEB_DIST: /app/web_dist
+      ACCESS_KEY: ${ACCESS_KEY:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped

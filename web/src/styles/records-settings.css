@@ -1,0 +1,75 @@
+/* Hallmark · shape: app screen · genre: editorial · theme: brand · redesign: full · scope: app · v2.0.0 */
+/* Hallmark · pre-emit critique: enlarged photos and readable amounts share a mobile ledger row, with metadata below. */
+.record-groups { gap: var(--space-md); }
+.record-groups .record-card { overflow: hidden; border: 0; border-radius: 16px; background: var(--card); }
+.record-card .record-row { display: grid; grid-template-columns: 76px minmax(0, 1fr); column-gap: var(--space-sm); align-items: center; width: 100%; min-height: 96px; padding: 10px var(--space-sm); border: 0; border-bottom: 1px solid var(--line); background: var(--card); text-align: left; }
+.record-card .record-row:last-child { border-bottom: 0; }
+.record-card .record-row:hover { background: var(--surface-hover); }
+.record-card .record-row:active { background: var(--accent-soft); }
+.record-row .record-thumbnail { width: 76px; height: 76px; border: 0; border-radius: 12px; background: var(--surface-inset); object-fit: cover; }
+.record-row .category-tile, .settings-page .settings-item-icon, .settings-page .book-mark { --entry-tone: var(--tone-neutral); --entry-tone-soft: var(--tone-neutral-soft); color: var(--entry-tone); background: var(--entry-tone-soft); }
+.record-row .category-tile { justify-self: center; width: 68px; height: 68px; flex: 0 0 auto; border-radius: 16px; }
+.record-row .tone-food, .settings-page .tone-food { --entry-tone: var(--tone-food); --entry-tone-soft: var(--tone-food-soft); }
+.record-row .tone-transport, .settings-page .tone-transport { --entry-tone: var(--tone-transport); --entry-tone-soft: var(--tone-transport-soft); }
+.record-row .tone-shopping, .settings-page .tone-shopping { --entry-tone: var(--tone-shopping); --entry-tone-soft: var(--tone-shopping-soft); }
+.record-row .tone-home, .settings-page .tone-home { --entry-tone: var(--tone-home); --entry-tone-soft: var(--tone-home-soft); }
+.record-row .tone-health, .settings-page .tone-health { --entry-tone: var(--tone-health); --entry-tone-soft: var(--tone-health-soft); }
+.record-row .tone-leisure, .settings-page .tone-leisure { --entry-tone: var(--tone-leisure); --entry-tone-soft: var(--tone-leisure-soft); }
+.record-row .tone-neutral, .settings-page .tone-neutral { --entry-tone: var(--tone-neutral); --entry-tone-soft: var(--tone-neutral-soft); }
+.record-row .record-row-copy { min-width: 0; gap: var(--space-2xs); }
+.record-row .record-title-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; min-width: 0; gap: var(--space-xs); }
+.record-title-text { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2xs); min-width: 0; }
+.record-title-text > strong { min-width: 0; overflow: hidden; font-size: 21px; font-weight: 600; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.record-row .type-label { flex: 0 0 auto; padding: 1px 6px; font-size: 19px; line-height: 1.3; }
+.record-row .record-subtitle { display: flex; align-items: center; min-width: 0; gap: var(--space-sm); overflow: hidden; color: var(--muted); font-size: 19px; line-height: 1.4; white-space: nowrap; }
+.record-row .record-subtitle > span:not(.visually-hidden) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.record-row .record-transfer-arrow { flex: 0 0 auto; color: var(--subtle); }
+.record-row .record-tags { display: flex; min-width: 0; gap: 6px; overflow: hidden; color: var(--muted); font-size: 19px; line-height: 1.3; white-space: nowrap; }
+.record-row .record-tag { flex: 0 1 auto; min-width: 0; max-width: 12ch; padding: 1px 7px; overflow: hidden; border-radius: 6px; background: var(--page); color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+.record-row .record-amount:not(.large) { justify-self: end; min-width: max-content; max-width: none; overflow: visible; font-family: var(--font-numeral); font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.25; letter-spacing: -.02em; white-space: nowrap; }
+.record-row.has-long-amount .record-title-line { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.record-row.has-long-amount .record-amount:not(.large) { min-width: 0; max-width: 100%; justify-self: start; white-space: normal; overflow-wrap: anywhere; }
+.record-groups .record-day-heading { flex-wrap: wrap; gap: var(--space-2xs) var(--space-xs); margin-bottom: var(--space-xs); }
+.record-groups .record-day-heading h2 { font-size: 21px; }
+.record-groups .record-day-heading > span { color: var(--muted); font-family: var(--font-numeral); font-size: 19px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.record-day-totals { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2xs) var(--space-sm); }
+.record-day-totals > span { overflow-wrap: anywhere; }
+.records-page .header-book-name { font-size: 19px; }
+.records-page .month-navigation.compact { gap: var(--space-2xs); }
+.records-page .month-navigation.compact .icon-button { width: 44px; height: 44px; }
+.records-page .month-text-button { min-height: 44px; font-size: 21px; }
+.records-page .search-toolbar { gap: var(--space-xs); margin: var(--space-xs) 0 var(--space-2xs); }
+.records-page .search-box { min-width: 0; min-height: 48px; padding-left: var(--space-sm); border: 0; border-radius: 12px; background: var(--card); }
+.records-page .search-box > svg { flex: 0 0 auto; }
+.records-page .search-box input { min-width: 0; min-height: 46px; background: transparent; font-size: 19px; }
+.records-page .search-toolbar > .icon-button { width: 48px; height: 48px; border: 0; background: var(--card); }
+.records-page .filter-count { min-width: 22px; height: 22px; padding: 0 var(--space-2xs); font-size: 19px; }
+.records-page .list-summary { min-height: 40px; padding: 0 var(--space-3xs); font-size: 19px; }
+.records-page .list-summary > span { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.records-date-filter { color: var(--accent); }
+.records-page .list-summary .text-button { min-height: 44px; }
+.records-page .records-empty { border: 0; background: var(--card); }
+.records-filter-panel .filter-chip-grid button { min-height: 44px; border-color: var(--line); background: var(--card); font-size: 19px; }
+.records-filter-panel .filter-chip-grid button.selected { border-color: var(--accent); background: var(--accent-soft); }
+.record-card .record-row:focus-visible, .records-page .month-text-button:focus-visible, .records-page .search-toolbar .icon-button:focus-visible, .records-page .list-summary .text-button:focus-visible, .records-filter-panel button:focus-visible, .settings-page .current-book-card:focus-visible, .settings-page .settings-entry:focus-visible, .settings-page .settings-demo-exit .button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.settings-page .current-book-card { min-height: 76px; margin-bottom: var(--space-xs); padding: var(--space-sm) var(--space-md); gap: var(--space-sm); border: 0; border-radius: 16px; background: var(--card); text-align: left; }
+.settings-page .current-book-card:hover { background: var(--surface-hover); }
+.settings-page .book-mark { width: 44px; height: 44px; border-radius: 12px; }
+.settings-page .current-book-copy { flex: 1; min-width: 0; gap: var(--space-3xs); }
+.settings-page .current-book-copy > strong { overflow: hidden; font-size: 22px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+.settings-page .current-book-copy > span { overflow: hidden; color: var(--muted); font-size: 19px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.settings-page .current-book-card > svg { flex: 0 0 auto; color: var(--subtle); }
+.settings-page .settings-demo-exit { display: flex; align-items: center; justify-content: space-between; min-height: 56px; margin-bottom: var(--space-xs); padding: var(--space-xs) var(--space-sm); gap: var(--space-sm); border-radius: 14px; background: var(--warning-bg); color: var(--warning-text); font-size: 19px; }
+.settings-page .settings-demo-exit > span { min-width: 0; }
+.settings-page .settings-demo-exit .button { flex: 0 0 auto; min-height: 44px; margin: 0; }
+.settings-page .settings-group { margin-top: var(--space-md); }
+.settings-page .settings-group > h2 { margin: 0 var(--space-3xs) var(--space-xs); color: var(--muted); font-size: 19px; font-weight: 600; line-height: 1.4; }
+.settings-page .settings-list { margin-bottom: 0; overflow: hidden; border: 0; border-radius: 16px; background: var(--card); }
+.settings-page .settings-list > .settings-entry { width: 100%; min-height: 60px; padding: var(--space-xs) var(--space-sm); gap: var(--space-sm); border: 0; border-bottom: 1px solid var(--line); background: var(--card); text-align: left; }
+.settings-page .settings-list > .settings-entry:last-child { border-bottom: 0; }
+.settings-page .settings-list > .settings-entry:hover { background: var(--surface-hover); }
+.settings-page .settings-list > .settings-entry:active { background: var(--accent-soft); }
+.settings-page .settings-item-icon { width: 36px; height: 36px; flex: 0 0 auto; border-radius: 10px; }
+.settings-page .settings-item-icon svg { width: 23px; height: 23px; }
+.settings-page .settings-entry-label { flex: 1; min-width: 0; overflow: hidden; font-size: 21px; font-weight: 500; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.settings-page .settings-entry > svg { flex: 0 0 auto; color: var(--subtle); }

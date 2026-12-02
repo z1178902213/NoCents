@@ -1,0 +1,23 @@
+import { describe, expect, it } from 'vitest';
+import { compareAmounts, formatMoney, isPositiveAmount, subtractAmounts, sumAmounts } from '../utils/money';
+
+describe('金额格式与精确计算', () => {
+  it('格式化千分位和正负号', () => {
+    expect(formatMoney('12800', 'CNY')).toBe('¥12,800.00');
+    expect(formatMoney('4680.5', 'CNY')).toBe('¥4,680.50');
+    expect(formatMoney('20', 'CNY', { sign: true })).toBe('+¥20.00');
+  });
+
+  it('十进制相加不经过浮点计算', () => {
+    expect(sumAmounts(['0.1', '0.2', '500.00'])).toBe('500.3');
+    expect(sumAmounts(['12800.00', '0.005'])).toBe('12800.005');
+    expect(subtractAmounts('10.00', '0.01')).toBe('9.99');
+  });
+
+  it('金额为空或零时不可作为有效正金额', () => {
+    expect(isPositiveAmount('')).toBe(false);
+    expect(isPositiveAmount('0.00')).toBe(false);
+    expect(isPositiveAmount('0.01')).toBe(true);
+    expect(compareAmounts('2.10', '2.1')).toBe(0);
+  });
+});

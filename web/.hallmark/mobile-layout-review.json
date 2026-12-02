@@ -1,0 +1,19 @@
+{
+  "date": "2026-12-02",
+  "scope": "Phone layout: Home, Records, Recognition, Settings, shared image viewer and central navigation",
+  "review": {
+    "type": "independent general-purpose visual and source review",
+    "initialDisposition": "fix",
+    "findings": [
+      {"finding": "Mixed-currency daily headers omit other currencies", "status": "fixed", "verification": "Browser fixture failed, then passed with CNY and USD separately displayed"},
+      {"finding": "Home and Records have different ordering", "status": "fixed", "verification": "Browser comparison failed, then passed after sharing filterRecords ordering"},
+      {"finding": "Recognition receipts too small and cropped without inspection", "status": "fixed", "verification": "Viewer assertion failed, then passed with 88px contain thumbnails and shared full image viewer"}
+    ],
+    "additionalFix": "Shared draft blob URLs survive closing and reopening the viewer; image decoding regression failed then passed",
+    "verificationScript": "scripts/review_mobile_fixes.cjs",
+    "reReview": "Not requested; corrections verified by focused regressions and screenshots",
+    "userFeedback": "User explicitly approved current phone layout: 666，终于上道了，是该这样的。"
+  },
+  "hallmarkWarningResponse": "F3: short app titles keep predictable wrapping on Android WebView110; no claim of global text-wrap balance. 28a: shared SmartImage serves offscreen ledger and gallery thumbnails; treating its first source occurrence as a marketing LCP hero is not applicable. Actual Android image decoding and visible photos were checked.",
+  "materials": "Screenshots use tracked synthetic ledgers, prototype product photographs and a synthetic receipt. Review fixtures stay inside browser responses, with no model call or ledger write."
+}

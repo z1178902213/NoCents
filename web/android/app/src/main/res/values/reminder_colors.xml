@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="reminder_income">#19734F</color>
+    <color name="reminder_expense">#B54046</color>
+</resources>

@@ -1,0 +1,35 @@
+render tier: 5 screenshots in d:\Projects\AI_Account\web\.hallmark\shots (1280x800, 1440x900, 1920x1080 folds; 1440 and 375 full pages)
+src\components\Images.tsx
+  WARN 28a :37 lazy-loaded first image (likely LCP) | fix: fetchpriority=high on the LCP element
+src\styles\home-refresh.css
+  WARN F3 :11 no text-wrap: balance on any display head (9 head rule(s), e.g. h1) | fix: Add text-wrap: balance to h1/h2-level heads
+src\styles\recognition-refresh.css
+  WAIVED 24b :62 padding-inline: 10px (off the 4px scale) on .recognition-page .recognition-add-image
+  WAIVED 24b :73 padding: 6px var(--space-3xs) (off the 4px scale) on .recognition-note > summary
+  WAIVED 24b :148 padding: 14px 0 (off the 4px scale) on .recognition-page .recognition-processing
+  WAIVED 24b :203 margin-top: 3px (off the 4px scale) on .recognition-page .recognition-processing-copy p
+  WAIVED 24b :215 margin: var(--space-md) 0 10px (off the 4px scale) on .recognition-page .candidate-toolbar
+  WAIVED 24b :243 gap: 10px (off the 4px scale) on .recognition-page .candidate-list
+  WAIVED 24b :297 gap: 10px (off the 4px scale) on .recognition-page .candidate-main
+  WAIVED 24b :308 gap: 7px (off the 4px scale) on .recognition-page .candidate-main > .candidate-title
+  WAIVED 24b :340 gap: 7px (off the 4px scale) on .recognition-page .candidate-images
+  WAIVED 24b :368 gap: 6px 10px (off the 4px scale) on .recognition-page .candidate-meta
+  WAIVED 24b :380 gap: 6px (off the 4px scale) on .recognition-page .candidate-meta > .candidate-category
+  WAIVED 24b :402 padding: 3px 9px (off the 4px scale) on .recognition-page .candidate-tags > span
+  WAIVED 24b :415 gap: 7px (off the 4px scale) on .recognition-page .uncertain-line
+  WAIVED 24b :416 margin: 0 0 6px (off the 4px scale) on .recognition-page .uncertain-line
+  WAIVED 24b :425 margin-top: 6px (off the 4px scale) on .recognition-page .duplicate-box
+  WAIVED 24b :426 padding: 10px 0 0 (off the 4px scale) on .recognition-page .duplicate-box
+  WAIVED 24b :430 gap: 7px (off the 4px scale) on .recognition-page .duplicate-box
+  WAIVED 24b :443 gap: 6px (off the 4px scale) on .duplicate-label
+  WAIVED 24b :456 gap: var(--space-3xs) 6px (off the 4px scale) on .duplicate-actions
+  WAIVED 24b :489 margin: 14px calc(-1 * var(--space-… (off the 4px scale) on .recognition-page .recognition-submit-bar
+  WAIVED 24b :490 padding: 10px var(--space-md) max(va… (off the 4px scale) on .recognition-page .recognition-submit-bar
+src\styles\records-settings.css
+  WAIVED 24b :5 padding: 10px var(--space-sm) (off the 4px scale) on .record-card .record-row
+  WAIVED 24b :23 padding: 1px 6px (off the 4px scale) on .record-row .type-label
+  WAIVED 24b :27 gap: 6px (off the 4px scale) on .record-row .record-tags
+  WAIVED 24b :28 padding: 1px 7px (off the 4px scale) on .record-row .record-tag
+http://127.0.0.1:5173
+  WAIVED 39b :1 [1440px] control height outside 32 to 52px: button.monthly-spend 66px, button.record-row 93px, button.record-row 92px
+sloplint: 0 FAIL, 2 WARN, 26 WAIVED across 9 file(s) and 1 URL(s).

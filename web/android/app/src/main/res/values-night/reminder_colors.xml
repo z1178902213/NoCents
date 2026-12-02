@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The Android notification shade follows system appearance independently of the app. -->
+    <color name="reminder_income">#75D8AA</color>
+    <color name="reminder_expense">#FFB4AB</color>
+</resources>

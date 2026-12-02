@@ -1,0 +1,28 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { connect, screenshot, root } = require('./android-driver.cjs');
+let browser;
+(async () => {
+  const session = JSON.parse(fs.readFileSync(path.join(root, 'artifacts/android-session.json'), 'utf8'));
+  const linked = await connect();
+  browser = linked.browser;
+  const page = linked.page;
+  await page.getByRole('heading', { name: '确认识别结果', exact: true }).waitFor({ timeout: 240000 });
+  assert.equal(await page.locator('.recognition-thumbnails img').count(), 2);
+  assert.equal(await page.locator('.candidate-card').count(), 1);
+  const prefix = `http://127.0.0.1:8317/api/books/${session.id}`;
+  const records = await (await fetch(prefix + '/records')).json();
+  assert.equal(records.length, 1, 'Sharing only prepares a candidate');
+  const duplicate = page.getByText('可能已记录', { exact: true });
+  await duplicate.waitFor();
+  screenshot('android-share-received');
+  await page.getByRole('button', { name: '补充图片到旧记录', exact: true }).click();
+  await page.getByText('没有待提交的候选，已提交或移除的内容不会重复入账。', { exact: true }).waitFor();
+  const after = await (await fetch(prefix + '/records')).json();
+  assert.equal(after.length, 1);
+  assert.equal(after[0].id, records[0].id);
+  assert.equal((await (await fetch(prefix + '/summary')).json()).expense, '500.00');
+  fs.writeFileSync(path.join(root, 'artifacts/android-share.json'), JSON.stringify({ coldStart: true, systemGalleryMultipleShare: true, images: 2, duplicateDetected: true, appendKeptRecordCount: 1, expense: '500.00' }, null, 2));
+  console.log('PASS: system gallery multi-share cold-started Android, detected duplicate, appended images without another expense.');
+})().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => { await browser?.close(); });

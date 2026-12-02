@@ -1,0 +1,528 @@
+/* Hallmark · shape: app screen · genre: editorial · theme: brand · redesign: full · scope: app · v2.0.0 */
+/* Hallmark · pre-emit critique: information hierarchy and touch geometry reviewed on phone captures. */
+/* Compact recognition review; loaded after the legacy screen styles. */
+.recognition-page .button-small,
+.recognition-page .text-button {
+  min-height: 44px;
+}
+
+.recognition-page .recognition-source {
+  margin: 0 0 var(--space-2xs);
+  padding: 0 0 var(--space-xs);
+  border-bottom: 1px solid var(--line);
+  background: var(--page);
+}
+
+.recognition-source-main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.recognition-page .recognition-thumbnails {
+  flex: 1;
+  min-width: 0;
+  gap: var(--space-xs);
+  margin: 0;
+  padding: var(--space-3xs) 0;
+  overscroll-behavior-inline: contain;
+}
+
+.recognition-page .recognition-thumbnails,
+.recognition-page .candidate-images {
+  scrollbar-color: var(--accent-border) var(--page);
+}
+
+.recognition-page .recognition-thumbnails > button,
+.recognition-page .candidate-images > button {
+  width: 92px;
+  height: 92px;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--muted);
+}
+
+.recognition-source-side {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-2xs);
+}
+
+.recognition-source-count {
+  color: var(--muted);
+  font-size: 19px;
+  white-space: nowrap;
+}
+
+.recognition-page .recognition-add-image {
+  padding-inline: 10px;
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+
+.recognition-note > summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding: 6px var(--space-3xs);
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 19px;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+.recognition-note > summary::-webkit-details-marker {
+  display: none;
+}
+
+.recognition-note > summary:hover {
+  color: var(--text);
+}
+
+.recognition-note > summary:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.recognition-note-summary-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  color: var(--muted);
+  font-size: 19px;
+}
+
+.recognition-note-chevron {
+  color: var(--accent);
+  transition: transform 160ms ease-out;
+}
+
+.recognition-note[open] .recognition-note-chevron {
+  transform: rotate(180deg);
+}
+
+.recognition-note-body {
+  padding: var(--space-2xs) 0 var(--space-sm);
+}
+
+.recognition-note-field {
+  display: block;
+}
+
+.recognition-page .recognition-note-field textarea {
+  min-height: 76px;
+  border-color: var(--accent-border);
+  background: var(--card);
+  color: var(--text);
+  font-size: 19px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.recognition-note-field textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.recognition-page .recognition-source-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  margin-top: var(--space-xs);
+}
+
+.recognition-source-actions > .button {
+  width: 100%;
+}
+
+.recognition-page .recognition-processing {
+  margin: var(--space-xs) 0 0;
+  padding: 14px 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-sm);
+  border-bottom: 1px solid var(--line);
+  background: var(--page);
+  text-align: left;
+}
+
+.recognition-scan {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.recognition-scan::after {
+  content: "";
+  position: absolute;
+  top: 10px;
+  left: 9px;
+  right: 9px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  animation: recognition-scan 1.8s ease-in-out infinite;
+}
+
+@keyframes recognition-scan {
+  0%, 100% {
+    transform: translateY(0);
+    opacity: 0.45;
+  }
+  50% {
+    transform: translateY(25px);
+    opacity: 1;
+  }
+}
+
+.recognition-processing-copy {
+  min-width: 0;
+}
+
+.recognition-processing-copy h2 {
+  font-size: 23px;
+  line-height: 1.3;
+}
+
+.recognition-page .recognition-processing-copy p {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 19px;
+}
+
+.recognition-page .recognition-failure-actions {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.recognition-page .candidate-toolbar {
+  min-height: 44px;
+  margin: var(--space-md) 0 10px;
+}
+
+.recognition-page .candidate-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.recognition-page .candidate-toolbar h2 {
+  font-size: 23px;
+  line-height: 1.3;
+}
+
+.recognition-page .candidate-toolbar .candidate-heading > span {
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-3xs) var(--space-xs);
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 19px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.recognition-page .candidate-list {
+  gap: 10px;
+}
+
+.recognition-page .candidate-card {
+  min-width: 0;
+  padding: var(--space-sm);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: none;
+}
+
+.recognition-page .candidate-card.selected {
+  border-color: var(--accent-border);
+}
+
+.recognition-page .candidate-card-top {
+  align-items: center;
+  gap: var(--space-2xs);
+}
+
+.recognition-page .candidate-check {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.candidate-checkbox {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--line);
+  border-radius: 7px;
+  background: var(--card);
+  color: var(--accent);
+}
+
+.candidate-check[aria-pressed="true"] .candidate-checkbox {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.recognition-page .candidate-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: var(--card);
+  text-align: left;
+}
+
+.recognition-page .candidate-main > .candidate-title {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 23px;
+  line-height: 1.35;
+}
+
+.recognition-page .candidate-main > .candidate-title > strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 23px;
+  line-height: 1.35;
+}
+
+.recognition-page .candidate-main > .candidate-title > svg {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+
+.recognition-page .candidate-amount {
+  color: var(--text);
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.recognition-page .candidate-amount.income {
+  color: var(--income);
+}
+
+.recognition-page .candidate-images {
+  gap: 7px;
+  margin: var(--space-2xs) 0 var(--space-xs) 48px;
+  overscroll-behavior-inline: contain;
+}
+
+.recognition-page .recognition-thumbnails img,
+.recognition-page .candidate-images img,
+.recognition-page .recognition-thumbnails .image-placeholder,
+.recognition-page .candidate-images .image-placeholder,
+.recognition-page .recognition-thumbnails .image-fallback,
+.recognition-page .candidate-images .image-fallback {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: var(--card);
+  color: var(--muted);
+}
+
+.recognition-page .candidate-meta {
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-xs) 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: var(--card);
+  color: var(--muted);
+  font-size: 19px;
+  line-height: 1.45;
+  gap: 6px 10px;
+  text-align: left;
+}
+
+.candidate-meta > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.recognition-page .candidate-meta > .candidate-category {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.recognition-page .candidate-main.has-long-amount {
+  grid-template-columns: minmax(0, 1fr);
+}
+.recognition-page .candidate-main.has-long-amount .candidate-amount {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.recognition-page .candidate-meta > svg {
+  margin-left: auto;
+  color: var(--accent);
+}
+
+.recognition-page .candidate-tags {
+  margin: 0 0 var(--space-xs);
+}
+
+.recognition-page .candidate-tags > span {
+  min-height: 32px;
+  padding: 3px 9px;
+  border-color: var(--accent-border);
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 19px;
+}
+
+.recognition-page .uncertain-line {
+  max-width: 100%;
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 6px;
+  padding: var(--space-2xs) var(--space-xs);
+  border-radius: 8px;
+  background: var(--warning-bg);
+  color: var(--warning-text);
+  font-size: 19px;
+}
+
+.recognition-page .duplicate-box {
+  margin-top: 6px;
+  padding: 10px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--card);
+  color: var(--warning-text);
+  font-size: 19px;
+}
+
+.duplicate-label {
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: var(--space-2xs) var(--space-xs);
+  border-radius: 8px;
+  background: var(--warning-bg);
+  color: var(--warning-text);
+  font-weight: 650;
+}
+
+.duplicate-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3xs) 6px;
+  margin-left: auto;
+}
+
+.recognition-page .duplicate-box .text-button,
+.recognition-page .duplicate-box .button {
+  color: var(--warning-text);
+}
+
+.recognition-page .duplicate-actions .button:hover:not(:disabled) {
+  background: var(--warning-bg);
+}
+
+.recognition-page .candidate-actions {
+  min-height: 44px;
+  margin-top: var(--space-2xs);
+  padding-top: 0;
+  border-top: 0;
+}
+
+.recognition-page .candidate-actions .button:last-child {
+  color: var(--danger);
+}
+
+.recognition-empty {
+  margin-top: var(--space-sm);
+}
+
+.recognition-empty .inline-notice {
+  margin-bottom: 0;
+}
+
+.recognition-page .recognition-submit-bar {
+  margin: 14px calc(-1 * var(--space-md)) -48px;
+  padding: 10px var(--space-md) max(var(--space-sm), env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--page);
+}
+
+@media (max-width: 420px) {
+  .recognition-page .recognition-processing > .button {
+    width: 48px;
+    padding-inline: 0;
+  }
+
+  .recognition-page .recognition-processing > .button > span {
+    display: none;
+  }
+}
+
+@media (max-width: 360px) {
+  .recognition-page .candidate-main {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3xs);
+    padding-block: var(--space-2xs);
+  }
+
+  .recognition-page .candidate-amount {
+    justify-self: start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recognition-page .recognition-scan::after {
+    animation: none;
+    transform: translateY(12px);
+    opacity: 1;
+  }
+
+  .recognition-page .recognition-note-chevron {
+    transition: none;
+  }
+}

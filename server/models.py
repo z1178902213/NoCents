@@ -1,0 +1,113 @@
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class InputModel(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+
+class Category(InputModel):
+    id: str
+    name: str
+    icon: str | None = None
+    color: str | None = None
+    parent_id: str | None = None
+
+
+class BookCreate(InputModel):
+    name: str
+    currency: str = "CNY"
+    create_cash_account: bool = False
+
+
+class BookPatch(InputModel):
+    name: str | None = None
+    categories: list[Category] | None = None
+    tags: list[str] | None = None
+    budget: str | None = None
+
+
+class AccountCreate(InputModel):
+    name: str
+    type: Literal["cash", "bank", "wallet", "credit", "asset"] = "cash"
+    currency: str | None = None
+    opening_balance: str = "0.00"
+    credit_limit: str = "0.00"
+
+
+class AccountPatch(InputModel):
+    name: str | None = None
+    type: Literal["cash", "bank", "wallet", "credit", "asset"] | None = None
+    currency: str | None = None
+    opening_balance: str | None = None
+    credit_limit: str | None = None
+
+
+class Item(InputModel):
+    title: str
+    amount: str
+    category_id: str | None = None
+    tags: list[str] = Field(default_factory=list)
+
+
+class RecordInput(InputModel):
+    id: str | None = None
+    type: Literal["expense", "income", "transfer", "refund"] = "expense"
+    title: str
+    amount: str
+    currency: str = "CNY"
+    date: str
+    account_id: str | None = None
+    to_account_id: str | None = None
+    to_amount: str | None = None
+    category_id: str | None = None
+    tags: list[str] = Field(default_factory=list)
+    items: list[Item] = Field(default_factory=list)
+    images: list[str] = Field(default_factory=list)
+    merchant: str = ""
+    note: str = ""
+    refund_of: str | None = None
+    source_id: str | None = None
+
+
+class RecordPatch(InputModel):
+    type: Literal["expense", "income", "transfer", "refund"] | None = None
+    title: str | None = None
+    amount: str | None = None
+    currency: str | None = None
+    date: str | None = None
+    account_id: str | None = None
+    to_account_id: str | None = None
+    to_amount: str | None = None
+    category_id: str | None = None
+    tags: list[str] | None = None
+    items: list[Item] | None = None
+    images: list[str] | None = None
+    merchant: str | None = None
+    note: str | None = None
+    refund_of: str | None = None
+    source_id: str | None = None
+
+
+class BatchInput(InputModel):
+    records: list[RecordInput]
+
+
+class SettingsPatch(InputModel):
+    ai_base_url: str | None = None
+    ai_api_key: str | None = None
+    ai_model: str | None = None
+    ai_provider: Literal["direct", "magpie"] | None = None
+    magpie_url: str | None = None
+    magpie_admin_key: str | None = None
+    magpie_workbuddy_agent: str | None = None
+    clear_key: bool = False
+    clear_admin_key: bool = False
+
+
+class ImportCommit(InputModel):
+    session_id: str
+    rows: list[RecordInput] | None = None

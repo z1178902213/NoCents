@@ -1,0 +1,27 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { connect, screenshot, root } = require('./android-driver.cjs');
+let browser;
+(async () => {
+  const session = JSON.parse(fs.readFileSync(path.join(root, 'artifacts/android-session.json'), 'utf8'));
+  const linked = await connect();
+  browser = linked.browser;
+  const page = linked.page;
+  await page.getByRole('heading', { name: '确认识别结果', exact: true }).waitFor({ timeout: 240000 });
+  assert.equal(await page.locator('.candidate-card').count(), 1);
+  assert.equal(await page.locator('.recognition-thumbnails img').count(), 2);
+  const endpoint = `http://127.0.0.1:8317/api/books/${session.id}/records`;
+  assert.equal((await (await fetch(endpoint)).json()).length, 0);
+  await page.getByRole('button', { name: '提交 1 笔', exact: true }).waitFor();
+  screenshot('android-recognition');
+  await page.getByRole('button', { name: '提交 1 笔', exact: true }).click();
+  await page.getByRole('heading', { name: '明细', exact: true }).waitFor();
+  const records = await (await fetch(endpoint)).json();
+  assert.equal(records.length, 1);
+  assert.equal(records[0].amount, '500.00');
+  assert.equal(records[0].images.length, 2);
+  screenshot('android-records');
+  fs.writeFileSync(path.join(root, 'artifacts/android-recognition.json'), JSON.stringify({ nativePicker: true, selectedImages: 2, records: 1, amount: records[0].amount, tags: records[0].tags }, null, 2));
+  console.log('PASS: native Android photo picker selected two images, real AI produced one card, one tap saved one 500 CNY record.');
+})().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => { await browser?.close(); });

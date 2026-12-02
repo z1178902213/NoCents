@@ -1,0 +1,131 @@
+import { ArrowRight, BusFront, CircleDollarSign, Gamepad2, HeartPulse, House, MoreHorizontal, Shirt, ShoppingBag, Utensils, WalletCards } from 'lucide-react';
+import { useApp } from '../AppContext';
+import type { AccountRecord, Category } from '../types';
+import { dateGroupLabel } from '../utils/date';
+import { formatMoney } from '../utils/money';
+import { netExpense } from '../utils/records';
+import { SmartImage } from './Images';
+
+export function categoryTone(category?: Category): string {
+  const key = `${category?.id || ''} ${category?.name || ''}`.toLowerCase();
+  if (/food|meal|dining|restaurant|coffee|cafe|drink|breakfast|lunch|dinner|餐|咖啡|食品|饮|水果|外卖|蔬菜|零食/.test(key)) return 'food';
+  if (/transport|taxi|transit|bus|metro|subway|train|fuel|parking|交通|车|地铁|通勤|打车|出租|公交|加油|停车|火车|高铁|机票/.test(key)) return 'transport';
+  if (/home|housing|rent|utility|utilities|房|住|租|水电|物业|燃气/.test(key)) return 'home';
+  if (/health|medical|medicine|doctor|hospital|fitness|gym|医疗|健康|药|医院|门诊|健身|锻炼/.test(key)) return 'health';
+  if (/leisure|entertainment|movie|game|hobby|travel|vacation|娱乐|休闲|电影|游戏|旅游|旅行|书籍|阅读|音乐|演出/.test(key)) return 'leisure';
+  if (/shopping|shop|store|clothes|clothing|shoes|purchase|daily|超市|日用|购物|衣|服饰|鞋|穿|百货|电商|数码/.test(key)) return 'shopping';
+  return 'neutral';
+}
+
+export function CategoryIcon({ category, size = 20 }: { category?: Category; size?: number }) {
+  const key = `${category?.id || ''} ${category?.name || ''}`.toLowerCase();
+  const tone = categoryTone(category);
+  const Icon = /工资|收入|薪|salary|income/.test(key)
+    ? WalletCards
+    : /衣|服饰|鞋|穿|clothes|clothing|shoes/.test(key)
+      ? Shirt
+      : tone === 'food'
+        ? Utensils
+        : tone === 'home'
+          ? House
+          : tone === 'transport'
+            ? BusFront
+            : tone === 'health'
+              ? HeartPulse
+              : tone === 'leisure'
+                ? Gamepad2
+                : tone === 'shopping'
+                  ? ShoppingBag
+                  : /退款|其他|refund|other/.test(key)
+                    ? CircleDollarSign
+                    : MoreHorizontal;
+  return <Icon size={size} strokeWidth={1.8} aria-hidden />;
+}
+
+export function RecordAmount({ record, large = false }: { record: AccountRecord; large?: boolean }) {
+  const prefix = record.type === 'expense' ? '-' : record.type === 'income' || record.type === 'refund' ? '+' : '';
+  return (
+    <span className={`record-amount amount-${record.type} ${large ? 'large' : ''}`}>
+      {prefix}{formatMoney(record.amount, record.currency)}
+    </span>
+  );
+}
+
+export function RecordRow({ record, onOpen }: { record: AccountRecord; onOpen?: () => void }) {
+  const { book, accounts, navigate } = useApp();
+  const category = book?.categories.find((item) => item.id === record.category_id);
+  const account = accounts.find((item) => item.id === record.account_id);
+  const toAccount = accounts.find((item) => item.id === record.to_account_id);
+  const hasImage = record.images.length > 0;
+  const tone = categoryTone(category);
+  const title = record.title || '未命名记录';
+  return (
+    <button className={`record-row ${hasImage ? 'has-image' : 'has-category-icon'} ${formatMoney(record.amount, record.currency).length > 9 ? 'has-long-amount' : ''}`} type="button" onClick={onOpen || (() => navigate('record', record.id))}>
+      {hasImage ? (
+        <SmartImage src={record.images[0]} alt={`${title}附件`} className="record-thumbnail" />
+      ) : (
+        <span className={`category-tile tone-${tone}`}>
+          {record.type === 'income' && !category ? <WalletCards size={30} strokeWidth={1.8} aria-hidden /> : <CategoryIcon category={category} size={30} />}
+        </span>
+      )}
+      <span className="record-row-copy">
+        <span className="record-title-line">
+          <span className="record-title-text"><strong>{title}</strong>
+            {record.type === 'refund' && <span className="type-label">退款</span>}
+            {record.type === 'transfer' && <span className="type-label">转账</span>}
+          </span>
+          <RecordAmount record={record} />
+        </span>
+        <span className="record-subtitle">
+          {record.type === 'transfer' ? (
+            <>
+              <span>{account?.name || '未指定账户'}</span>
+              <span className="visually-hidden">转入</span>
+              <ArrowRight className="record-transfer-arrow" size={16} aria-hidden />
+              <span>{toAccount?.name || '未指定账户'}</span>
+            </>
+          ) : (
+            <>
+              <span>{category?.name || (record.type === 'refund' ? '退款' : '未分类')}</span>
+              <span>{account?.name || '未指定账户'}</span>
+            </>
+          )}
+        </span>
+        {record.tags.length > 0 && (
+          <span className="record-tags" aria-label={`标签：${record.tags.join('、')}`}>
+            {record.tags.slice(0, 3).map((tag, index) => <span className="record-tag" key={`${tag}-${index}`}>{tag}</span>)}
+          </span>
+        )}
+      </span>
+    </button>
+  );
+}
+
+export function RecordGroups({ records, currency, totalRecords = records }: { records: AccountRecord[]; currency?: string; totalRecords?: AccountRecord[] }) {
+  const groups = new Map<string, AccountRecord[]>();
+  for (const record of records) {
+    const date = record.date.slice(0, 10);
+    groups.set(date, [...(groups.get(date) || []), record]);
+  }
+  return (
+    <div className="record-groups">
+      {[...groups.entries()].map(([date, items]) => {
+        const dayRecords = totalRecords.filter(item => item.date.slice(0, 10) === date);
+        const currencies = [...new Set(dayRecords.map(item => item.currency))]
+          .sort((a, b) => Number(b === currency) - Number(a === currency));
+        const totals = currencies.map(unit => ({ currency: unit, expense: netExpense(dayRecords.filter(item => item.currency === unit)) }));
+        return (
+          <section className="record-day" key={date}>
+            <div className="record-day-heading">
+              <h2>{dateGroupLabel(date).replace(' · ', ' ')}</h2>
+              <span className="record-day-totals">{totals.map(total => <span key={total.currency}>支出 {totals.length > 1 ? `${total.currency} ` : ''}{formatMoney(total.expense, total.currency)}</span>)}</span>
+            </div>
+            <div className="card record-card">
+              {items.map((record) => <RecordRow key={record.id} record={record} />)}
+            </div>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
