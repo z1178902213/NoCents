@@ -6,8 +6,8 @@
 .reminder-switch-card { display: flex; align-items: center; min-height: 88px; padding: var(--space-md); gap: var(--space-sm); }
 .reminder-bell { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; flex: 0 0 auto; border-radius: 14px; background: var(--accent-soft); color: var(--accent); }
 .reminder-switch-copy { flex: 1; min-width: 0; }
-.reminder-switch-copy h2, .reminder-content-card h2 { margin: 0; font-size: 21px; line-height: 1.4; }
-.reminder-switch-copy p { margin: 2px 0 0; color: var(--muted); font-size: 19px; }
+.reminder-switch-copy h2, .reminder-content-card h2 { margin: 0; font-size: 1.125rem; line-height: 1.4; }
+.reminder-switch-copy p { margin: 2px 0 0; color: var(--muted); font-size: 1rem; }
 .reminder-switch { position: relative; width: 68px; height: 44px; flex: 0 0 auto; padding: 0; border: 5px solid transparent; border-radius: 999px; background: var(--line-strong); background-clip: padding-box; }
 .reminder-switch > span { position: absolute; top: 4px; left: 4px; width: 26px; height: 26px; border-radius: 50%; background: var(--card); box-shadow: 0 1px 3px var(--shadow-ink); transition: transform var(--dur-short) var(--ease-out); }
 .reminder-switch.on { background-color: var(--primary-bg); }
@@ -15,25 +15,25 @@
 .reminder-switch:disabled { background-color: var(--surface-inset); color: var(--muted); cursor: not-allowed; }
 .reminder-switch:disabled > span { background: var(--line-strong); box-shadow: none; }
 .reminder-time-card { padding: var(--space-md); }
-.reminder-time-card > label { display: flex; align-items: center; gap: var(--space-xs); font-size: 21px; font-weight: 600; }
+.reminder-time-card > label { display: flex; align-items: center; gap: var(--space-xs); font-size: 1.125rem; font-weight: 600; }
 .reminder-time-card > label svg { color: var(--accent); }
 .reminder-time-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; margin-top: var(--space-sm); gap: var(--space-sm); }
-.reminder-time-controls input { width: 100%; min-width: 0; min-height: 56px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--card); color: var(--text); font-family: var(--font-numeral); font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.reminder-time-controls input { width: 100%; min-width: 0; min-height: 56px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--card); color: var(--text); font-family: var(--font-numeral); font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .reminder-time-controls .button { min-height: 56px; margin: 0; white-space: nowrap; }
-.reminder-time-card > p, .reminder-content-card > p { margin: var(--space-xs) 0 0; color: var(--muted); font-size: 19px; line-height: 1.5; }
-.reminder-page .button { font-size: 19px; }
-.reminder-page .inline-notice { align-items: flex-start; flex-wrap: wrap; font-size: 19px; }
+.reminder-time-card > p, .reminder-content-card > p { margin: var(--space-xs) 0 0; color: var(--muted); font-size: 1rem; line-height: 1.5; }
+.reminder-page .button { font-size: 1rem; }
+.reminder-page .inline-notice { align-items: flex-start; flex-wrap: wrap; font-size: 1rem; }
 .reminder-page .inline-notice > svg { flex: 0 0 auto; margin-top: 2px; }
 .reminder-page .inline-notice > div { flex: 1; min-width: 160px; }
-.reminder-page .inline-notice strong { font-size: 19px; }
-.reminder-page .inline-notice p { margin: 2px 0 0; font-size: 19px; line-height: 1.45; }
+.reminder-page .inline-notice strong { font-size: 1rem; }
+.reminder-page .inline-notice p { margin: 2px 0 0; font-size: 1rem; line-height: 1.45; }
 .reminder-page .inline-notice .button { margin-left: auto; min-height: 44px; }
 .reminder-content-card { padding: var(--space-md); }
-.reminder-content-preview { display: flex; flex-direction: column; margin-top: var(--space-sm); gap: var(--space-2xs); font-size: 19px; font-weight: 600; line-height: 1.45; }
+.reminder-content-preview { display: flex; flex-direction: column; margin-top: var(--space-sm); gap: var(--space-2xs); font-size: 1rem; font-weight: 600; line-height: 1.45; }
 .reminder-content-preview .income { color: var(--income); }
 .reminder-content-preview .expense { color: var(--expense); }
 .reminder-test-button { width: 100%; min-height: 52px; }
-.reminder-test-note { margin: 0 4px; color: var(--muted); font-size: 19px; line-height: 1.5; text-align: center; }
+.reminder-test-note { margin: 0 4px; color: var(--muted); font-size: 1rem; line-height: 1.5; text-align: center; }
 .reminder-page button:focus-visible, .reminder-page input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 @media (max-width: 379px) {
   .reminder-time-controls { grid-template-columns: minmax(0, 1fr); }

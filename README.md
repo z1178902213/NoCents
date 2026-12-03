@@ -1,86 +1,49 @@
 # 简账
 
-一个个人使用的图片记账工具：选几张付款截图和商品照片，AI 整理成账目卡片，检查后一次提交。
+个人使用的 AI 图片记账工具，当前版本 **1.0.7**。安卓 App 和浏览器共用移动界面，简账后端与内置 Magpie 由同一套 Docker Compose 管理。
 
-安卓 App 与浏览器使用同一套界面，后端一个 Docker 服务。浅灰背景、白色卡片、九种强调色；无成员、无夜间模式，各账本完全独立。
+## 安装
 
-## 直接安装
+从 [Gitea 最新 Release](https://gitea.witchercheung.cn/witcher/ai_account/releases/latest) 下载安卓安装包和 SHA-256 校验文件。当前版本本地交付文件为 `artifacts/JianZhang-1.0.7.apk` 和对应 `.sha256`，构建产物不提交到源码仓库。
 
-[下载安卓 APK](artifacts/JianZhang.apk) · [SHA-256 校验文件](artifacts/JianZhang.apk.sha256) · [本机验收记录](docs/VERIFICATION.md)
+安装包沿用个人调试签名，可覆盖安装同签名旧版。账本与图片保存在服务器数据目录，更新 App 或重建容器不会清空数据。
 
-安装包约 4.5 MiB，Android 6.0 及以上可安装，使用个人调试签名。已安装到本机 MuMu 并完成相册多选、真实图片识别、一次提交、系统图库分享、重复补图、返回键和文件导出测试。
+## Docker 部署
 
-本机浏览器可直接打开 <http://127.0.0.1:8317>。MuMu 已配置服务器连接和本机 Magpie 的 WorkBuddy 模型。自己的手机需在「设置 → 服务器」填写手机能访问的服务器地址；手机里的 `127.0.0.1` 指手机自身。
+1. 将 `.env.example` 复制为 `.env`，设置 `ACCESS_KEY` 和随机的 `MAGPIE_WEB_KEY`。
+2. 迁移已有 Magpie 时，设置原来的 `MAGPIE_CONFIG_DIR`、Web 密钥与网关调用密钥。必须保留完整配置目录，避免两个 Magpie 同时写入。
+3. 启动：
+
+```sh
+docker compose up -d --build
+```
+
+浏览器打开 `http://服务器地址:8317`。安卓端在「我的 → 账本同步服务器」填写手机可访问的地址和访问密钥。Docker 将 8317 映射到所有本机接口，FRP 可转发到 `127.0.0.1:8317`。
+
+数据位置：简账为 `./data`，Magpie 默认为 `./magpie-data`，可用环境变量改为现有目录。不要删除这两个目录来升级软件。
 
 ## 使用
 
-1. 在项目根目录启动服务：
+- 新建账本后，在「资产」设置账户、币种、信用额度和期初余额。
+- 在「我的 → AI 图像识别服务 → 内置 Magpie」直接从自动读取的列表选择模型，不需要填写内部网关地址。
+- 点击「配置供应商」打开当前服务器下的 Magpie Web，配置普通 API、订阅或插件。完成后返回简账刷新模型列表并保存选择。
+- 底部中央加号打开系统相册，多选付款截图或商品照片。识别候选可编辑、合并、去重和关联原账单，明确提交后才入账。
+- 手工录入支持支出、收入、退款和转账；跨币种转账填写实际到账金额。编辑与上传失败后保留草稿和已上传凭证。
+- 统计提供统一时段选择、可拖动折线、精确数值列表和分类/标签/账户下钻。各账本、各币种分别管理。
+- 支持五档字号、十种主题、原图放大和翻页、Excel 导入、CSV/XLSX 导出、ZIP 备份与恢复。
+- 安卓每日提醒支持通知权限、精确闹钟、时间设置和测试通知；点击通知回到概览。
 
-   ```sh
-   docker compose up -d --build
-   ```
+同一笔消费上的多个标签不会重复增加总支出。退款冲减支出，自己的账户划转和信用卡还款不计消费。未加载的金额显示「—」。
 
-2. 浏览器打开 `http://服务器地址:8317`，或者安装安卓 APK，在 App 的「设置 → 服务器」填写同一地址。
-3. 新建账本，按需要设置账户和期初余额。
-4. 在「设置 → AI接入」配置支持图片的模型，运行连接和图片测试。
-5. 点「记一笔」直接多选图片。选完自动识别，结果卡片可修改、合并和一次提交。
-
-数据保存在项目的 `data/` 目录。重建或重启容器不会清除它。首次启动不会把演示数据或原 Excel 自动导入正式账本。
-
-空首页直接创建自己的账本，不再提供“体验示例”入口。图片识别使用已配置的真实模型；本次界面验收的临时账本已清理。
-
-2026-12-02 手机布局重排：底部单条导航中央直接选图，首页月收支后立即显示按日分组的账目，趋势图在记录之后。用户认可后再稍微放大一档：记录名称 21px、金额 26px、辅助文字 19px、照片 76px；识别图片可点开查看大图。成功、失败、保存和测试结果统一在屏幕顶部浮出。[查看新版截图与验收说明](docs/UI-REFRESH.md)。
-
-在「设置 → 每日记账提醒」可以开启每日系统通知、选择时间或发送测试提醒，默认关闭、建议 21:00。到点读取当前账本的当天收支，用绿色显示收入、红色显示支出；不同币种分列，退款冲减支出。没记录时提醒记一笔，网络不可达时显示通用提醒。需允许系统通知及精确闹钟，点击通知回到首页。
-
-## Magpie
-
-App 支持直接模型 API 和 Magpie 兼容网关。网关已经部署时，在「AI接入」选择 Magpie，填写地址和模型即可。
-
-- 地址示例：`http://网关地址:3425`，模型列表从真实网关读取。
-- 模型名称保留网关完整名称，例如 `workbuddy/hy4flash-free`。是否支持图片以实际测试为准。
-- 普通模型调用与路由管理使用不同权限。管理功能需要 Magpie 管理密钥，没有管理密钥仍可使用已配置的模型。
-- 已在本机通过 WorkBuddy 完成真实双图识别。当前 Magpie 插件的新增 WorkBuddy 授权没有开放给公共管理 API，因此 App 会明确显示暂不支持；先在 Magpie 中授权，再回到 App 选模型即可。兼容旧版公开登录接口，但未把它当作当前插件的可用授权通道。
-- 路由和授权请求通过后端转发，不让浏览器直接调用 Magpie 管理接口。
-
-具体适配和版本说明见 [Magpie 接入说明](docs/MAGPIE.md)。
-
-**地址的含义：**服务器容器里的 `127.0.0.1` 指容器自己。Magpie 如果运行在另一台机器，填那台机器实际可达的地址。Windows 桌面 Magpie 仅监听本机时，WSL Docker 可使用项目提供的本机桥接脚本，绑定 Windows 的 WSL 虚拟网卡地址：
-
-```sh
-python scripts/magpie-local-bridge.py --bind <WSL虚拟网卡IP>
-```
-
-此时 App 中的 Magpie 地址填 `http://该IP:3426`。这是 Windows 本机测试的辅助进程，服务器部署时有可直接访问的网关就不需要它。
-
-本机使用 WSL 内的 Docker。若没有常驻的 Ubuntu 终端，WSL 可能自动退出；可另开一个终端保持运行：`wsl -d Ubuntu -- sleep infinity`。本次验收已启动保持进程。正式 Linux 服务器不需要这一步。
-
-## 记账口径
-
-- 一笔500元的消费有多个标签，总支出仍是500元。
-- 主分类用于金额分配，标签可以交叉统计，不能把多个标签小计直接相加。
-- 自己账户间转账、信用卡还款不算消费；手续费单独记支出。
-- 退款在到账日期冲减支出，不算普通收入。
-- 账户余额、信用剩余额度、预算剩余分开显示。信用额度依据账面记录计算，不是银行实时数据。
-- 不同币种分开记录，不把人民币和USDT直接相加。
-- 后端使用 Decimal 计算金额，手机展示计算结果。
-
-## Excel 与备份
-
-在「设置 → Excel 导入」中选择文件，预览当前工作表后再导入。先按需建立账户和分类；未匹配的名称会在预览中提示。成员和体重列不会导入财务数据。月表与同批汇总表需要择一来源，避免重复记账。
-
-已在本机检查原工作簿：六张含金额的工作表可预览；另六张有日期等数据，但没有可读取的金额列，会明确提示缺少映射；历史表为空模板。不会为缺失金额编造数字，也不会自动导入原账目。余额等非导入列的公式不影响普通记录；实际金额或日期为公式时，该行会跳过并提示，不执行 Excel 公式。
-
-导出支持 Excel、CSV。完整备份包含数据库与图片；连接密钥不作为普通备份内容。恢复会替换当前数据，执行前先保存现有备份。
-
-## 本地开发
+## 本地开发与验证
 
 后端使用 Python 3.13，前端使用 Node.js 22：
 
 ```sh
 python -m venv .venv
 # 激活虚拟环境后
-pip install -r server/requirements.txt
+pip install -r server/requirements-dev.txt
+python -m pytest server/tests -q
 uvicorn server.main:app --host 127.0.0.1 --port 8317
 ```
 
@@ -89,21 +52,15 @@ uvicorn server.main:app --host 127.0.0.1 --port 8317
 ```sh
 cd web
 npm ci
+npm test
 npm run dev
 ```
 
-在前端服务器设置中填写后端地址，或使用 Vite 开发代理。配置项：
+生产网页构建：`npm --prefix web run build`。使用已有独立测试服务验证普通记账接口时，可运行 `python scripts/smoke_api.py --url http://127.0.0.1:8317`；该脚本会创建并清理专用测试账本。
 
-| 变量 | 默认值 | 用途 |
-|---|---|---|
-| `DATA_DIR` | 项目 data 目录 | 数据库、图片和配置 |
-| `WEB_DIST` | 可选 | 打包后的网页目录 |
-| `ACCESS_KEY` | 空 | 可选的单个服务访问密钥 |
-| `TZ` | Asia/Shanghai | 服务时区 |
+## 安卓构建
 
-## 构建安卓 APK
-
-标准 Android SDK 35 和 Java 21 环境下：
+准备 Android SDK 35 和 Java 21：
 
 ```sh
 cd web
@@ -114,45 +71,13 @@ cd android
 ./gradlew assembleDebug
 ```
 
-APK 输出在 `web/android/app/build/outputs/apk/debug/app-debug.apk`，是用于个人安装的调试签名版本。图片分享通过原生 `ReceiptShare` 插件接入，支持一次分享多张图片。
+输出位于 `web/android/app/build/outputs/apk/debug/app-debug.apk`。WSL 工具链也可使用 `scripts/build-android-wsl.py`，会按工程版本生成安装包和 SHA-256。源码保留 Gradle Wrapper、原生图片分享和每日提醒实现；编译缓存、下载工具和同步生成的网页资源可重新生成。
 
-本项目本机 WSL 的独立工具链可通过以下命令构建，并复制到 `artifacts/JianZhang.apk`：
+## 文档与目录
 
-```sh
-python3 scripts/build-android-wsl.py
-```
+- [1.0.7 完整更新说明](docs/CHANGELOG.md)
+- [API 约定](docs/API.md) · [Magpie 配置与部署](docs/MAGPIE.md)
+- [产品说明](web/PRODUCT.md) · [界面设计规范](web/DESIGN.md)
+- `web/`：移动界面和安卓工程；`server/`：服务与自动测试；`scripts/`：可复用构建和维护脚本。
 
-Windows Git Bash 调用 WSL 绝对路径时需要关闭 MSYS 参数改写；PowerShell 不需要：
-
-```sh
-MSYS_NO_PATHCONV=1 wsl.exe -d Ubuntu -u root -- python3 -I /mnt/d/Projects/AI_Account/scripts/build-android-wsl.py
-```
-
-MuMu 测试可用 `adb reverse tcp:8317 tcp:8317` 连接本机后端，App 中填 `http://127.0.0.1:8317`。真机部署时改成手机能访问的服务器地址。
-
-## 检查
-
-后端测试依赖与命令以 `server/` 中的测试说明为准，常规运行：
-
-```sh
-python -m pytest server/tests -q
-cd web
-npm test
-npm run build
-```
-
-运行中的服务可以执行实际金额与隔离检查：
-
-```sh
-python scripts/smoke_api.py --url http://127.0.0.1:8317
-```
-
-此检查会新建专用测试账本并在结束后删除，不使用个人真实账目。模型验证只使用自行生成的测试收据，不自动上传原始 Excel 或真实账单。
-
-## 文件
-
-- `web/`：移动界面与安卓工程。
-- `server/`：账本、AI、统计、Excel、备份和Magpie适配。
-- `scripts/`：构建、本机桥接和实际流程检查。
-- [产品设计](docs/superpowers/specs/2026-12-01-ai-account-design.md) · [接口约定](docs/API.md)。
-- 原始 `简账-交互原型.html` 和 `我的记账.xlsx` 保留，不被程序改写。
+仓库不包含真实账本、访问凭据、Magpie 登录信息、旧安装包、历史截图和临时验收目录。

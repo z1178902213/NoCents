@@ -10,8 +10,10 @@ __pycache__/
 *.pyc
 .env
 .env.*
+server.txt
 !.env.example
 data/
+magpie-data/
 .test-data/
 .downloads/
 .tools/
@@ -19,6 +21,8 @@ artifacts/
 *.xlsx
 !server/tests/fixtures/*.xlsx
 .claude/settings.local.json
+web/.hallmark/
+web/.impeccable/
 *.tsbuildinfo
 *.jks
 *.keystore

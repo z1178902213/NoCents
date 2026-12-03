@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FileDown, FileSpreadsheet, FileText } from 'lucide-react';
+import { Download, FileSpreadsheet, FileText, LoaderCircle } from 'lucide-react';
 import { useApp } from '../AppContext';
 import { realApi } from '../api/client';
 import { saveBlob } from '../api/native';
@@ -46,13 +46,13 @@ export function ExportScreen() {
     return [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
   };
   return (
-    <main className="page">
+    <main className="page utility-page export-page">
       <TopBar title="导出当前账本" back />
-      <section className="card export-book-card"><FileDown size={26} /><div><h2>{book?.name || '未选择账本'}</h2><p>{records.length} 笔记录 · 不包含其他账本</p></div></section>
+      <div className="utility-section-heading"><div><h2>{book?.name || '未选择账本'}</h2><p>{records.length} 笔流水</p></div></div>
       {preferences.demoMode && <InlineNotice><span>示例模式可直接导出本地 CSV。真实 XLSX 和完整备份由服务器生成。</span><Button size="small" variant="secondary" onClick={exitDemo}>退出示例</Button></InlineNotice>}
       <div className="export-options">
-        <button type="button" className="card" disabled={Boolean(busy) || !book || preferences.demoMode} onClick={() => void exportFile('xlsx')}><span className="settings-item-icon"><FileSpreadsheet size={25} /></span><span><strong>Excel 工作簿</strong><span>{preferences.demoMode ? '需要连接真实服务器' : '保留完整字段和记录'}</span></span>{busy === 'xlsx' ? '正在导出' : '导出 XLSX'}</button>
-        <button type="button" className="card" disabled={Boolean(busy) || !book} onClick={() => void exportFile('csv')}><span className="settings-item-icon"><FileText size={25} /></span><span><strong>CSV 表格</strong><span>可用 Excel 或其他表格工具打开</span></span>{busy === 'csv' ? '正在导出' : '导出 CSV'}</button>
+        <button type="button" className="card" aria-busy={busy === 'xlsx'} disabled={Boolean(busy) || !book || preferences.demoMode} onClick={() => void exportFile('xlsx')}><span className="settings-item-icon"><FileSpreadsheet size={25} /></span><span><strong>Excel 工作簿</strong><span>{busy === 'xlsx' ? '正在导出…' : preferences.demoMode ? '需要连接真实服务器' : '保留完整字段和记录'}</span></span>{busy === 'xlsx' ? <LoaderCircle className="spin" size={19} aria-hidden /> : <Download size={19} aria-label="导出 XLSX" />}</button>
+        <button type="button" className="card" aria-busy={busy === 'csv'} disabled={Boolean(busy) || !book} onClick={() => void exportFile('csv')}><span className="settings-item-icon"><FileText size={25} /></span><span><strong>CSV 表格</strong><span>{busy === 'csv' ? '正在导出…' : '可用 Excel 或其他表格工具打开'}</span></span>{busy === 'csv' ? <LoaderCircle className="spin" size={19} aria-hidden /> : <Download size={19} aria-label="导出 CSV" />}</button>
       </div>
 
     </main>

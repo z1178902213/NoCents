@@ -9,6 +9,7 @@ export interface ThemeOption {
 }
 
 export const themes: ThemeOption[] = [
+  { id: 'ro', name: '杂志暖白', accent: '#141414', soft: '#efece6', primary: '#141414', primaryText: '#ffffff', border: '#141414' },
   { id: 'mist-blue', name: '浅蓝', accent: '#2864a8', soft: '#e5effb', primary: '#2f6bcd', primaryText: '#ffffff', border: '#c5dbf3' },
   { id: 'mist-yellow', name: '浅黄', accent: '#7b5b12', soft: '#f8f0d9', primary: '#f7edcc', primaryText: '#62490d', border: '#e7d79e' },
   { id: 'mist-green', name: '浅绿', accent: '#376f55', soft: '#e5f2e9', primary: '#dfeee5', primaryText: '#285c43', border: '#c4dfce' },

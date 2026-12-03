@@ -1,4 +1,4 @@
-import { Check, Home, Palette, Plus } from 'lucide-react';
+import { Check, Palette } from 'lucide-react';
 import { useApp } from '../AppContext';
 import { themes } from '../theme/themes';
 import { TopBar } from '../components/ui';
@@ -6,14 +6,12 @@ import { TopBar } from '../components/ui';
 export function ThemeScreen() {
   const { preferences, updatePreferences } = useApp();
   return (
-    <main className="page">
+    <main className="page appearance-page">
       <TopBar title="主题色" back />
-      <section className="theme-preview" aria-label="首页主题预览">
-        <div className="theme-preview-header"><span><Home size={19} />首页预览</span><Palette size={20} /></div>
-        <div className="theme-preview-card"><span>本月支出</span><strong>¥4,680.50</strong><div><span>收支结余</span><strong>¥8,119.50</strong></div></div>
-        <span className="theme-preview-button"><Plus size={19} />记一笔</span>
+      <section className="appearance-preview" aria-label="主题效果预览">
+        <span><Palette size={17} />效果预览</span>
+        <div><strong>¥128.00</strong><span className="appearance-sample"><Check size={15} />已选中</span></div>
       </section>
-      <div className="section-heading theme-heading"><h2>选择强调色</h2><span>灰底白卡保持不变</span></div>
       <div className="theme-grid">
         {themes.map((theme) => {
           const selected = preferences.theme === theme.id;

@@ -1,6 +1,8 @@
 """Build the Android APK with the WSL-local, isolated Android toolchain."""
 from pathlib import Path
 import os
+import re
+import hashlib
 import shutil
 import subprocess
 from urllib.parse import urlparse
@@ -23,5 +25,8 @@ if result.returncode:
     raise SystemExit(result.returncode)
 output = root / 'artifacts'
 output.mkdir(exist_ok=True)
-shutil.copy2(android / 'app/build/outputs/apk/debug/app-debug.apk', output / 'JianZhang.apk')
-print('APK copied to artifacts/JianZhang.apk', flush=True)
+version = re.search(r'versionName\s+"([^"]+)"', (android / 'app/build.gradle').read_text()).group(1)
+package = output / f'JianZhang-{version}.apk'
+shutil.copy2(android / 'app/build/outputs/apk/debug/app-debug.apk', package)
+package.with_suffix('.apk.sha256').write_text(hashlib.sha256(package.read_bytes()).hexdigest() + '  ' + package.name + '\n')
+print(f'APK copied to {package}', flush=True)

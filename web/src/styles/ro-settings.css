@@ -1,0 +1,50 @@
+.ro-settings-page {
+  padding: max(1.15rem, env(safe-area-inset-top)) 1.142857rem calc(96px + env(safe-area-inset-bottom));
+  background: var(--page);
+  color: var(--text);
+}
+
+.ro-settings-page .ro-settings-heading { margin: 0 0 1.1rem; }
+.ro-settings-page .ro-page-heading { margin: 0; font-size: 1.86rem; line-height: 1.28; letter-spacing: -.025em; }
+.ro-settings-section { margin-top: 1.25rem; }
+.ro-settings-section > h2 { margin: 0 0 .45rem .25rem; color: var(--muted); font-size: .93rem; line-height: 1.45; font-weight: 650; }
+.ro-settings-page .ro-settings-group { margin: 0; padding: 0 1.15rem; border-radius: 1.45rem; background: var(--card); box-shadow: none; container: settings-group / inline-size; }
+
+.ro-settings-row, .ro-current-book {
+  display: flex; align-items: center; gap: .6rem; min-width: 0; width: 100%; min-height: max(44px, 3.35rem);
+  margin: 0; padding: .55rem 0; border: 0; background: transparent; color: var(--text); text-align: left;
+}
+.ro-settings-group > :not(:first-child) { border-top: 1px solid var(--line); }
+.ro-settings-row > svg { flex: none; color: var(--muted); }
+.ro-settings-row:disabled { opacity: .65; }
+.ro-settings-row:disabled > svg { visibility: hidden; }
+.ro-settings-copy, .ro-book-identity { display: grid; flex: 1; gap: .15rem; min-width: 0; overflow-wrap: anywhere; }
+.ro-settings-copy strong { font-size: 1.07rem; line-height: 1.4; font-weight: 620; }
+.ro-settings-copy > span, .ro-settings-value { color: var(--muted); font-size: .89rem; line-height: 1.45; }
+.ro-settings-value { max-width: 46%; overflow-wrap: anywhere; text-align: right; font-variant-numeric: tabular-nums; }
+.ro-settings-copy:has(> span) { padding-block: .22rem; }
+.ro-service-icon { display: grid; place-items: center; flex: none; width: 2.25rem; height: 2.25rem; background: var(--page); color: var(--text); border-radius: .65rem; margin-right: .15rem; }
+.ro-current-book { padding-block: 1.1rem; gap: .85rem; }
+.ro-book-emblem { flex: none; display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 1rem; background: var(--accent-soft); color: var(--accent); }
+.ro-book-identity small { color: var(--muted); font-size: .88rem; line-height: 1.4; }
+.ro-book-identity strong { font-size: 1.45rem; line-height: 1.3; letter-spacing: -.025em; }
+.ro-book-action { flex: none; padding: .45rem .8rem; background: var(--surface-track); border-radius: 999px; font-size: .88rem; font-weight: 650; }
+@container settings-group (max-width: 18em) {
+  .ro-current-book { display: grid; grid-template-columns: auto minmax(0,1fr); gap: .5rem .75rem; }
+  .ro-book-action { grid-column: 2; justify-self: start; }
+  .ro-settings-row:has(.ro-settings-value) { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .05rem .5rem; }
+  .ro-settings-row:has(.ro-settings-value) > svg { grid-column: 2; grid-row: 1 / 3; }
+  .ro-settings-row .ro-settings-value { grid-column: 1; max-width: 100%; text-align: left; }
+  .ro-settings-row:has(.ro-service-icon):has(.ro-settings-value) { grid-template-columns: auto minmax(0,1fr) auto; }
+  .ro-settings-row:has(.ro-settings-value) .ro-service-icon { grid-row: 1 / 3; }
+  .ro-settings-row:has(.ro-service-icon) .ro-settings-value { grid-column: 2; }
+  .ro-settings-row:has(.ro-service-icon):has(.ro-settings-value) > svg { grid-column: 3; }
+}
+.ro-display-size { padding-block: 0; }
+.ro-settings-select { width: auto; min-width: 5.2rem; min-height: 44px; padding: 0 .3rem; border: 0; background: transparent; color: var(--muted); font-size: .96rem; }
+.ro-demo-notice { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .8rem; color: var(--muted); font-size: .92rem; }
+.ro-demo-notice .ro-row-action { min-height: 44px; padding: 0; border: 0; background: transparent; }
+.ro-settings-page :is(button, select):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: .6rem; }
+@media (hover: hover) {
+  .ro-settings-page :is(.ro-current-book, button.ro-settings-row):not(:disabled):hover { background: var(--surface-hover); }
+}

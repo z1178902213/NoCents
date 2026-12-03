@@ -1,3 +1,5 @@
+import type { DisplaySize } from './theme/displaySize';
+
 export type RecordType = 'expense' | 'income' | 'transfer' | 'refund';
 export type AccountType = 'cash' | 'bank' | 'wallet' | 'credit' | 'asset';
 
@@ -121,6 +123,8 @@ export interface AiSettings {
   ai_key_set: boolean;
   ai_model: string;
   ai_provider: 'direct' | 'magpie';
+  magpie_bundled?: boolean;
+  magpie_web_available?: boolean;
   magpie_url: string;
   magpie_admin_key?: string;
   magpie_admin_key_set?: boolean;
@@ -204,6 +208,7 @@ export interface SharedImage {
 }
 
 export interface AppPreferences {
+  displaySize: DisplaySize;
   serverUrl: string;
   accessKey: string;
   theme: string;
@@ -211,13 +216,13 @@ export interface AppPreferences {
   demoMode: boolean;
 }
 
-export type MainPage = 'home' | 'records' | 'report' | 'settings';
+export type MainPage = 'home' | 'report' | 'accounts' | 'settings';
 export type PageName =
   | MainPage
+  | 'records'
   | 'record'
   | 'recognition'
   | 'books'
-  | 'accounts'
   | 'taxonomy'
   | 'budget'
   | 'reminder'

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
-  ArrowLeft,
+  ArrowUpRight,
+  CalendarDays,
   Check,
-  ChevronDown,
   ChevronRight,
   CopyCheck,
   ImagePlus,
@@ -11,16 +11,14 @@ import {
   Pencil,
   Plus,
   RefreshCw,
-  ScanLine,
-  Send,
-  Trash2,
+  Tag,
+  Wallet,
 } from 'lucide-react';
 import { useApp } from '../AppContext';
 import { ImageGrid } from '../components/Images';
-import { RecordFields, RecordFormSheet } from '../components/RecordForm';
+import { DiscardRecordChanges, RecordFields, RecordFormSheet } from '../components/RecordForm';
 import { Button, InlineNotice, LoadingBlock, Sheet, TopBar } from '../components/ui';
 import type { Candidate, RecognitionTask, RecordInput } from '../types';
-import { formatDate } from '../utils/date';
 import { formatMoney, isPositiveAmount, newId, sumAmounts } from '../utils/money';
 import { normalizeRecordInput } from '../utils/recordForm';
 
@@ -30,6 +28,11 @@ function withoutCandidateMeta(candidate: Candidate): RecordInput {
 }
 
 export function RecognitionScreen() {
+  const { route, book } = useApp();
+  return <RecognitionReview key={`${book?.id}/${route.id}`} />;
+}
+
+function RecognitionReview() {
   const {
     api,
     book,
@@ -43,23 +46,42 @@ export function RecognitionScreen() {
     navigate,
     refreshBook,
     startRecognition,
+    updateRecognitionTask,
+    finishRecognitionTask,
     notify,
     preferences,
     exitDemo,
   } = useApp();
   const routeTask = tasks.find((item) => item.id === route.id && item.book_id === book?.id);
-  const [task, setTask] = useState<RecognitionTask | null>(routeTask || null);
+  const [serverTask, setTask] = useState<RecognitionTask | null>(routeTask || null);
+  const cacheKey = `jianzhang:review:v1:${preferences.serverUrl}/${book?.id}/${route.id}`;
+  const [savedReview] = useState<{ result?: Candidate[]; selected?: string[]; note?: string | null }>(() => {
+    try { return JSON.parse(sessionStorage.getItem(cacheKey) || '{}') || {}; }
+    catch { return {}; }
+  });
+  const [result, setResult] = useState<Candidate[] | undefined>(savedReview.result);
+  const task = useMemo(() => serverTask && result && serverTask.status === 'done'
+    ? { ...serverTask, result } : serverTask, [result, serverTask]);
   const [loading, setLoading] = useState(!routeTask);
   const [error, setError] = useState('');
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [note, setNote] = useState('');
+  const [selected, setSelected] = useState<Set<string>>(() => new Set(savedReview.selected));
+  const [draftNote, setDraftNote] = useState<string | null>(savedReview.note ?? null);
+  const note = draftNote ?? task?.note ?? '';
   const [editing, setEditing] = useState<Candidate | null>(null);
   const [editForm, setEditForm] = useState<RecordInput | null>(null);
+  const [discardEdit, setDiscardEdit] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const initializedTask = useRef('');
-  const lastPollError = useRef('');
+
+  useEffect(() => {
+    if (!submitting) return;
+    const keepReviewOpen = (event: Event) => event.preventDefault();
+    window.addEventListener('jianzhang:back', keepReviewOpen);
+    return () => window.removeEventListener('jianzhang:back', keepReviewOpen);
+  }, [submitting]);
 
   useEffect(() => {
     if (routeTask) {
@@ -77,51 +99,50 @@ export function RecognitionScreen() {
   }, [book, navigate, notify, route.id, task]);
 
   useEffect(() => {
-    setNote(task?.note || '');
-  }, [task?.id]);
-
-  useEffect(() => {
     if (!task || task.status !== 'done' || initializedTask.current === task.id) return;
     initializedTask.current = task.id;
-    setSelected(new Set(task.result.filter((candidate) => isPositiveAmount(candidate.amount)).map((candidate) => candidate.id)));
-  }, [task]);
+    if (!savedReview.selected) setSelected(new Set(task.result.filter(candidate => isPositiveAmount(candidate.amount)).map(candidate => candidate.id)));
+  }, [savedReview, task]);
+  useEffect(() => {
+    if (!task || (task.status !== 'done' && draftNote === null)) return;
+    const review = task.status === 'done' ? { result, selected: [...selected], note: draftNote } : { note: draftNote };
+    try { sessionStorage.setItem(cacheKey, JSON.stringify(review)); }
+    catch { /* Review remains available while this screen is open. */ }
+  }, [cacheKey, draftNote, result, selected, task?.status]);
 
   const updateTask = useCallback((next: RecognitionTask) => {
     if (next.book_id !== book?.id) throw new Error('任务与当前账本不匹配');
+    updateRecognitionTask(next);
     setTask(next);
-  }, [book?.id]);
+  }, [book?.id, updateRecognitionTask]);
 
   useEffect(() => {
-    if (!book || !route.id || (task && task.status !== 'queued' && task.status !== 'processing')) return;
+    if (!book || !route.id || route.id.startsWith('local-') || (task && task.status !== 'queued' && task.status !== 'processing')) return;
     let active = true;
+    let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
       try {
         const next = await api.getTask(book.id, route.id!);
         if (!active) return;
         updateTask(next);
         setError('');
-        lastPollError.current = '';
-        if ((next.status === 'done' || next.status === 'failed') && task?.status !== next.status) {
-          notify(next.status === 'done' ? '识别完成，请确认账目' : next.error || '图片识别失败，可稍后重试', next.status === 'done' ? 'success' : 'error');
-          await refreshBook();
-        }
+        if (next.status === 'queued' || next.status === 'processing') timer = setTimeout(poll, 1600);
       } catch (reason) {
         if (active) {
           const message = reason instanceof Error ? reason.message : '任务加载失败';
           setError(message);
-          if (message !== lastPollError.current) { lastPollError.current = message; notify(message, 'error'); }
+          timer = setTimeout(poll, 4000);
         }
       } finally {
         if (active) setLoading(false);
       }
     };
     void poll();
-    const timer = task?.status === 'queued' || task?.status === 'processing' ? window.setInterval(poll, 1600) : undefined;
     return () => {
       active = false;
-      if (timer) window.clearInterval(timer);
+      clearTimeout(timer);
     };
-  }, [api, book, notify, refreshBook, route.id, task?.id, task?.status, updateTask]);
+  }, [api, book, route.id, task?.id, task?.status, updateTask]);
 
   const submittedSources = useMemo(() => new Set(records.map((record) => record.source_id).filter(Boolean)), [records]);
   const ignoredSources = useMemo(() => new Set(dismissedSources), [dismissedSources]);
@@ -132,6 +153,7 @@ export function RecognitionScreen() {
   const selectedCandidates = visibleCandidates.filter((candidate) => selected.has(candidate.id));
   const validSelected = selectedCandidates.filter((candidate) => isPositiveAmount(candidate.amount) && candidate.title.trim());
   const draft = task ? drafts[task.id] : undefined;
+  const manualPreset = useMemo(() => ({ note: task?.note, images: task?.images }), [task?.note, task?.images]);
 
   const toggle = (id: string) => {
     setSelected((previous) => {
@@ -145,6 +167,15 @@ export function RecognitionScreen() {
     setEditing(candidate);
     setEditForm(withoutCandidateMeta(candidate));
   };
+  const closeEditor = () => {
+    setDiscardEdit(false);
+    setEditing(null);
+    setEditForm(null);
+  };
+  const requestCloseEditor = () => {
+    if (editing && editForm && JSON.stringify(editForm) !== JSON.stringify(withoutCandidateMeta(editing))) setDiscardEdit(true);
+    else closeEditor();
+  };
   const saveEdit = () => {
     if (!task || !editing || !editForm) return;
     const uncertain = editing.uncertain.filter((field) => {
@@ -155,44 +186,47 @@ export function RecognitionScreen() {
     });
     const normalized = normalizeRecordInput(editForm, editing).record;
     const updated: Candidate = { ...editing, ...normalized, id: editing.id, source_id: editing.source_id, uncertain };
-    setTask({ ...task, result: task.result.map((candidate) => candidate.id === editing.id ? updated : candidate) });
+    setResult(task.result.map(candidate => candidate.id === editing.id ? updated : candidate));
     if (isPositiveAmount(updated.amount)) setSelected((previous) => new Set(previous).add(updated.id));
-    setEditing(null);
-    setEditForm(null);
+    closeEditor();
   };
   const removeCandidate = (candidate: Candidate) => {
     if (!task) return;
     dismissSources([candidate.source_id, ...(candidate.mergedSourceIds || [])]);
-    setTask({ ...task, result: task.result.filter((item) => item.id !== candidate.id) });
+    setResult(task.result.filter(item => item.id !== candidate.id));
     setSelected((previous) => {
       const next = new Set(previous);
       next.delete(candidate.id);
       return next;
     });
   };
-  const mergeSelected = () => {
-    if (selectedCandidates.length < 2) return notify('请先选择至少两笔候选', 'error');
-    if (selectedCandidates.some((candidate) => !isPositiveAmount(candidate.amount))) return notify('请先补充所选候选的金额，再合并', 'error');
+  const mergeCandidates = (candidates: Candidate[]) => {
+    if (candidates.length < 2) return notify('请先选择至少两笔候选', 'error');
+    if (candidates.some(candidate => !isPositiveAmount(candidate.amount))) return notify('请先补充所选候选的金额，再合并', 'error');
+    if (new Set(candidates.map(candidate => `${candidate.type}:${candidate.currency}`)).size !== 1) return notify('不同币种或收支类型不能合并', 'error');
     if (!task) return;
-    const [first, ...rest] = selectedCandidates;
+    const [first, ...rest] = candidates;
     const sameAccount = rest.every((candidate) => candidate.account_id === first.account_id);
     const sameCategory = rest.every((candidate) => candidate.category_id === first.category_id);
     const merged: Candidate = {
       ...first,
       id: newId(),
-      amount: sumAmounts(selectedCandidates.map((candidate) => candidate.amount)),
+      amount: sumAmounts(candidates.map((candidate) => candidate.amount)),
       account_id: sameAccount ? first.account_id : null,
       category_id: sameCategory ? first.category_id : null,
-      tags: [...new Set(selectedCandidates.flatMap((candidate) => candidate.tags))],
-      images: [...new Set(selectedCandidates.flatMap((candidate) => candidate.images))],
+      tags: [...new Set(candidates.flatMap((candidate) => candidate.tags))],
+      images: [...new Set(candidates.flatMap((candidate) => candidate.images))],
       items: [],
-      mergedSourceIds: [...new Set(selectedCandidates.flatMap((candidate) => [candidate.source_id, ...(candidate.mergedSourceIds || [])]))].filter((id) => id !== first.source_id),
+      mergedSourceIds: [...new Set(candidates.flatMap((candidate) => [candidate.source_id, ...(candidate.mergedSourceIds || [])]))].filter((id) => id !== first.source_id),
       uncertain: [...new Set([...first.uncertain, ...(!sameAccount ? ['account_id'] : []), ...(!sameCategory ? ['category_id'] : [])])],
       duplicate_id: null,
     };
-    const mergedIds = new Set(selectedCandidates.map((candidate) => candidate.id));
-    setTask({ ...task, result: [...task.result.filter((candidate) => !mergedIds.has(candidate.id)), merged] });
-    setSelected(new Set([merged.id]));
+    const mergedIds = new Set(candidates.map((candidate) => candidate.id));
+    const firstIndex = task.result.findIndex(candidate => mergedIds.has(candidate.id));
+    const remaining = task.result.filter(candidate => !mergedIds.has(candidate.id));
+    remaining.splice(firstIndex, 0, merged);
+    setResult(remaining);
+    setSelected(previous => new Set([...previous].filter(id => !mergedIds.has(id))).add(merged.id));
     notify('候选已合并，请核对后提交', 'success');
   };
   const attachToOriginal = async (candidate: Candidate) => {
@@ -202,9 +236,8 @@ export function RecognitionScreen() {
     setSubmitting(true);
     try {
       await api.updateRecord(book.id, original.id, { images: [...new Set([...original.images, ...candidate.images])] });
-      dismissSources([candidate.source_id, ...(candidate.mergedSourceIds || [])]);
-      await refreshBook();
       removeCandidate(candidate);
+      await refreshBook();
       notify('图片已补充到旧记录，没有新增支出', 'success');
     } catch (reason) {
       notify(reason instanceof Error ? reason.message : '补充图片失败', 'error');
@@ -252,76 +285,143 @@ export function RecognitionScreen() {
     }
   };
 
+  const restart = (extra: File[] = []) => {
+    if (!task || submitting || loading) return;
+    const files = task.id.startsWith('local-') ? [...(draft?.files || []), ...extra] : extra;
+    void startRecognition(files, note.trim(), task.images, task.id);
+  };
+
   if (!book) return <main className="page"><TopBar title="图片记账" back /><LoadingBlock /></main>;
   if (!task) return <main className="page"><TopBar title="图片记账" back />{error ? <InlineNotice tone="error">{error}</InlineNotice> : <LoadingBlock label="正在读取识别任务" />}</main>;
   const processing = task.status === 'queued' || task.status === 'processing';
+  const uploading = processing && task.id.startsWith('local-');
+  const failed = task.status === 'failed';
+  const done = task.status === 'done';
+  const hadResults = Boolean(serverTask?.result.length);
+  const photos = [...task.images, ...(draft?.previews || [])];
+  const title = done ? '确认识别结果' : failed ? (task.id.startsWith('local-') ? '图片上传失败' : '图片识别失败') : '图片记账';
+  const hasCandidates = visibleCandidates.length > 0;
+  const summary = `${photos.length} 张原图 · ${book.name}`;
+
   return (
-    <main className="page recognition-page">
-      <TopBar title={processing ? '正在识别' : task.status === 'failed' ? '识别未完成' : '确认识别结果'} back action={<Button size="small" variant="ghost" onClick={() => navigate('home')}>稍后</Button>} />
-      <section className="recognition-source" aria-label="来源图片">
-        <div className="recognition-source-main">
-          <ImageGrid images={[...task.images, ...(draft?.previews || [])]} title="识别图片" className="recognition-thumbnails" />
-          <div className="recognition-source-side">
-            <span className="recognition-source-count">{task.images.length + (draft?.files.length || 0)} 张</span>
-            <Button className="recognition-add-image" size="small" variant="ghost" icon={<ImagePlus size={19} />} aria-label="追加图片并重新识别" onClick={() => fileInput.current?.click()}>加图片</Button>
-          </div>
-        </div>
-        <details className="recognition-note">
-          <summary>
-            <span>补充说明</span>
-            <span className="recognition-note-summary-meta">{note.trim() && <span>已填写</span>}<ChevronDown className="recognition-note-chevron" size={19} aria-hidden /></span>
-          </summary>
-          <div className="recognition-note-body">
-            <label className="recognition-note-field">
-              <span className="visually-hidden">补充说明</span>
-              <textarea rows={2} value={note} onChange={(event) => setNote(event.target.value)} placeholder="例如：两张图是同一笔" />
-            </label>
-            <div className="recognition-source-actions">
-              <Button size="small" variant="secondary" icon={<RefreshCw size={18} />} aria-label="按补充说明重新识别" onClick={() => void startRecognition([], note, task.images).catch(() => undefined)}>重新识别</Button>
-            </div>
-          </div>
-        </details>
-        <input ref={fileInput} className="visually-hidden" type="file" accept="image/*" multiple onChange={(event) => { const files = Array.from(event.target.files || []); event.target.value = ''; if (files.length) void startRecognition(files, note, task.images).catch(() => undefined); }} />
+    <main className="page recognition-page ro-recognition-page receipt-review">
+      <header className="receipt-header">
+        <div><h1>{title}</h1><p>{summary}</p></div>
+        <button type="button" className="receipt-later" disabled={submitting} onClick={() => navigate('home')}>稍后处理 <ChevronRight size={16} aria-hidden /></button>
+      </header>
+
+      <section className={`receipt-sources ${processing || failed ? 'expanded' : ''}`} aria-label="来源图片">
+        {photos.length > 0 && <ImageGrid compact images={photos} title="原始图片" className="recognition-thumbnails" />}
+        {!processing && <div className="receipt-source-actions">
+          <button type="button" disabled={submitting || loading} onClick={() => fileInput.current?.click()}><ImagePlus size={17} aria-hidden />追加图片</button>
+          <button type="button" aria-expanded={noteOpen} disabled={submitting || loading} onClick={() => setNoteOpen(open => !open)}>
+            <Pencil size={16} aria-hidden />{note.trim() ? '修改识别说明' : '补充说明'}
+          </button>
+        </div>}
+        <input ref={fileInput} className="visually-hidden" tabIndex={-1} aria-hidden="true" type="file" accept="image/*" multiple
+          onChange={event => { const files = Array.from(event.target.files || []); event.target.value = ''; if (files.length) restart(files); }} />
+        {noteOpen && !processing && <div className="receipt-note recognition-note">
+          <label><span className="visually-hidden">重新识别时的说明</span>
+            <textarea rows={2} value={note} onChange={event => setDraftNote(event.target.value)} placeholder="例如：把咖啡照片和付款截图合为一笔" />
+          </label>
+          <Button size="small" variant="secondary" disabled={!photos.length || submitting || loading} icon={<RefreshCw size={16} />} onClick={() => restart()}>重新识别</Button>
+        </div>}
       </section>
-      {processing && <section className="recognition-processing"><span className="recognition-scan" aria-hidden><ScanLine size={26} /></span><div className="recognition-processing-copy" role="status" aria-live="polite"><h2>正在识别图片</h2><p>可稍后回来查看</p></div><Button variant="secondary" icon={<ArrowLeft size={19} />} aria-label="返回首页" onClick={() => navigate('home')}>返回首页</Button></section>}
-      {task.status === 'failed' && <InlineNotice tone="error"><AlertCircle size={22} /><span>{preferences.demoMode ? '示例模式不能识别图片。' : task.error || '识别失败，图片已保留。'}</span><div className="notice-actions recognition-failure-actions">{preferences.demoMode ? <><Button size="small" variant="secondary" onClick={() => navigate('ai')}>配置 AI</Button><Button size="small" variant="ghost" onClick={exitDemo}>退出示例</Button></> : <Button size="small" variant="secondary" icon={<RefreshCw size={18} />} loading={loading} onClick={retry}>重试</Button>}<Button size="small" variant="ghost" icon={<Plus size={18} />} onClick={() => setManualOpen(true)}>手动记账</Button></div></InlineNotice>}
-      {error && <InlineNotice tone="error">{error}</InlineNotice>}
-      {task.status === 'done' && (
-        <>
-          <div className="candidate-toolbar"><div className="candidate-heading"><h2>候选记录</h2><span>{visibleCandidates.length} 笔</span></div><Button size="small" variant="ghost" icon={<Layers2 size={18} />} disabled={selectedCandidates.length < 2} onClick={mergeSelected}>合并所选</Button></div>
-          <div className="candidate-list">
-            {visibleCandidates.map((candidate) => {
-              const category = book.categories.find((item) => item.id === candidate.category_id);
-              const account = accounts.find((item) => item.id === candidate.account_id);
-              const original = candidate.duplicate_id ? records.find((record) => record.id === candidate.duplicate_id) : null;
-              return (
-                <article className={`candidate-card ${selected.has(candidate.id) ? 'selected' : ''}`} key={candidate.id}>
-                  <div className="candidate-card-top">
-                    <button type="button" className="candidate-check" aria-label={selected.has(candidate.id) ? `取消选择${candidate.title}` : `选择${candidate.title}`} aria-pressed={selected.has(candidate.id)} onClick={() => toggle(candidate.id)}><span className="candidate-checkbox" aria-hidden>{selected.has(candidate.id) && <Check size={17} strokeWidth={3} />}</span></button>
-                    <button type="button" className={`candidate-main ${formatMoney(candidate.amount, candidate.currency).length > 10 ? 'has-long-amount' : ''}`} aria-label={`编辑${candidate.title || '未命名记录'}`} onClick={() => openEditor(candidate)}>
-                      <span className="candidate-title"><strong>{candidate.title || '未命名记录'}</strong><Pencil size={17} /></span>
-                      <strong className={`candidate-amount ${candidate.type === 'income' || candidate.type === 'refund' ? 'income' : ''}`}>{isPositiveAmount(candidate.amount) ? `${candidate.type === 'expense' ? '-' : candidate.type === 'income' || candidate.type === 'refund' ? '+' : ''}${formatMoney(candidate.amount, candidate.currency)}` : '补充金额'}</strong>
-                    </button>
+
+      {processing && <section className="receipt-progress-panel" aria-label="识别进度" role="status" aria-live="polite">
+        <ol className="receipt-steps">
+          {['上传原图', task.status === 'queued' && !uploading ? '等待识别' : '识别账目', '核对入账'].map((label, index) =>
+            <li key={label} className={index < (uploading ? 0 : 1) ? 'complete' : ''} aria-current={index === (uploading ? 0 : 1) ? 'step' : undefined}>
+              <span aria-hidden>{index === 0 && !uploading && <Check size={12} strokeWidth={3} />}</span>{label}
+            </li>)}
+        </ol>
+        {uploading && <p>上传时请保持应用打开。</p>}
+      </section>}
+      {failed && <section className="receipt-status receipt-failure" role="alert">
+        <span className="receipt-status-icon"><AlertCircle size={23} aria-hidden /></span>
+        <p>{preferences.demoMode ? '连接视觉模型后即可识图。' : task.error || '原图已保留。'}</p>
+        <div className="receipt-recovery">
+          {preferences.demoMode
+            ? <Button size="small" variant="secondary" onClick={exitDemo}>返回我的账本</Button>
+            : <Button size="small" icon={<RefreshCw size={17} />} loading={loading} onClick={retry}>重试</Button>}
+          <Button size="small" variant="secondary" icon={<Plus size={17} />} onClick={() => setManualOpen(true)}>手动记账</Button>
+        </div>
+      </section>}
+      {error && <InlineNotice tone="error"><AlertCircle size={19} /><span>{error}</span></InlineNotice>}
+
+      {done && hasCandidates && <>
+        <div className="receipt-list-heading"><h2>{visibleCandidates.length} 笔待核对</h2>
+          {visibleCandidates.length > 1 && <button type="button" disabled={submitting || selectedCandidates.length < 2} onClick={() => mergeCandidates(selectedCandidates)}><Layers2 size={15} aria-hidden />合并所选</button>}
+        </div>
+        <div className="candidate-list">
+          {visibleCandidates.map((candidate, index) => {
+            const category = book.categories.find(item => item.id === candidate.category_id);
+            const account = accounts.find(item => item.id === candidate.account_id);
+            const original = candidate.duplicate_id ? records.find(item => item.id === candidate.duplicate_id) : null;
+            const chosen = selected.has(candidate.id);
+            const label = candidate.title || '未命名记录';
+            const income = candidate.type === 'income' || candidate.type === 'refund';
+            const money = isPositiveAmount(candidate.amount)
+              ? `${candidate.type === 'expense' ? '-' : income ? '+' : ''}${formatMoney(candidate.amount, candidate.currency)}`
+              : '补充金额';
+            return (
+              <article className={`candidate-card ${chosen ? 'selected' : ''}`} key={candidate.id}>
+                <div className="candidate-card-top">
+                  <button type="button" className="candidate-check" disabled={submitting} aria-label={`${chosen ? '取消选择' : '选择'}${label}`} aria-pressed={chosen}
+                    onClick={() => toggle(candidate.id)}><span className="candidate-checkbox" aria-hidden>{chosen && <Check size={16} strokeWidth={3} />}</span></button>
+                  <button type="button" className={`candidate-main ${money.length > 12 ? 'has-long-amount' : ''}`} aria-label={`编辑${label}`} disabled={submitting} onClick={() => openEditor(candidate)}>
+                    <span className="candidate-title"><strong>{label}</strong><Pencil size={14} aria-hidden /></span>
+                    <strong className={`candidate-amount ${income ? 'income' : ''}`}>{money}</strong>
+                  </button>
+                </div>
+                <div className={candidate.images.length === 1 ? 'receipt-evidence single' : 'receipt-evidence'}>
+                  <ImageGrid compact images={candidate.images} title="凭证" className="candidate-images"
+                  onRemove={submitting ? undefined : imageIndex => setResult(task.result.map(item => item.id === candidate.id
+                    ? { ...item, images: item.images.filter((_, current) => current !== imageIndex) } : item))} />
+                  <div className="receipt-metadata">
+                  <span><CalendarDays size={15} aria-hidden />{candidate.date.slice(0, 10)}</span>
+                  <span><Wallet size={15} aria-hidden />{account?.name || '未选账户'}</span>
+                  <span><Tag size={15} aria-hidden />{category?.name || '未分类'}</span>
                   </div>
-                  <ImageGrid images={candidate.images} title={`${candidate.title}图片`} className="candidate-images" />
-                  <button type="button" className="candidate-meta" onClick={() => openEditor(candidate)}><span>{formatDate(candidate.date, true)}</span><span>{account?.name || '未指定账户'}</span><span className="candidate-category">{category?.name || '未分类'}</span><ChevronRight size={18} /></button>
-                  {candidate.tags.length > 0 && <div className="detail-tags candidate-tags">{candidate.tags.map((tag) => <span key={tag}>{tag}</span>)}</div>}
-                  {candidate.uncertain.length > 0 && <div className="uncertain-line"><AlertCircle size={18} /><span>需核对：{candidate.uncertain.includes('amount') ? '金额' : !candidate.account_id ? '账户' : '标记字段'}</span></div>}
-                  {candidate.duplicate_id && <div className="duplicate-box"><span className="duplicate-label"><CopyCheck size={18} />疑似重复</span><div className="duplicate-actions">{original && <button type="button" className="text-button" onClick={() => navigate('record', original.id)}>查看原记录</button>}<Button size="small" variant="ghost" disabled={submitting || !original} onClick={() => void attachToOriginal(candidate)}>补图到原记录</Button></div></div>}
-                  <div className="candidate-actions"><Button size="small" variant="ghost" icon={<Pencil size={17} />} onClick={() => openEditor(candidate)}>编辑</Button><Button size="small" variant="ghost" icon={<Trash2 size={17} />} onClick={() => removeCandidate(candidate)}>移除</Button></div>
-                </article>
-              );
-            })}
-          </div>
-          {!visibleCandidates.length && <div className="recognition-empty"><InlineNotice><Check size={21} />没有待提交候选。</InlineNotice></div>}
-          <div className="recognition-submit-bar"><Button size="large" icon={<Send size={20} />} disabled={!selectedCandidates.length} loading={submitting} onClick={submit}>提交 {validSelected.length} 笔</Button></div>
-        </>
-      )}
-      <Sheet open={Boolean(editing)} onClose={() => { setEditing(null); setEditForm(null); }} title="编辑候选" wide footer={<Button size="large" onClick={saveEdit}>保存候选</Button>}>
+                </div>
+                {candidate.uncertain.some(field => field !== 'amount' || isPositiveAmount(candidate.amount)) && <button type="button" className="receipt-uncertain" disabled={submitting} onClick={() => openEditor(candidate)}>
+                  <AlertCircle size={17} aria-hidden />{!candidate.account_id ? '核对付款账户' : candidate.uncertain.includes('amount') && isPositiveAmount(candidate.amount) ? '核对金额' : '核对识别字段'}<ChevronRight size={16} aria-hidden />
+                </button>}
+                {candidate.duplicate_id && <div className="duplicate-box receipt-duplicate">
+                  <strong><CopyCheck size={17} aria-hidden />可能与旧账重复</strong>
+                  {original && <button type="button" className="receipt-original" disabled={submitting} onClick={() => navigate('record', original.id)}>
+                    <span>{original.title} · {formatMoney(original.amount, original.currency)}<small>{original.date.slice(0, 10)} · {accounts.find(item => item.id === original.account_id)?.name || '未选账户'} · {original.images.length} 张图</small></span>
+                    <ArrowUpRight size={17} aria-hidden />
+                  </button>}
+                  <div className="duplicate-actions">
+                    <Button size="small" variant="secondary" disabled={submitting || !original} onClick={() => void attachToOriginal(candidate)}>仅给旧账补图</Button>
+                    <Button size="small" variant="ghost" disabled={submitting} onClick={() => setResult(task.result.map(item => item.id === candidate.id ? { ...item, duplicate_id: null } : item))}>保留两笔消费</Button>
+                  </div>
+                </div>}
+                <div className="receipt-card-foot">
+                  <div className="receipt-tags">{candidate.tags.map(tag => <span key={tag}>#{tag}</span>)}</div>
+                  <div className="receipt-card-actions">{index > 0 && <button type="button" disabled={submitting} onClick={() => mergeCandidates([visibleCandidates[index - 1], candidate])}>合并到上笔</button>}
+                    <button type="button" disabled={submitting} onClick={() => removeCandidate(candidate)}>移除</button></div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+        <div className="recognition-submit-bar">
+          <Button size="large" disabled={!selectedCandidates.length} loading={submitting} onClick={submit}>提交 {selectedCandidates.length} 笔入账</Button>
+        </div>
+      </>}
+      {done && !hasCandidates && <section className="receipt-status"><span className="receipt-status-icon"><Check size={23} /></span>
+        <div><h2>{hadResults ? '账目已处理' : '未识别到账目'}</h2></div>
+        <div className="receipt-recovery"><Button variant="secondary" onClick={() => hadResults ? navigate('records') : setManualOpen(true)}>{hadResults ? '查看流水' : '手动记账'}</Button></div>
+      </section>}
+      <Sheet open={Boolean(editing)} onClose={requestCloseEditor} title="编辑候选" wide footer={<Button size="large" onClick={saveEdit}>保存候选</Button>}>
         {editForm && <RecordFields value={editForm} onChange={setEditForm} />}
         {!isPositiveAmount(editForm?.amount || '') && <InlineNotice tone="warning">请填写金额后再提交。</InlineNotice>}
       </Sheet>
-      <RecordFormSheet open={manualOpen} onClose={() => setManualOpen(false)} preset={{ note: task.note, images: task.images }} />
+      <DiscardRecordChanges open={discardEdit} onContinue={() => setDiscardEdit(false)} onDiscard={closeEditor} />
+      <RecordFormSheet open={manualOpen} onClose={() => setManualOpen(false)} preset={manualPreset} initialFiles={draft?.files}
+        onSaved={() => { finishRecognitionTask(task); navigate('records'); }} />
     </main>
   );
 }

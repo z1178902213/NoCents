@@ -6,6 +6,7 @@ export interface PendingRecognition {
   bookId: string;
   note: string;
   existingImages: string[];
+  replacesTaskId?: string;
   files: { name: string; type: string; blob: Blob }[];
   createdAt: string;
 }

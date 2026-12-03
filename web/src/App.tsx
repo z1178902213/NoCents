@@ -1,7 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
-import { AppProvider, useApp } from './AppContext';
+import { AppProvider, RouteView, useApp } from './AppContext';
+import type { Route } from './types';
 import { consumeSharedImages } from './api/native';
 import {
   addDailyReminderOpenListener,
@@ -32,12 +33,15 @@ import { ToastViewport } from './components/ui';
 
 function RoutedApp() {
   const { route, book, preferences, startRecognition, goBack, navigate } = useApp();
-  const sharedFiles = useRef<File[]>([]);
+  const backgroundRoute = useRef<Route>(route.name === 'record' ? { name: 'home' } : route);
+  if (route.name !== 'record') backgroundRoute.current = route;
+  const detailOpen = route.name === 'record';
+  const [sharedFiles, setSharedFiles] = useState<File[]>([]);
   const sharing = useRef(false);
   useEffect(() => {
     const consume = async () => {
       const files = await consumeSharedImages();
-      if (files.length) sharedFiles.current = [...sharedFiles.current, ...files];
+      if (files.length) setSharedFiles(previous => [...previous, ...files]);
     };
     void consume();
     const onShare = () => void consume();
@@ -45,14 +49,16 @@ function RoutedApp() {
     return () => window.removeEventListener('jianzhang:share-ready', onShare);
   }, []);
   useEffect(() => {
-    if (!book || !sharedFiles.current.length || sharing.current) return;
+    if (!book || !sharedFiles.length || sharing.current) return;
     sharing.current = true;
-    const files = sharedFiles.current;
-    sharedFiles.current = [];
+    const files = sharedFiles;
     void startRecognition(files)
       .catch(() => undefined)
-      .finally(() => { sharing.current = false; });
-  }, [book, startRecognition]);
+      .finally(() => {
+        sharing.current = false;
+        setSharedFiles(previous => previous.slice(files.length));
+      });
+  }, [book, sharedFiles, startRecognition]);
   useEffect(() => {
     if (!supportsDailyReminder()) return;
     const demo = preferences.demoMode;
@@ -82,14 +88,14 @@ function RoutedApp() {
       const backEvent = new CustomEvent('jianzhang:back', { cancelable: true });
       if (!window.dispatchEvent(backEvent)) return;
       if (route.name === 'home') void CapacitorApp.exitApp();
-      else if (route.name === 'records' || route.name === 'report' || route.name === 'settings') navigate('home');
+      else if (route.name === 'accounts' || route.name === 'report' || route.name === 'settings') navigate('home');
       else goBack();
     });
     return () => { void listener.then((handle) => handle.remove()); };
   }, [goBack, navigate, route.name]);
 
   let screen;
-  switch (route.name) {
+  switch (backgroundRoute.current.name) {
     case 'home': screen = <HomeScreen />; break;
     case 'records': screen = <RecordsScreen />; break;
     case 'record': screen = <RecordDetailScreen />; break;
@@ -110,7 +116,13 @@ function RoutedApp() {
     case 'theme': screen = <ThemeScreen />; break;
     case 'about': screen = <AboutScreen />; break;
   }
-  return <div className="app-shell">{screen}<ToastViewport /></div>;
+  return <div className="app-shell">
+    <div className="route-background" data-page={backgroundRoute.current.name}>
+      <RouteView route={backgroundRoute.current}>{screen}</RouteView>
+    </div>
+    {detailOpen && <RecordDetailScreen />}
+    <ToastViewport />
+  </div>;
 }
 
 export default function App() {

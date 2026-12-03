@@ -7,6 +7,8 @@ import type { MagpieProvider, MagpieRoute, MagpieStatus, WorkBuddyAuth, WorkBudd
 import { newId } from '../utils/money';
 import { Button, Field, IconButton, InlineNotice, Sheet, TopBar } from '../components/ui';
 
+const providerStatusLabels: Record<string, string> = { ready: '可用', off: '停用', error: '异常', not_ready: '待配置' };
+
 function compatibility(member: string) {
   const separator = member.indexOf('/');
   return separator < 0 ? { provider_id: member, model: member } : { provider_id: member.slice(0, separator), model: member.slice(separator + 1) };
@@ -19,6 +21,7 @@ export function MagpieScreen() {
   const [capability, setCapability] = useState<WorkBuddyCapability | null>(null);
   const [routes, setRoutes] = useState<MagpieRoute[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const lastPollError = useRef('');
   const lastAuthNotice = useRef('');
   const [editing, setEditing] = useState<MagpieRoute | null>(null);
@@ -29,6 +32,7 @@ export function MagpieScreen() {
   const [callbackUrl, setCallbackUrl] = useState('');
   const load = async (announce = false) => {
     setLoading(true);
+    setLoadError('');
     try {
       const nextStatus = await realApi.magpieStatus();
       setStatus(nextStatus);
@@ -40,10 +44,11 @@ export function MagpieScreen() {
       } else {
         setProviders([]);
         setRoutes([]);
+        setCapability(null);
       }
       if (announce) notify(nextStatus.message || '状态已更新', nextStatus.connected ? 'success' : 'error');
     } catch (reason) {
-      notify(reason instanceof Error ? reason.message : 'Magpie 状态读取失败', 'error');
+      setLoadError(reason instanceof Error ? reason.message : 'Magpie 状态读取失败');
     } finally {
       setLoading(false);
     }
@@ -90,8 +95,8 @@ export function MagpieScreen() {
         name: routeForm.name.trim(),
         members,
         ...first,
-        ...(routeForm.routing ? { routing: routeForm.routing } : {}),
-        ...(routeForm.affinity ? { affinity: routeForm.affinity } : {}),
+        routing: routeForm.routing.trim(),
+        affinity: routeForm.affinity.trim(),
       };
       const result = await realApi.updateMagpieRoutes([route]);
       setRoutes(result.routes);
@@ -106,6 +111,7 @@ export function MagpieScreen() {
   };
   const startAuth = async () => {
     setSaving(true);
+    setCallbackUrl('');
     try {
       const result = await realApi.startWorkBuddy();
       setAuth(result);
@@ -144,23 +150,24 @@ export function MagpieScreen() {
   };
   return (
     <main className="page">
-      <TopBar title="Magpie 状态与授权" back action={<IconButton label="刷新状态" onClick={() => void load(true)}><RefreshCw size={21} /></IconButton>} />
+      <TopBar title="Magpie 状态与授权" back action={<IconButton label="刷新状态" disabled={loading || saving} onClick={() => void load(true)}><RefreshCw size={21} /></IconButton>} />
       <section className="card form-card">
-        <div className="form-card-heading"><span className="settings-item-icon"><ServerCog size={23} /></span><div><h2>{status?.connected ? 'Magpie 已连接' : 'Magpie 未连接'}</h2><p>{status?.version ? `版本 ${status.version}` : '尚未确认版本'}</p></div></div>
-        <InlineNotice tone={status?.connected ? 'success' : 'warning'}><span>{status?.message || (loading ? '正在探测真实进程' : '暂无状态')}</span></InlineNotice>
+        <div className="form-card-heading"><span className="settings-item-icon"><ServerCog size={23} /></span><div><h2>{loading ? '正在检查网关' : loadError ? '暂时无法读取网关' : status?.connected ? 'Magpie 已连接' : 'Magpie 未连接'}</h2><p>{status?.version ? status.version.replace(/^v?/, 'v') : ''}</p></div></div>
+        {loadError && <InlineNotice tone="error"><span role="alert">{loadError}</span><Button size="small" variant="secondary" onClick={() => void load()}>重试</Button></InlineNotice>}
+        {!loading && !status?.connected && status?.message && <InlineNotice tone="warning">{status.message}</InlineNotice>}
         <div className="status-detail-row"><span>管理 API</span><strong>{status?.management ? '可用' : '不可用'}</strong></div>
         {status?.manager_url && <div className="status-detail-row"><span>网关地址</span><strong>{status.manager_url}</strong></div>}
       </section>
-      {status?.management ? (
+      {!loading && !loadError && status?.management ? (
         <>
-          <section className="detail-section"><div className="section-heading"><h2>Providers</h2><span>{providers.length} 个</span></div><div className="card provider-list">{providers.map((provider) => <div key={provider.id}><span><strong>{provider.name}</strong><span>{provider.id} · {provider.type}</span></span><span className={`provider-status status-${provider.status}`}>{provider.status}</span></div>)}</div></section>
-          <section className="detail-section"><div className="section-heading"><h2>模型路由</h2><Button size="small" variant="ghost" icon={<Plus size={18} />} onClick={() => openRoute()}>添加</Button></div><div className="card route-list">{routes.map((route) => <div key={route.id}><Route size={20} /><span><strong>{route.name}</strong><span>{route.members.join(' → ')}</span></span><IconButton label={`编辑${route.name}`} onClick={() => openRoute(route)}><Pencil size={19} /></IconButton></div>)}</div><p className="form-help">按 members 顺序保存。upsert 不会删除未提交的其他路由，多组写入也不是事务。</p></section>
+          <section className="detail-section"><div className="section-heading"><h2>供应商</h2><span>{providers.length} 个</span></div><div className="card provider-list">{providers.map((provider) => <div key={provider.id}><span><strong>{provider.name}</strong><span>{provider.id} · {provider.type}</span></span><span className={`provider-status status-${provider.status}`}>{providerStatusLabels[provider.status] || provider.status}</span></div>)}</div></section>
+          <section className="detail-section"><div className="section-heading"><h2>模型路由</h2><Button size="small" variant="ghost" icon={<Plus size={18} />} onClick={() => openRoute()}>添加</Button></div><div className="card route-list">{routes.map((route) => <div key={route.id}><Route size={20} /><span><strong>{route.name}</strong><span>{route.members.join(' → ')}</span></span><IconButton label={`编辑${route.name}`} onClick={() => openRoute(route)}><Pencil size={19} /></IconButton></div>)}</div></section>
         </>
-      ) : <InlineNotice><span>普通 Magpie 模型仍可在 AI 设置中使用。配置管理密钥并确认管理 API 可用后，才能读取 providers 和编辑路由。</span></InlineNotice>}
+      ) : <InlineNotice><span>查看供应商或编辑路由，需要在 AI 设置中填写具有管理权限的密钥。</span></InlineNotice>}
       <section className="card form-card workbuddy-card">
-        <div className="form-card-heading"><span className="settings-item-icon"><UserCheck size={23} /></span><div><h2>WorkBuddy 授权</h2><p>只显示服务器实际检测到并支持的能力。</p></div></div>
+        <div className="form-card-heading"><span className="settings-item-icon"><UserCheck size={23} /></span><div><h2>WorkBuddy 授权</h2></div></div>
         {capability && <InlineNotice><span>{capability.detected ? `已检测：${capability.agent_id || 'WorkBuddy'}${capability.plugin ? ' · 插件型' : ''}` : '未检测到 WorkBuddy'}</span></InlineNotice>}
-        {!auth && <Button loading={saving} onClick={startAuth}>检查并发起授权</Button>}
+        {!auth && <Button loading={saving} disabled={loading || Boolean(loadError)} onClick={startAuth}>检查并发起授权</Button>}
         {auth && <div className="auth-state">
           {auth.state && <div className="status-detail-row"><span>实际状态</span><strong>{auth.state}</strong></div>}
           {auth.supported && auth.url && <Button variant="secondary" icon={<ExternalLink size={19} />} onClick={() => openExternal(auth.url!)}>打开厂商授权页</Button>}
@@ -172,18 +179,22 @@ export function MagpieScreen() {
           }}><Copy size={20} /></IconButton></div>}
           {!auth.supported && <p className="auth-instructions">当前管理 API 不能代替插件完成授权。请在 Magpie 应用内完成插件授权，然后回到 AI 设置选择实际返回的 workbuddy/* 模型。</p>}
           {auth.instructions && <p className="auth-instructions">{auth.instructions}</p>}
-          {auth.paste_callback && auth.id && <Field label="粘贴回调 URL"><textarea rows={3} value={callbackUrl} onChange={(event) => setCallbackUrl(event.target.value)} placeholder="http:// 或 https://" /></Field>}
-          {auth.paste_callback && <Button loading={saving} disabled={!callbackUrl.trim()} onClick={submitCallback}>提交回调并继续查询</Button>}
+          {auth.paste_callback && auth.id && !['done', 'failed', 'canceled'].includes(auth.state || '') && <Field label="粘贴回调 URL"><textarea rows={3} disabled={saving} value={callbackUrl} onChange={(event) => setCallbackUrl(event.target.value)} placeholder="http:// 或 https://" /></Field>}
+          {auth.paste_callback && !['done', 'failed', 'canceled'].includes(auth.state || '') && <Button loading={saving} disabled={!callbackUrl.trim()} onClick={submitCallback}>提交回调并继续查询</Button>}
           {auth.supported && auth.id && !['done', 'failed', 'canceled'].includes(auth.state || '') && <Button variant="ghost" icon={<Square size={18} />} loading={saving} onClick={cancelAuth}>取消授权</Button>}
-          {['done', 'failed', 'canceled'].includes(auth.state || '') && <Button variant="secondary" onClick={() => setAuth(null)}>关闭本次状态</Button>}
+          {(!auth.supported || ['done', 'failed', 'canceled'].includes(auth.state || '')) && <Button variant="secondary" onClick={() => { setAuth(null); setCallbackUrl(''); }}>关闭本次状态</Button>}
         </div>}
       </section>
-      <Sheet open={routeEditorOpen} onClose={() => { setRouteEditorOpen(false); setEditing(null); setRouteForm({ id: '', name: '', members: '', routing: '', affinity: '' }); }} title={editing ? '编辑路由' : '添加路由'} wide footer={<Button size="large" loading={saving} disabled={!routeForm.name.trim() || !routeForm.members.trim()} onClick={saveRoute}>保存并重新读取</Button>}>
-        <Field label="路由 ID"><input value={routeForm.id} onChange={(event) => setRouteForm((previous) => ({ ...previous, id: event.target.value }))} disabled={Boolean(editing)} /></Field>
+      <Sheet open={routeEditorOpen} dismissDisabled={saving} onClose={() => { if (saving) return; setRouteEditorOpen(false); setEditing(null); setRouteForm({ id: '', name: '', members: '', routing: '', affinity: '' }); }} title={editing ? '编辑路由' : '添加路由'} wide footer={<Button size="large" loading={saving} disabled={!routeForm.id.trim() || !routeForm.name.trim() || !routeForm.members.trim()} onClick={saveRoute}>保存路由</Button>}>
+        <fieldset className="entry-fieldset" disabled={saving}>
         <Field label="名称"><input value={routeForm.name} onChange={(event) => setRouteForm((previous) => ({ ...previous, name: event.target.value }))} /></Field>
-        <Field label="Members" hint="每行一项，按真实 provider/model[:effort] 或 group/id 顺序填写"><textarea rows={5} value={routeForm.members} onChange={(event) => setRouteForm((previous) => ({ ...previous, members: event.target.value }))} autoCapitalize="none" /></Field>
-        <Field label="Routing（可选）"><input value={routeForm.routing} onChange={(event) => setRouteForm((previous) => ({ ...previous, routing: event.target.value }))} /></Field>
-        <Field label="Affinity（可选）"><input value={routeForm.affinity} onChange={(event) => setRouteForm((previous) => ({ ...previous, affinity: event.target.value }))} /></Field>
+        <Field label="模型顺序" hint="每行一个 provider/model 或 group/id，优先使用第一项。"><textarea rows={5} value={routeForm.members} onChange={(event) => setRouteForm((previous) => ({ ...previous, members: event.target.value }))} autoCapitalize="none" /></Field>
+        <details className="route-advanced"><summary>高级选项</summary>
+        <Field label="路由 ID"><input value={routeForm.id} onChange={(event) => setRouteForm((previous) => ({ ...previous, id: event.target.value }))} disabled={Boolean(editing)} /></Field>
+        <Field label="路由策略（Routing）"><input value={routeForm.routing} onChange={(event) => setRouteForm((previous) => ({ ...previous, routing: event.target.value }))} /></Field>
+        <Field label="亲和性（Affinity）"><input value={routeForm.affinity} onChange={(event) => setRouteForm((previous) => ({ ...previous, affinity: event.target.value }))} /></Field>
+        </details>
+        </fieldset>
       </Sheet>
     </main>
   );

@@ -1,13 +1,14 @@
-import { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, ImageOff } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type TouchEvent } from 'react';
+import { ChevronLeft, ChevronRight, Expand, ImageOff, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { useApp } from '../AppContext';
 import { realApi } from '../api/client';
 import { IconButton, Sheet } from './ui';
 
-export function SmartImage({ src, alt, className = '' }: { src: string; alt: string; className?: string }) {
+export function SmartImage({ src, alt, className = '', readablePortrait = false, onFailure }: { src: string; alt: string; className?: string; readablePortrait?: boolean; onFailure?: () => void }) {
   const { preferences } = useApp();
   const [url, setUrl] = useState('');
   const [failed, setFailed] = useState(false);
+  const [longImageUrl, setLongImageUrl] = useState('');
   useEffect(() => {
     let active = true;
     let generated = '';
@@ -16,17 +17,20 @@ export function SmartImage({ src, alt, className = '' }: { src: string; alt: str
     realApi
       .imageBlob(src)
       .then((result) => {
-        if (!active) return;
         // Local draft URLs belong to the draft; only revoke URLs created by this request.
         generated = result.startsWith('blob:') && result !== src ? result : '';
+        if (!active) {
+          if (generated) URL.revokeObjectURL(generated);
+          return;
+        }
         setUrl(result);
       })
-      .catch(() => active && setFailed(true));
+      .catch(() => { if (active) { setFailed(true); onFailure?.(); } });
     return () => {
       active = false;
       if (generated) URL.revokeObjectURL(generated);
     };
-  }, [preferences.accessKey, preferences.serverUrl, src]);
+  }, [preferences.accessKey, preferences.serverUrl, src, onFailure]);
   if (failed) {
     return (
       <span className={`image-fallback ${className}`} role="img" aria-label={`${alt}加载失败`}>
@@ -34,36 +38,103 @@ export function SmartImage({ src, alt, className = '' }: { src: string; alt: str
       </span>
     );
   }
-  return url ? <img className={className} src={url} alt={alt} loading="lazy" /> : <span className={`image-placeholder ${className}`} />;
+  return url ? <img className={className} src={url} alt={alt} loading="lazy"
+    data-long-portrait={readablePortrait && longImageUrl === url || undefined}
+    onLoad={readablePortrait ? event => {
+      const image = event.currentTarget;
+      setLongImageUrl(image.naturalWidth && image.naturalHeight / image.naturalWidth > 2.5 ? url : '');
+    } : undefined}
+    onError={() => { setFailed(true); onFailure?.(); }} /> : <span className={`image-placeholder ${className}`} />;
 }
 
-export function ImageGrid({ images, title = '账目图片', className = '' }: { images: string[]; title?: string; className?: string }) {
+export function ImageGrid({ images, title = '账目图片', className = '', compact = false, featured = false, onRemove }: { images: string[]; title?: string; className?: string; compact?: boolean; featured?: boolean; onRemove?: (index: number) => void }) {
   const [selected, setSelected] = useState<number | null>(null);
+  const [zoomed, setZoomed] = useState(false);
+  const [pageZoomed, setPageZoomed] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const imageFailed = useCallback(() => { setUnavailable(true); setZoomed(false); }, []);
+  const touchStart = useRef<{ x: number; y: number; id: number } | null>(null);
+  useEffect(() => { setSelected(value => value !== null && value >= images.length ? null : value); }, [images.length]);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (selected === null || !viewport) return;
+    const update = () => setPageZoomed(viewport.scale > 1.01);
+    update();
+    viewport.addEventListener('resize', update);
+    return () => viewport.removeEventListener('resize', update);
+  }, [selected]);
+  const view = (index: number) => {
+    touchStart.current = null;
+    setZoomed(false);
+    setUnavailable(false);
+    setSelected(index);
+  };
+  const startSwipe = (event: TouchEvent<HTMLDivElement>) => {
+    const finger = event.touches[0];
+    touchStart.current = !zoomed && !pageZoomed && images.length > 1 && event.touches.length === 1
+      ? { x: finger.clientX, y: finger.clientY, id: finger.identifier } : null;
+  };
+  const finishSwipe = (event: TouchEvent<HTMLDivElement>) => {
+    const start = touchStart.current;
+    touchStart.current = null;
+    const finger = event.changedTouches[0];
+    if (!start || !finger || finger.identifier !== start.id || selected === null || zoomed || event.touches.length) return;
+    const dx = finger.clientX - start.x;
+    const dy = finger.clientY - start.y;
+    if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
+    const next = selected + (dx < 0 ? 1 : -1);
+    if (next >= 0 && next < images.length) view(next);
+  };
   if (!images.length) return null;
   return (
     <>
-      <div className={`image-grid ${images.length === 1 ? 'single' : ''} ${className}`}>
-        {images.map((image, index) => (
-          <button type="button" key={`${image}-${index}`} onClick={() => setSelected(index)} aria-label={`查看${title} ${index + 1}`}>
+      {featured ? <div className={`ledger-evidence ${className}`}>
+        <button type="button" className="ledger-evidence-lead" aria-label={`查看${title} 1`} onClick={() => view(0)}>
+          <SmartImage src={images[0]} alt={`${title} 1`} readablePortrait />
+          <span className="ledger-evidence-expand"><Expand size={14} />查看原图</span>
+        </button>
+        {images.length > 1 && <div className="ledger-evidence-strip">
+          {images.slice(1).map((src, i) => <button type="button" key={`${src}-${i}`} onClick={() => view(i + 1)} aria-label={`查看${title} ${i + 2}`}>
+            <SmartImage src={src} alt={`${title} ${i + 2}`} />
+          </button>)}
+        </div>}
+      </div> : <div className={compact ? `ro-attachment-chips ledger-attachment-thumbs ${className}` : `image-grid ${images.length === 1 ? 'single' : ''} ${className}`}>
+        {images.map((image, index) => compact ? (
+          <span className="ro-attachment-chip" key={`${image}-${index}`}>
+            <button type="button" className="ledger-thumb-open" onClick={() => view(index)} aria-label={`查看${title} ${index + 1}`}>
+              <SmartImage src={image} alt={`${title} ${index + 1}`} />
+            </button>
+            {onRemove && <button type="button" className="ro-attachment-remove" onClick={() => onRemove(index)} aria-label={`移除${title} ${index + 1}`}><X size={13} /></button>}
+          </span>
+        ) : (
+          <button type="button" key={`${image}-${index}`} onClick={() => view(index)} aria-label={`查看${title} ${index + 1}`}>
             <SmartImage src={image} alt={`${title} ${index + 1}`} />
           </button>
         ))}
-      </div>
-      <Sheet open={selected !== null} onClose={() => setSelected(null)} title={title} wide>
-        {selected !== null && (
+      </div>}
+      <Sheet className="ledger-image-sheet" open={selected !== null} onClose={() => setSelected(null)} title={title} wide>
+        {selected !== null && images[selected] && (
           <div className="image-viewer">
-            <SmartImage src={images[selected]} alt={`${title} ${selected + 1}`} />
-            {images.length > 1 && (
+            <div key={selected} className={`ledger-image-stage ${zoomed ? 'is-zoomed' : ''}`} tabIndex={zoomed ? 0 : undefined}
+              style={{ touchAction: zoomed || pageZoomed ? 'auto' : 'pan-y pinch-zoom' }}
+              onTouchStart={startSwipe} onTouchCancel={() => { touchStart.current = null; }} onTouchEnd={finishSwipe}>
+              <SmartImage key={retry} src={images[selected]} alt={`${title} ${selected + 1}`} readablePortrait onFailure={imageFailed} />
+              {unavailable && <span className="ledger-image-error" role="status">原图加载失败</span>}
+            </div>
               <div className="viewer-actions">
-                <IconButton label="上一张" disabled={selected === 0} onClick={() => setSelected((value) => Math.max(0, (value || 0) - 1))}>
+                {images.length > 1 && <IconButton label="上一张" disabled={selected === 0} onClick={() => view(selected - 1)}>
                   <ChevronLeft size={22} />
-                </IconButton>
-                <span>{selected + 1} / {images.length}</span>
-                <IconButton label="下一张" disabled={selected === images.length - 1} onClick={() => setSelected((value) => Math.min(images.length - 1, (value || 0) + 1))}>
+                </IconButton>}
+                {images.length > 1 && <span aria-live="polite">{selected + 1} / {images.length}</span>}
+                {images.length > 1 && <IconButton label="下一张" disabled={selected === images.length - 1} onClick={() => view(selected + 1)}>
                   <ChevronRight size={22} />
-                </IconButton>
+                </IconButton>}
+                {unavailable ? <button type="button" className="ledger-zoom" onClick={() => { setUnavailable(false); setRetry(value => value + 1); }}><RotateCcw size={17} />重新加载</button> :
+                <button type="button" className="ledger-zoom" aria-label={zoomed ? '适应屏幕' : '放大图片'} aria-pressed={zoomed} onClick={() => setZoomed(!zoomed)}>
+                  {zoomed ? <ZoomOut size={18} /> : <ZoomIn size={18} />}{zoomed ? '适应屏幕' : '放大'}
+                </button>}
               </div>
-            )}
           </div>
         )}
       </Sheet>
