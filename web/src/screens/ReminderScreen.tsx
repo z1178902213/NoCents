@@ -177,14 +177,19 @@ export function ReminderScreen() {
     }
   };
 
+  if (!supported) return (
+    <main className="page reminder-page">
+      <TopBar title="每日记账提醒" back />
+      <div className="card file-task-card"><span className="file-task-icon"><BellRing size={24} /></span><h2>在安卓手机上开启</h2><p>打开简账 App，在「我的 → 每日记账提醒」设置通知时间。</p></div>
+    </main>
+  );
   return (
     <main className="page reminder-page">
       <TopBar title="每日记账提醒" back />
       <section className="card reminder-switch-card">
         <span className="reminder-bell"><BellRing size={27} aria-hidden /></span>
         <div className="reminder-switch-copy">
-          <h2>每日提醒</h2>
-          <p>{settings.enabled ? `每天 ${settings.time}` : '默认关闭'}</p>
+          <h2>{settings.enabled ? '提醒已开启' : '提醒已关闭'}</h2>
         </div>
         <button
           type="button"
@@ -215,10 +220,9 @@ export function ReminderScreen() {
             onClick={() => void saveTime()}
           >保存时间</Button>
         </div>
-        <p>按手机本地时间，每天一次。</p>
+        <p>按手机本地时间发送。</p>
       </section>
 
-      {!supported && <InlineNotice>请在 Android 应用中设置每日系统提醒。</InlineNotice>}
       {supported && !displayAllowed && (
         <InlineNotice tone="warning">
           <ShieldAlert size={23} aria-hidden />
@@ -240,8 +244,8 @@ export function ReminderScreen() {
           <span className="income">今日收入 +金额</span>
           <span className="expense">今日支出 −金额</span>
         </div>
-        <p>当天有记录时显示当前账本收入与支出；没记录时显示“今天还没记账，记一笔吧”。</p>
-        <p>金额在触发时读取。无法连接服务器时，仍会提醒你记账。{preferences.demoMode ? '示例模式下不读取服务器金额。' : ''}</p>
+        <p>无流水时，提醒你记一笔。</p>
+        <p>离线时仍发送提醒。{preferences.demoMode ? '示例模式下不读取服务器金额。' : ''}</p>
       </section>
 
       <Button

@@ -1,10 +1,21 @@
-import { useEffect, useId, useRef } from 'react';
+import { useId, useLayoutEffect, useRef } from 'react';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertCircle, ArrowLeft, Check, CheckCircle2, Info, LoaderCircle, X } from 'lucide-react';
 import { useApp } from '../AppContext';
 
 const sheetStack: string[] = [];
+let previousBodyOverflow = '';
+
+function updateSheetInteraction() {
+  const activeId = sheetStack[sheetStack.length - 1];
+  document.querySelectorAll<HTMLElement>('.route-background, .sheet-layer').forEach(surface => {
+    const inactive = Boolean(activeId && surface.dataset.sheetId !== activeId);
+    surface.inert = inactive;
+    if (inactive) surface.setAttribute('aria-hidden', 'true');
+    else surface.removeAttribute('aria-hidden');
+  });
+}
 
 export function Button({
   variant = 'primary',
@@ -67,6 +78,8 @@ export function Sheet({
   children,
   footer,
   wide = false,
+  className = '',
+  dismissDisabled = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -74,18 +87,50 @@ export function Sheet({
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
+  className?: string;
+  dismissDisabled?: boolean;
 }) {
   const titleId = useId();
+  const panel = useRef<HTMLElement>(null);
   const closeRef = useRef(onClose);
-  closeRef.current = onClose;
-  useEffect(() => {
+  closeRef.current = () => { if (!dismissDisabled) onClose(); };
+  useLayoutEffect(() => {
     if (!open) return;
-    const previous = document.body.style.overflow;
+    if (!sheetStack.length) previousBodyOverflow = document.body.style.overflow;
+    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     document.body.style.overflow = 'hidden';
     sheetStack.push(titleId);
+    updateSheetInteraction();
     const isTopmost = () => sheetStack[sheetStack.length - 1] === titleId;
+    if (!panel.current?.contains(document.activeElement)) panel.current?.focus({ preventScroll: true });
+    const body = panel.current?.querySelector('.sheet-body');
+    const resize = new ResizeObserver(() => {
+      const focused = document.activeElement;
+      if (isTopmost() && focused instanceof HTMLElement && body?.contains(focused)
+        && focused.matches('input, select, textarea')) {
+        focused.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+    });
+    if (body) resize.observe(body);
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && isTopmost()) closeRef.current();
+      if (!isTopmost()) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeRef.current();
+      }
+      if (event.key !== 'Tab' || !panel.current) return;
+      const controls = Array.from(panel.current.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]',
+      )).filter(el => el.tabIndex >= 0 && el.getClientRects().length > 0);
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if (event.shiftKey && (document.activeElement === first || document.activeElement === panel.current)) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first?.focus();
+      }
     };
     const onNativeBack = (event: Event) => {
       if (!isTopmost()) return;
@@ -95,22 +140,26 @@ export function Sheet({
     window.addEventListener('keydown', onKey);
     window.addEventListener('jianzhang:back', onNativeBack);
     return () => {
-      document.body.style.overflow = previous;
+      const wasTop = isTopmost();
       const index = sheetStack.lastIndexOf(titleId);
       if (index >= 0) sheetStack.splice(index, 1);
+      updateSheetInteraction();
+      if (!sheetStack.length) document.body.style.overflow = previousBodyOverflow;
+      if (wasTop && trigger?.isConnected) trigger.focus({ preventScroll: true });
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('jianzhang:back', onNativeBack);
+      resize.disconnect();
     };
   }, [open, titleId]);
   if (!open) return null;
   return createPortal(
-    <div className="sheet-layer" role="presentation">
-      <button className="sheet-backdrop" type="button" aria-label="关闭" onClick={onClose} />
-      <section className={`sheet ${wide ? 'sheet-wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId}>
+    <div className="sheet-layer" role="presentation" data-sheet-id={titleId}>
+      <button className="sheet-backdrop" type="button" tabIndex={-1} aria-hidden="true" disabled={dismissDisabled} onClick={() => closeRef.current()} />
+      <section ref={panel} tabIndex={-1} className={`sheet ${wide ? 'sheet-wide' : ''} ${className}`} role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <div className="sheet-handle" aria-hidden />
         <div className="sheet-heading">
           <h2 id={titleId}>{title}</h2>
-          <IconButton label="关闭" onClick={onClose}>
+          <IconButton label="关闭" disabled={dismissDisabled} onClick={() => closeRef.current()}>
             <X size={22} />
           </IconButton>
         </div>

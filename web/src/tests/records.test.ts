@@ -50,4 +50,18 @@ describe('账本与分类隔离', () => {
     expect(tagTotals([tagged], 'book-a')).toHaveLength(2);
     expect(categoryTotals([tagged], book)[0].amount).toBe('500');
   });
+
+  it('其他分类匹配未分类的商品拆分，父记录分类不覆盖商品分配', () => {
+    const known = { title: '鞋带', amount: '12', category_id: 'child' };
+    const other = { title: '包装', amount: '3' };
+    const split = [
+      record({ id: 'mixed', items: [known, other] }),
+      record({ id: 'classified-parent', category_id: 'parent', items: [known, other] }),
+      record({ id: 'all-known', items: [known] }),
+      record({ id: 'unsplit', items: [] }),
+      record({ id: 'unsplit-known', category_id: 'child' }),
+    ];
+    const matches = filterRecords(split, book.id, { category_id: 'other' }, book.categories);
+    expect(matches.map(item => item.id).sort()).toEqual(['classified-parent', 'mixed', 'unsplit']);
+  });
 });

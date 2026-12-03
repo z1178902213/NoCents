@@ -1,91 +1,96 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, ListFilter, Search, SearchX, X } from 'lucide-react';
+import { CalendarDays, ChevronLeft, Search, SearchX, X } from 'lucide-react';
 import { useApp } from '../AppContext';
-import { BottomNav } from '../components/BottomNav';
-import { RecordGroups } from '../components/Records';
-import { Button, EmptyState, Field, IconButton, Sheet, TopBar } from '../components/ui';
-import { currentMonth, formatMonth, monthRange, shiftMonth } from '../utils/date';
+import { RecordRow } from '../components/Records';
+import { Button, EmptyState, Field, IconButton, InlineNotice, LoadingBlock, Sheet } from '../components/ui';
+import { dateGroupLabel, formatDate, type DateRange } from '../utils/date';
 import { filterRecords } from '../utils/records';
-import type { RecordQuery, RecordType } from '../types';
+import type { AccountRecord, RecordQuery, RecordType } from '../types';
+
+const recordTypes = [{ value: '', label: '全部' }, { value: 'expense', label: '支出' }, { value: 'income', label: '收入' }, { value: 'transfer', label: '转账/还款' }, { value: 'refund', label: '退款' }];
+
+function rangeLabel({ start, end }: DateRange) {
+  const label = (date: string) => formatDate(date, date.slice(0, 4) !== String(new Date().getFullYear()));
+  if (start && end) return start === end ? label(start) : `${label(start)} 至 ${label(end)}`;
+  if (start) return `${label(start)}起`;
+  if (end) return `截至${label(end)}`;
+  return '全部日期';
+}
 
 export function RecordsScreen() {
-  const { book, records, accounts, route, navigate, preferences } = useApp();
-  const initialMonth = route.recordPreset?.start?.slice(0, 7) || (preferences.demoMode ? '2026-11' : currentMonth());
-  const [month, setMonth] = useState(initialMonth);
-  const [query, setQuery] = useState<RecordQuery>(route.recordPreset || monthRange(initialMonth));
+  const { book, records, accounts, route, navigate, goBack, connection, loading } = useApp();
+  const [query, setQuery] = useState<RecordQuery>(route.recordPreset || {});
   const [search, setSearch] = useState(route.recordPreset?.query || '');
-  const [filterOpen, setFilterOpen] = useState(false);
+  const [draftRange, setDraftRange] = useState<DateRange | null>(null);
+  const tagOptions = useMemo(() => {
+    const tags = new Set(book?.tags);
+    for (const record of records) {
+      if (record.book_id !== book?.id) continue;
+      record.tags.forEach(tag => tags.add(tag));
+      record.items?.forEach(item => item.tags?.forEach(tag => tags.add(tag)));
+    }
+    if (query.tag) tags.add(query.tag);
+    return [...tags];
+  }, [book, records, query.tag]);
   useEffect(() => {
-    const nextMonth = route.recordPreset?.start?.slice(0, 7) || (preferences.demoMode ? '2026-11' : currentMonth());
-    setMonth(nextMonth);
-    setQuery(route.recordPreset || monthRange(nextMonth));
+    setQuery(route.recordPreset || {});
     setSearch(route.recordPreset?.query || '');
-  }, [preferences.demoMode, route.recordPreset]);
-  const filtered = useMemo(
-    () => filterRecords(records, book?.id || '', { ...query, query: search }, book?.categories || []),
-    [book, query, records, search],
-  );
-  const setMonthAndRange = (next: string) => {
-    setMonth(next);
-    setQuery((previous) => ({ ...previous, ...monthRange(next) }));
+  }, [route.recordPreset]);
+  const filtered = useMemo(() => filterRecords(records, book?.id || '', { ...query, query: search }, book?.categories || []), [book, query, records, search]);
+  const dayGroups = useMemo(() => {
+    const groups = new Map<string, AccountRecord[]>();
+    for (const record of filtered) {
+      const day = record.date.slice(0, 10);
+      const group = groups.get(day);
+      if (group) group.push(record);
+      else groups.set(day, [record]);
+    }
+    return [...groups];
+  }, [filtered]);
+  const clear = () => { setQuery({}); setSearch(''); };
+  const hasFilters = Boolean(search || Object.entries(query).some(([key, value]) => key !== 'query' && value));
+  const datesInvalid = Boolean(draftRange?.start && draftRange.end && draftRange.start > draftRange.end);
+  const previewCount = useMemo(() => draftRange ? filterRecords(records, book?.id || '', {
+    ...query, query: search, start: draftRange.start, end: draftRange.end,
+  }, book?.categories || []).length : filtered.length, [book, draftRange, filtered.length, query, records, search]);
+  const applyDates = () => {
+    if (!draftRange || datesInvalid) return;
+    setQuery(previous => ({ ...previous, start: draftRange.start, end: draftRange.end }));
+    setDraftRange(null);
   };
-  const activeCount = ['type', 'account_id', 'category_id', 'tag'].filter((key) => Boolean(query[key as keyof RecordQuery])).length;
-  const clearFilters = () => setQuery(monthRange(month));
-  const fullMonth = monthRange(month);
-  const customRange = query.start !== fullMonth.start || query.end !== fullMonth.end;
-  const rangeLabel = query.start === query.end ? query.start?.slice(5).replace('-', '/') : `${query.start?.slice(5).replace('-', '/') || '起始'} 至 ${query.end?.slice(5).replace('-', '/') || '现在'}`;
   return (
-    <main className="page records-page with-bottom-nav">
-      <TopBar title="明细" action={<span className="header-book-name">{book?.name || '未选择账本'}</span>}>
-        <div className="month-navigation compact">
-          <IconButton label="上个月" onClick={() => setMonthAndRange(shiftMonth(month, -1))}><ChevronLeft size={21} /></IconButton>
-          <button type="button" className="month-text-button" onClick={() => setMonthAndRange(preferences.demoMode ? '2026-11' : currentMonth())}>{formatMonth(month)}</button>
-          <IconButton label="下个月" onClick={() => setMonthAndRange(shiftMonth(month, 1))}><ChevronRight size={21} /></IconButton>
-        </div>
-      </TopBar>
-      <div className="search-toolbar">
-        <label className="search-box">
-          <Search size={21} aria-hidden />
-          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="搜索名称、商家、备注或标签" aria-label="搜索明细" />
-          {search && <IconButton label="清除搜索" onClick={() => setSearch('')}><X size={19} /></IconButton>}
+    <main className="page records-page ro-records-page ledger-search">
+      <header className="ro-toolbar">
+        <button type="button" className="ro-toolbar-back" onClick={goBack}><ChevronLeft size={18} />返回</button>
+        <h1>全部账单流水</h1>
+        <button type="button" className="ro-toolbar-action" disabled={!hasFilters} onClick={clear}>清除条件</button>
+      </header>
+      <section className="ro-search-panel" aria-label="流水筛选">
+        <label className="ro-search-input">
+          <Search size={17} aria-hidden />
+          <input value={search} onChange={event => setSearch(event.target.value)} placeholder="名称、商家、备注或标签" aria-label="搜索明细" />
+          {search && <IconButton label="清除搜索" onClick={() => setSearch('')}><X size={16} /></IconButton>}
         </label>
-        <IconButton label="筛选" className={activeCount ? 'filter-active' : ''} onClick={() => setFilterOpen(true)}>
-          <ListFilter size={22} />{activeCount > 0 && <span className="filter-count">{activeCount}</span>}
-        </IconButton>
-      </div>
-      <div className="list-summary"><span>{filtered.length} 笔记录{customRange && <span className="records-date-filter">{rangeLabel}</span>}</span>{(activeCount > 0 || search || customRange) && <button type="button" className="text-button" onClick={() => { clearFilters(); setSearch(''); }}>{activeCount > 0 || search ? '清除筛选' : '查看整月'}</button>}</div>
-      {filtered.length ? <RecordGroups records={filtered} currency={book?.currency} /> : (
-        <div className="card records-empty"><EmptyState icon={<SearchX size={28} />} title={records.length ? '没有符合条件的记录' : '本月还没有记录'} action={records.length ? <Button size="small" variant="secondary" onClick={() => { clearFilters(); setSearch(''); }}>重置筛选</Button> : <Button size="small" onClick={() => navigate('home')}>去记一笔</Button>} /></div>
-      )}
-      <BottomNav current="records" />
-      <Sheet open={filterOpen} onClose={() => setFilterOpen(false)} title="筛选明细" footer={<Button size="large" onClick={() => setFilterOpen(false)}>查看 {filtered.length} 笔记录</Button>}>
-        <div className="records-filter-panel">
-          <Field label="类型">
-            <div className="filter-chip-grid">
-              {[{ value: '', label: '全部' }, { value: 'expense', label: '支出' }, { value: 'income', label: '收入' }, { value: 'refund', label: '退款' }, { value: 'transfer', label: '转账' }].map((item) => (
-                <button type="button" key={item.value} className={(query.type || '') === item.value ? 'selected' : ''} onClick={() => setQuery((previous) => ({ ...previous, type: item.value ? item.value as RecordType : undefined }))}>{item.label}</button>
-              ))}
-            </div>
-          </Field>
-          <Field label="账户">
-            <select value={query.account_id || ''} onChange={(event) => setQuery((previous) => ({ ...previous, account_id: event.target.value || undefined }))}>
-              <option value="">全部账户</option>{accounts.map((account) => <option value={account.id} key={account.id}>{account.name}</option>)}
-            </select>
-          </Field>
-          <Field label="分类">
-            <select value={query.category_id || ''} onChange={(event) => setQuery((previous) => ({ ...previous, category_id: event.target.value || undefined }))}>
-              <option value="">全部分类</option>{book?.categories.map((category) => <option value={category.id} key={category.id}>{category.name}</option>)}
-            </select>
-          </Field>
-          <Field label="标签">
-            <select value={query.tag || ''} onChange={(event) => setQuery((previous) => ({ ...previous, tag: event.target.value || undefined }))}>
-              <option value="">全部标签</option>{book?.tags.map((tag) => <option value={tag} key={tag}>{tag}</option>)}
-            </select>
-          </Field>
-          <Field label="开始日期"><input type="date" value={query.start || ''} onChange={(event) => setQuery((previous) => ({ ...previous, start: event.target.value || undefined }))} /></Field>
-          <Field label="结束日期"><input type="date" value={query.end || ''} onChange={(event) => setQuery((previous) => ({ ...previous, end: event.target.value || undefined }))} /></Field>
-          <Button variant="ghost" onClick={clearFilters}>仅保留月份，清除其他筛选</Button>
+        <div className="ro-type-filters" role="group" aria-label="记录类型">{recordTypes.map(item => <button type="button" key={item.value} aria-pressed={(query.type || '') === item.value} className={(query.type || '') === item.value ? 'selected' : ''} onClick={() => setQuery(previous => ({ ...previous, type: item.value ? item.value as RecordType : undefined }))}>{item.label}</button>)}</div>
+        <div className="ro-inline-filters">
+          <select aria-label="账户筛选" value={query.account_id || ''} onChange={event => setQuery(previous => ({ ...previous, account_id: event.target.value || undefined }))}><option value="">全部账户</option>{accounts.map(account => <option value={account.id} key={account.id}>{account.name}</option>)}<option value="unassigned">未指定账户</option></select>
+          <select aria-label="分类筛选" value={query.category_id || ''} onChange={event => setQuery(previous => ({ ...previous, category_id: event.target.value || undefined }))}><option value="">全部分类</option>{book?.categories.map(category => <option value={category.id} key={category.id}>{category.name}</option>)}<option value="other">其他</option>{query.category_id && query.category_id !== 'other' && !book?.categories.some(category => category.id === query.category_id) && <option value={query.category_id}>历史分类</option>}</select>
+          <select aria-label="标签筛选" value={query.tag || ''} onChange={event => setQuery(previous => ({ ...previous, tag: event.target.value || undefined }))}><option value="">全部标签</option>{tagOptions.map(tag => <option value={tag} key={tag}>{tag}</option>)}</select>
         </div>
+      </section>
+      <div className="ro-records-content">
+        <div className="ro-search-range"><span>{loading || connection === 'offline' ? '账单流水' : `${filtered.length} 笔记录`}</span><button type="button" onClick={() => setDraftRange({ start: query.start, end: query.end })}><CalendarDays size={15} />{rangeLabel(query)}</button></div>
+        {connection === 'offline' && <InlineNotice tone="warning"><span>账目尚未加载，请检查服务器连接。</span><Button size="small" variant="ghost" onClick={() => navigate('server')}>去连接</Button></InlineNotice>}
+        {dayGroups.length > 0 ? <div className="ledger-day-list">{dayGroups.map(([day, items]) => <section key={day} className="ro-card ro-records-list ledger-day">
+          <h2><time dateTime={day}>{dateGroupLabel(day)}</time></h2>
+          {items.map(record => <RecordRow compact groupedByDate key={record.id} record={record} />)}
+        </section>)}</div> : loading ? <LoadingBlock /> : connection !== 'offline' && <div className="ro-card"><EmptyState icon={<SearchX size={24} />} title={records.length ? '暂无符合筛选条件的流水' : '还没有入账记录'} action={records.length ? <Button size="small" variant="secondary" onClick={clear}>重置筛选</Button> : <Button size="small" onClick={() => navigate('home')}>去记一笔</Button>} /></div>}
+      </div>
+      <Sheet open={draftRange !== null} onClose={() => setDraftRange(null)} title="选择日期范围" footer={<Button size="large" disabled={datesInvalid} onClick={applyDates}>查看 {previewCount} 笔记录</Button>}>
+        <Field label="开始日期"><input type="date" value={draftRange?.start || ''} onChange={event => setDraftRange({ ...draftRange, start: event.target.value || undefined })} /></Field>
+        <Field label="结束日期"><input type="date" value={draftRange?.end || ''} onChange={event => setDraftRange({ ...draftRange, end: event.target.value || undefined })} /></Field>
+        {datesInvalid && <InlineNotice tone="error">开始日期不能晚于结束日期</InlineNotice>}
+        <Button variant="ghost" onClick={() => setDraftRange({})}>清除日期范围</Button>
       </Sheet>
     </main>
   );

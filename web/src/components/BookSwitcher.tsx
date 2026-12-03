@@ -9,9 +9,10 @@ export function BookSwitcher() {
   return (
     <>
       <button className="book-switcher" type="button" onClick={() => setOpen(true)}>
-        <span className="book-mark"><BookOpen size={19} /></span>
+        <span className="ro-book-dot" aria-hidden />
         <strong>{book?.name || (preferences.demoMode ? '示例账本' : '选择账本')}</strong>
-        <ChevronDown size={19} />
+        {book && <span className="ro-book-currency">{book.currency}</span>}
+        <ChevronDown size={14} aria-hidden />
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title="切换账本">
         <div className="book-list">

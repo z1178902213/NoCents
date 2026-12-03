@@ -11,6 +11,24 @@ services:
       DATA_DIR: /data
       WEB_DIST: /app/web_dist
       ACCESS_KEY: ${ACCESS_KEY:-}
+      MAGPIE_INTERNAL_URL: http://magpie:3425
+      MAGPIE_GATEWAY_KEY: ${MAGPIE_GATEWAY_KEY:-}
+      MAGPIE_WEB_URL: http://magpie:3430
+      MAGPIE_WEB_KEY: ${MAGPIE_WEB_KEY:?Set MAGPIE_WEB_KEY in .env}
+    depends_on:
+      magpie:
+        condition: service_started
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+  magpie:
+    image: ghcr.io/yetone/magpie:stable@sha256:693052696c63e4792f5f26e68047c9ac476dce628787225b1492ad1a8d1d94bd
+    command: ["web", "--addr", "0.0.0.0:3430", "--no-open"]
+    environment:
+      MAGPIE_WEB_KEY: ${MAGPIE_WEB_KEY:?Set MAGPIE_WEB_KEY in .env}
+    volumes:
+      - ${MAGPIE_CONFIG_DIR:-./magpie-data}:/config
+    expose:
+      - "3425"
+      - "3430"
     restart: unless-stopped

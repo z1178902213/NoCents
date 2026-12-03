@@ -377,6 +377,8 @@ def create_app() -> FastAPI:
     application.include_router(ai.router, prefix="/api")
     application.include_router(excel.router, prefix="/api")
     application.include_router(backup.router, prefix="/api")
+    from .magpie_web import router as magpie_web_router
+    application.include_router(magpie_web_router)
     try:
         from .magpie import router as magpie_router
     except ModuleNotFoundError as error:

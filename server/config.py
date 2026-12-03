@@ -31,7 +31,7 @@ def get_settings_path() -> Path:
     return get_data_dir() / "settings.json"
 
 
-def get_raw_settings() -> dict[str, Any]:
+def get_raw_settings(*, deployment: bool = True) -> dict[str, Any]:
     with _SETTINGS_LOCK:
         try:
             saved = json.loads(get_settings_path().read_text(encoding="utf-8"))
@@ -44,6 +44,13 @@ def get_raw_settings() -> dict[str, Any]:
                 settings[key] = value
         if settings["ai_provider"] not in {"direct", "magpie"}:
             settings["ai_provider"] = "direct"
+        internal = os.environ.get("MAGPIE_INTERNAL_URL", "").strip()
+        if internal and deployment:
+            if not saved.get("ai_provider"):
+                settings["ai_provider"] = "magpie"
+            settings["magpie_url"] = internal
+            if settings["ai_provider"] == "magpie":
+                settings["ai_api_key"] = os.environ.get("MAGPIE_GATEWAY_KEY", "").strip()
         return settings
 
 
@@ -54,6 +61,10 @@ def public_settings(settings: dict[str, Any] | None = None) -> dict[str, Any]:
     raw["ai_key_set"] = key_set
     raw["magpie_admin_key_set"] = bool(raw.get("magpie_admin_key"))
     raw["magpie_admin_key"] = ""
+    raw["magpie_bundled"] = bool(os.environ.get("MAGPIE_INTERNAL_URL", "").strip())
+    raw["magpie_web_available"] = bool(os.environ.get("MAGPIE_WEB_URL", "").strip())
+    if raw["magpie_bundled"]:
+        raw["ai_key_set"] = bool(get_raw_settings(deployment=False).get("ai_api_key"))
     return raw
 
 
@@ -67,8 +78,11 @@ def update_settings(changes: dict[str, Any]) -> dict[str, Any]:
         "magpie_admin_key", "magpie_workbuddy_agent",
     }
     with _SETTINGS_LOCK:
-        settings = get_raw_settings()
+        settings = get_raw_settings(deployment=False)
+        bundled_target = bool(os.environ.get("MAGPIE_INTERNAL_URL", "").strip()) and changes.get("ai_provider", settings["ai_provider"]) == "magpie"
         for key, value in changes.items():
+            if bundled_target and key == "ai_api_key":
+                continue
             if key not in allowed or value is None:
                 continue
             if key in {"ai_api_key", "magpie_admin_key"} and not value:
@@ -76,7 +90,11 @@ def update_settings(changes: dict[str, Any]) -> dict[str, Any]:
                 if not changes.get(clear_flag):
                     continue
             settings[key] = str(value).strip()
-        if changes.get("clear_key"):
+        # The bundled connection belongs to deployment; preserve direct-provider
+        # credentials independently in the persisted settings file.
+        if os.environ.get("MAGPIE_INTERNAL_URL", "").strip() and settings["ai_provider"] == "magpie":
+            settings["magpie_url"] = os.environ["MAGPIE_INTERNAL_URL"].strip()
+        if changes.get("clear_key") and not bundled_target:
             settings["ai_api_key"] = ""
         if changes.get("clear_admin_key"):
             settings["magpie_admin_key"] = ""
@@ -86,4 +104,4 @@ def update_settings(changes: dict[str, Any]) -> dict[str, Any]:
         temporary = path.with_suffix(".tmp")
         temporary.write_text(json.dumps(settings, ensure_ascii=False, indent=2), encoding="utf-8")
         os.replace(temporary, path)
-        return public_settings(settings)
+        return public_settings(get_raw_settings())

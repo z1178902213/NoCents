@@ -43,10 +43,10 @@ def normalize_base_url(url: str) -> str:
     return base
 
 
-def ai_endpoint(settings: dict[str, Any] | None = None) -> tuple[str, str, str, str]:
+def ai_endpoint(settings: dict[str, Any] | None = None, *, require_model: bool = True) -> tuple[str, str, str, str]:
     raw = settings or get_raw_settings()
     model = raw["ai_model"].strip()
-    if not model:
+    if require_model and not model:
         raise ValueError("请先在设置中配置支持图片的 AI 模型")
     base = normalize_base_url(raw["magpie_url"] if raw["ai_provider"] == "magpie" else raw["ai_base_url"])
     if not base:
@@ -59,7 +59,7 @@ def _headers(api_key: str) -> dict[str, str]:
 
 
 def fetch_models() -> list[str]:
-    base, key, _, _ = ai_endpoint()
+    base, key, _, _ = ai_endpoint(require_model=False)
     try:
         response = httpx.get(f"{base}/models", headers=_headers(key), timeout=20)
         response.raise_for_status()

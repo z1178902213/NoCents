@@ -1,13 +1,13 @@
 import { useRef } from 'react';
-import { ChartNoAxesColumnIncreasing, House, List, Plus, Settings } from 'lucide-react';
+import { ChartNoAxesColumnIncreasing, CreditCard, House, Plus, UserRound } from 'lucide-react';
 import { useApp } from '../AppContext';
 import type { MainPage } from '../types';
 
 const items = [
-  { id: 'home' as const, label: '首页', icon: House },
-  { id: 'records' as const, label: '明细', icon: List },
-  { id: 'report' as const, label: '分析', icon: ChartNoAxesColumnIncreasing },
-  { id: 'settings' as const, label: '设置', icon: Settings },
+  { id: 'home' as const, label: '概览', icon: House },
+  { id: 'report' as const, label: '统计', icon: ChartNoAxesColumnIncreasing },
+  { id: 'accounts' as const, label: '资产', icon: CreditCard },
+  { id: 'settings' as const, label: '我的', icon: UserRound },
 ];
 
 export function BottomNav({ current }: { current: MainPage }) {
@@ -22,18 +22,17 @@ export function BottomNav({ current }: { current: MainPage }) {
             <button type="button" key={item.id} className={current === item.id ? 'active' : ''}
               style={{ gridColumn: index < 2 ? index + 1 : index + 2 }}
               aria-current={current === item.id ? 'page' : undefined} onClick={() => navigate(item.id)}>
-              <Icon size={25} strokeWidth={current === item.id ? 2.2 : 1.8} aria-hidden />
+              <Icon size={19} strokeWidth={current === item.id ? 2.2 : 2} aria-hidden />
               <span>{item.label}</span>
             </button>
           );
         })}
-        <button type="button" className="nav-add" disabled={loading}
+        <button type="button" className="nav-add" disabled={loading} aria-label="记一笔"
           onClick={() => book ? images.current?.click() : navigate('books', 'new')}>
-          <span className="nav-add-icon"><Plus size={30} strokeWidth={2.2} aria-hidden /></span>
-          <span>记一笔</span>
+          <Plus size={24} strokeWidth={2.5} aria-hidden />
         </button>
       </nav>
-      <input ref={images} className="visually-hidden" type="file" accept="image/*" multiple
+      <input ref={images} className="visually-hidden" tabIndex={-1} aria-hidden="true" type="file" accept="image/*" multiple
         onChange={event => {
           const files = Array.from(event.target.files || []);
           event.target.value = '';

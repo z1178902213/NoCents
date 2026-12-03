@@ -5,6 +5,10 @@ import './styles.css';
 import './styles/home-refresh.css';
 import './styles/records-settings.css';
 import './styles/recognition-refresh.css';
+import './styles/ro.css';
+import './styles/ro-settings.css';
+import './styles/ro-analytics.css';
+import './styles/task-pages.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

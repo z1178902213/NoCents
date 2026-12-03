@@ -209,6 +209,9 @@ export class RealApi implements BusinessApi {
   magpieStatus() {
     return this.request<MagpieStatus>('/magpie/status');
   }
+  openMagpieWeb() {
+    return this.request<{ url: string }>('/magpie/web-session', { method: 'POST' });
+  }
   magpieModels() {
     return this.request<{ models: string[] }>('/magpie/models');
   }

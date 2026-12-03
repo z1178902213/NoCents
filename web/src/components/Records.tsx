@@ -1,7 +1,7 @@
-import { ArrowRight, BusFront, CircleDollarSign, Gamepad2, HeartPulse, House, MoreHorizontal, Shirt, ShoppingBag, Utensils, WalletCards } from 'lucide-react';
+import { ArrowRight, BusFront, CircleDollarSign, Gamepad2, HeartPulse, House, Image as ImageIcon, MoreHorizontal, Shirt, ShoppingBag, Utensils, WalletCards } from 'lucide-react';
 import { useApp } from '../AppContext';
 import type { AccountRecord, Category } from '../types';
-import { dateGroupLabel } from '../utils/date';
+import { dateGroupLabel, formatDate } from '../utils/date';
 import { formatMoney } from '../utils/money';
 import { netExpense } from '../utils/records';
 import { SmartImage } from './Images';
@@ -51,7 +51,7 @@ export function RecordAmount({ record, large = false }: { record: AccountRecord;
   );
 }
 
-export function RecordRow({ record, onOpen }: { record: AccountRecord; onOpen?: () => void }) {
+export function RecordRow({ record, onOpen, compact = false, showThumbnail = false, groupedByDate = false }: { record: AccountRecord; onOpen?: () => void; compact?: boolean; showThumbnail?: boolean; groupedByDate?: boolean }) {
   const { book, accounts, navigate } = useApp();
   const category = book?.categories.find((item) => item.id === record.category_id);
   const account = accounts.find((item) => item.id === record.account_id);
@@ -59,6 +59,31 @@ export function RecordRow({ record, onOpen }: { record: AccountRecord; onOpen?: 
   const hasImage = record.images.length > 0;
   const tone = categoryTone(category);
   const title = record.title || '未命名记录';
+  if (compact) {
+    const parent = category?.parent_id ? book?.categories.find(item => item.id === category.parent_id) : null;
+    const categoryName = parent ? `${parent.name} → ${category?.name}` : category?.name || '未分类';
+    const thumbnail = hasImage && showThumbnail;
+    const metadata = [
+      !groupedByDate && formatDate(record.date, record.date.slice(0, 4) !== String(new Date().getFullYear())),
+      record.type === 'income' ? '收入' : record.type === 'refund' ? '退款' : record.type === 'transfer' ? '划转' : '',
+      record.type === 'transfer' ? `${account?.name || '未指定'} → ${toAccount?.name || '未指定'}` : `${categoryName} · ${account?.name || '未指定账户'}`,
+    ].filter(Boolean).join(' · ');
+    return <button type="button" className={`record-row ro-record-row ledger-entry ${thumbnail ? 'ledger-entry-pictured' : ''} ${formatMoney(record.amount, record.currency).length > 12 ? 'has-long-amount' : ''}`} onClick={onOpen || (() => navigate('record', record.id))}>
+      {thumbnail && <span className="ledger-entry-thumb">
+        <SmartImage src={record.images[0]} alt="" />
+        {record.images.length > 1 && <span aria-label={`${record.images.length} 张图片`}>{record.images.length}</span>}
+      </span>}
+      <span className="ro-record-copy">
+        <span className="ro-record-title"><strong>{title}</strong></span>
+        <span className="ro-record-meta">{metadata}</span>
+        {record.tags.length > 0 && <span className="ro-record-tags">{record.tags.slice(0, 4).map((tag, index) => <span key={`${tag}-${index}`}>#{tag}</span>)}</span>}
+      </span>
+      <span className="ledger-entry-value">
+        <RecordAmount record={record} />
+        {hasImage && !thumbnail && <span className="ro-image-count" aria-label={`${record.images.length} 张凭证图片`}><ImageIcon size={12} aria-hidden />{record.images.length}</span>}
+      </span>
+    </button>;
+  }
   return (
     <button className={`record-row ${hasImage ? 'has-image' : 'has-category-icon'} ${formatMoney(record.amount, record.currency).length > 9 ? 'has-long-amount' : ''}`} type="button" onClick={onOpen || (() => navigate('record', record.id))}>
       {hasImage ? (

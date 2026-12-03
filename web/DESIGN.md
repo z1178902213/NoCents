@@ -1,137 +1,112 @@
 ---
 name: 简账
-description: 以金额和真实消费照片为中心的紧凑移动记账界面
+description: 按用户提供的 Ro HTML 实现的暖白、黑色胶囊移动账本
 colors:
-  text: "#20242b"
-  muted: "#5c6675"
-  page: "#f4f5f7"
+  text: "#141414"
+  muted: "#6e6d6a"
+  page: "#f7f7f5"
   card: "#ffffff"
-  accent: "#2864a8"
-  accent-soft: "#e5effb"
-  primary-bg: "#2f6bcd"
+  line: "#ebebe8"
+  accent: "#141414"
+  accent-soft: "#efece6"
+  primary-bg: "#141414"
   primary-text: "#ffffff"
-  line: "#e7e9ed"
-  income: "#19734f"
-  expense: "#b54046"
-  tone-food: "#a44d19"
-  tone-food-soft: "#fff0df"
-  tone-transport: "#176e7a"
-  tone-transport-soft: "#def3f1"
-  tone-shopping: "#7453a0"
-  tone-shopping-soft: "#eee8f8"
-  tone-home: "#976515"
-  tone-home-soft: "#fbf0ce"
-  tone-health: "#27715d"
-  tone-health-soft: "#dff1e7"
-  tone-leisure: "#a14268"
-  tone-leisure-soft: "#f9e5ec"
+  dark: "#18181a"
 typography:
   display:
-    fontFamily: 'Roboto, "Segoe UI", system-ui, sans-serif'
-    fontSize: "52px"
+    fontFamily: '"PingFang SC", "Hiragino Sans GB", "HarmonyOS Sans SC", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif'
+    fontSize: "40px"
     fontWeight: 700
-    lineHeight: 1.1
+    lineHeight: 1
     letterSpacing: "-0.03em"
   headline:
-    fontFamily: 'Roboto, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif'
-    fontSize: "30px"
+    fontFamily: '"PingFang SC", "Hiragino Sans GB", "HarmonyOS Sans SC", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif'
+    fontSize: "24px"
     fontWeight: 700
-    lineHeight: 1.25
+    lineHeight: 1.5
   amount:
-    fontFamily: 'Roboto, "Segoe UI", system-ui, sans-serif'
-    fontSize: "26px"
+    fontFamily: '"PingFang SC", "Hiragino Sans GB", "HarmonyOS Sans SC", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif'
+    fontSize: "15px"
     fontWeight: 700
-    lineHeight: 1.25
-  title:
-    fontFamily: 'Roboto, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif'
-    fontSize: "21px"
-    fontWeight: 600
-    lineHeight: 1.4
+    lineHeight: 1.5
   body:
-    fontFamily: 'Roboto, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif'
-    fontSize: "19px"
+    fontFamily: '"PingFang SC", "Hiragino Sans GB", "HarmonyOS Sans SC", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif'
+    fontSize: "14px"
     fontWeight: 400
     lineHeight: 1.5
 rounded:
-  card: "16px"
-  overview: "16px"
-  list: "16px"
-  photo: "12px"
-  control: "12px"
+  card: "24px"
+  inset: "18px"
+  sheet: "32px"
   pill: "999px"
 spacing:
-  3xs: "2px"
-  2xs: "4px"
-  xs: "8px"
-  sm: "12px"
-  md: "16px"
-  lg: "24px"
-  xl: "32px"
+  gutter: "16px"
+  card: "16px"
+  stack: "14px"
+  small: "8px"
 components:
   button-primary:
     backgroundColor: "{colors.primary-bg}"
     textColor: "{colors.primary-text}"
     height: "48px"
-    rounded: "{rounded.control}"
-    padding: "12px 16px"
-  record-row:
-    backgroundColor: "{colors.card}"
-    textColor: "{colors.text}"
-    padding: "10px 12px"
+    rounded: "{rounded.pill}"
   bottom-nav:
     backgroundColor: "{colors.card}"
-    height: "80px"
+    minHeight: "64px"
 ---
 
 # Design System: 简账
 
-## Overview
+## Visual authority
 
-以日常购买清单和价格牌的清晰度组织界面。金额是第一层，消费名称和真实照片是第二层，分类、账户和日期是第三层。保持熟悉的四项底部导航，不以装饰图形或演示交易填充空账本。
+视觉方向来自用户提供的 Ro 参考稿，当前以本设计规范和已实现的组件为准。概览、统计、资产、我的、流水查询、AI 核对及详情抽屉沿用其顺序、暖白底、深黑卡片、字体层级和胶囊形态。
 
-实际来源是 React/Capacitor 成品、手机尺寸截图与 MuMu 验收。不是云端生成稿。源码以 src/tokens.css、src/theme/themes.ts 和三个页面样式文件为准。
+产品保留真实业务。原型外的工作室控制台、模拟手机边框与状态栏、模拟相册、假保存操作和演练账目均不进入 App。对照服务器和合成数据只放在开发脚本中。
 
-## Colors
+实现来源：`src/tokens.css`、`src/theme/themes.ts`、`src/styles/ro.css`、`src/styles/ro-settings.css`、`src/styles/ro-analytics.css`。三份 Ro 样式最后加载。旧辅助页面继续使用既有组件，通用控件应用新的圆角和字体。
 
-灰色背景和白色内容表面固定。九主题只替换强调色、柔和底色、主按钮文字和边框；定义见 src/theme/themes.ts。分类配色按名称语义稳定映射，不按记录排序分配。
+## Colors and themes
 
-收入和退款使用绿色及正号。普通消费行与识别候选的支出金额均用深色及负号。错误和删除使用危险色。图表使用当前强调色，未选柱透明度 0.8；负净支出向零轴下方绘制，并带负值文字。
+画布 `#F7F7F5`，内容白色，主文字 `#141414`，辅助文字 `#6E6D6A`，细线 `#EBEBE8`。深色待确认与信用卡为 `#18181A`。首页浅色渐变依次为 `#E6F3F0`、`#ECEAF7`、`#F6EFE9`。
 
-## Typography
+默认主题为“杂志暖白”（id `ro`），保留原九种主题和用户已有主题选择。主题只更换强调色、主按钮和选中状态；画布、卡片和深色信息卡保持一致。金额正负号、退款/划转文字承担业务语义，不能只依赖颜色。
 
-用户认可手机布局后，又要求整体稍大一档。正文、账目辅助文字和导航为 19px。月支出 52px，超过九字符的月金额使用 36px 并允许换行；记录金额 26px、标题 21px；识别候选标题 23px、金额 30px。原有间距保持紧凑。金额采用等宽数字，不使用滚动计数动画。
+## Typography and display sizes
 
-长金额记录改为上下两行，不截断金额，也不把标题挤成极窄的一列。
+采用参考稿的中文系统字体栈，不下载外部字体。五档根字号为 12、13、14、15、16px，标准 14px。参考像素通过 `n / 14 rem` 映射，随设置缩放。主要操作保留 48px 的点击区；附件、列表控制等次要操作至少 44px，原型中的紧凑分段保留其紧凑外观。
 
-## Layout
+标准档：概览标题 26px、月支出 40px、货币 22px；主页面标题 24px；流水标题 14px、金额 15px、辅助信息 11px、标签 10px；候选标题 16px、金额 15px；主按钮 13–15px。
 
-容器最大 560px。手机左右边距通常 16px，380px 以下使用 12px。首页顺序：账本、紧凑月收支、存在时的待确认入口、按日分组的最近账目、七日净支出、账户、已配置的预算。此前以 412×708 的实际 Android 可用屏幕验收首屏。用户随后调整为 1440×2560 分辨率、549×952 可用 WebView，最后一档放大保留这一设置，并同时检查更窄的手机宽度。
+长金额完整显示并换行，不能用省略号隐去金额。长名称和辅助行允许省略，点开详情可读完整内容。未读到数据用“—”，不能用 0 假装加载完成。
 
-底部只有一条导航：四个目的地加中央「记一笔」，高约 80px 加安全区。中央动作在四个主页均直接打开多选相册。手工记账、拍照、转账和收入由首页右上菜单承接。内容留出 96px 加安全区的底部滚动空间。记录整行可点，最小 96px；照片 76px，分类块 68px。名称和金额组成一行，分类与账户使用下方整行空间；长金额单独换行。
+## Layout and navigation
 
-## Elevation & Depth
+App 容器最大 560px，手机内容左右 16px，卡片内边距 16px、卡间距 14px。标准对照为 412×881（不含原型模拟状态栏），浏览器布局检查覆盖 320/412/549px；本轮 MuMu 实测 WebView 为 485×1043 CSS px、DPR 2.625，系统截图为 1272×2800px。不得修改模拟器分辨率或密度来掩盖布局问题。
 
-使用表面色、细分隔线和留白形成层次。普通内容与底部主动作没有大阴影。Sheet 保留遮罩和轻量位移动画；菜单和 Toast 沿用已有层级。
+四个主页面由底栏标明位置，内容从当前账本或统计数据开始。中央加号直接打开系统多选相册。首页“记一笔”菜单提供相册、拍照、手工和账户划转。手工表单中可切换收入等类型。底栏可用背景模糊区分层次，金额、凭证与表单使用实底。
 
-## Shapes
+流水查询由概览搜索和“全部流水与筛选”进入，为有返回键的次级页面。详情在当前页上方以底部抽屉打开，背景不可交互，关闭后回到原筛选状态。Android 返回优先收键盘、再关闭最上层抽屉，主页面返回概览。
 
-月总览、普通内容、成组流水和设置列表统一 16px 圆角。照片 12px 圆角。中央记账图标采用填色圆角方形，其他导航用清楚的图标和文字，不另叠一层胶囊底。
+## Surfaces
 
-## Components
+- 概览：账本/搜索/记一笔、月份与预算胶囊、月净支出、存在时的黑色待核对卡、收入和结余/预算卡、按币种的外币余额、最近六笔文字流水。已提交账目和待确认候选明确分开。
+- 统计页在金额摘要中提供唯一的日期入口。时段选择、前后翻期和自定义范围在同一抽屉完成。每日净支出用折线，可拖动或用方向键选择日期，再点开当日明细。缺少记录的日期以虚线跨过，净退款在零线下方。分类、标签和账户排行用横条，也可查看数值列表和对应流水。
+- 资产：信用账户深卡，余额/欠款/可用额度分别显示；普通账户按币种成组。点击账户名称或整行进入编辑，删除仍二次确认，划转/还款仍为真实记账表单。期初 0 是有效值，不伪装成未设置。
+- 设置页首屏显示当前账本与常用操作。服务器和 AI 设置从单行入口打开，连接状态紧随服务器名称。Magpie 高级管理从 AI 设置进入。
+- 流水：标题与返回/清除、搜索、类型胶囊、账户/分类/标签、日期范围、单张白卡中的文字行。不同币种不合并金额。
+- 核对：顶部图片/候选计数，白卡黑色选中边框、圆形勾选、金额胶囊、附件胶囊、日期/账户/分类、标签和局部操作。补充说明默认收起。重复候选可补图到旧账或明确保留两笔；任何新账目均需勾选并提交。
+- 详情：底部抽屉、摘要、日期/账户/商家/备注、真实附件、编辑/退款/删除。退款默认金额扣除已登记退款，全部退完后禁用继续退款。
 
-- 消费行：有附件时显示真实缩略图，否则显示分类图标；名称与金额主次明确。首页与明细使用同一排序。按日合计按币种分别显示，首页截取最近六笔时仍计算完整日合计。完整照片、标签和编辑操作由详情承接。
-- 七日图：点日期切换净支出，点金额进入当天明细；数值表按钮提供七日精确金额与退款口径。当前月份截至今天，历史月份截至月底。
-- 识别确认：92px 来源图与候选附件均完整缩放，不裁剪收据，点图可展开大图并切换前后图片；复用详情图片查看器。补充说明默认折叠；候选默认勾选，点击编辑，明确提交后入账。保留失败重试、合并及重复补图。
-- 空态：真实零值和直接的新建账本入口；不提供体验示例入口。
-- 操作消息：成功、失败、保存、连接测试、导入导出和备份结果统一在屏幕顶部浮出。距安全区 12px，正文 19px，关闭按钮 44px；成功提示 4 秒后收起，错误保留 8 秒。错误使用 alert 语义，其他结果使用 status。长消息可滚动，持续任务状态与导入报告仍留在对应页面。
-- 每日提醒：默认关闭，建议 21:00，使用手机本地时间。设置页正文 19px、开关触控范围至少 44px，紧凑分组。原生系统通知用两行显示绿色收入和红色支出，保留金额精度，币种分列；无记录或网络失败使用简短提醒。操作保存与权限结果仍走顶部消息框。
-- 动效：日金额切换 180ms、图柱状态 260ms；处理状态可显示扫描提示。prefers-reduced-motion 下无持续动画。键盘焦点即时可见。
+## Feedback, images and motion
 
-## Do's and Don'ts
+成功、失败、保存、校验、测试、导入导出和备份的操作结果统一在顶部消息框显示。成功 4 秒、错误 8 秒，可手动关闭；错误为 alert，普通结果为 status。持续任务与报告仍在页面中保留。
 
-- 用真实账目和附件呈现内容，不伪造交易填满界面。
-- 保持金额精度、账本隔离、退款和转账口径。
-- 图表必须能查看数字，颜色不能独自表达状态。
-- 保持照片、名称、金额的稳定对齐；支持小屏和长金额。
-- 不添加营销 Hero、自动播放装饰、夜间模式或成员功能。
-- 不恢复体验演示入口，不以成段解释代替清楚的操作。
+流水用小缩略图，核对和详情页提供较大的凭证预览。查看器支持放大、左右滑动及按钮切换。选图完成即显示本地预览，离线或上传失败时提供重试。隐藏上传控件移出键盘 Tab 顺序。
+
+使用既有短暂抽屉过渡、按钮反馈及预算 transform 变化。`prefers-reduced-motion` 关闭持续或非必要动画，键盘焦点立即显示。
+
+## Product invariants
+
+金额字符串与精确运算不变；退款冲减支出，划转和还款不计消费；独立账本、独立币种，不加成员和夜间模式。保留每日原生提醒、Magpie 管理、Excel 导入导出与备份恢复。
+
+截图和 UI 回归只使用合成 API 响应，不能把原型数字写进正式产品，也不调用真实模型处理用户账单。自动测试保留在源码目录；历史截图和过程验收目录已清理，发布说明见 `../docs/CHANGELOG.md`。

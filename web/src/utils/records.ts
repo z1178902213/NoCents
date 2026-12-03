@@ -35,7 +35,9 @@ export function filterRecords(
       return record.account_id === query.account_id || record.to_account_id === query.account_id;
     })
     .filter((record) => {
-      if (query.category_id === 'other') return !record.category_id && !record.items?.some((item) => item.category_id);
+      if (query.category_id === 'other') {
+        return record.items?.length ? record.items.some(item => !item.category_id) : !record.category_id;
+      }
       if (!categoryIds) return true;
       return Boolean(
         (record.category_id && categoryIds.has(record.category_id)) ||

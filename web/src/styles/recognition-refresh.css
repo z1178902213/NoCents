@@ -1,528 +1,324 @@
-/* Hallmark · shape: app screen · genre: editorial · theme: brand · redesign: full · scope: app · v2.0.0 */
-/* Hallmark · pre-emit critique: information hierarchy and touch geometry reviewed on phone captures. */
-/* Compact recognition review; loaded after the legacy screen styles. */
-.recognition-page .button-small,
-.recognition-page .text-button {
-  min-height: 44px;
-}
-
-.recognition-page .recognition-source {
-  margin: 0 0 var(--space-2xs);
-  padding: 0 0 var(--space-xs);
-  border-bottom: 1px solid var(--line);
-  background: var(--page);
-}
-
-.recognition-source-main {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-}
-
-.recognition-page .recognition-thumbnails {
-  flex: 1;
+/* Mobile receipt review. Images stay attached to their own candidate. */
+.page.receipt-review {
+  --receipt-gutter: clamp(14px, 4vw, 22px);
+  padding: 0 0 calc(100px + env(safe-area-inset-bottom));
   min-width: 0;
-  gap: var(--space-xs);
-  margin: 0;
-  padding: var(--space-3xs) 0;
-  overscroll-behavior-inline: contain;
 }
-
-.recognition-page .recognition-thumbnails,
-.recognition-page .candidate-images {
-  scrollbar-color: var(--accent-border) var(--page);
-}
-
-.recognition-page .recognition-thumbnails > button,
-.recognition-page .candidate-images > button {
-  width: 92px;
-  height: 92px;
-  flex: 0 0 auto;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 10px;
+.receipt-header, .receipt-sources {
+  padding-inline: var(--receipt-gutter);
   background: var(--card);
-  color: var(--muted);
 }
-
-.recognition-source-side {
+.receipt-header {
   display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: var(--space-2xs);
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 23px;
+  padding-bottom: 14px;
 }
-
-.recognition-source-count {
+.receipt-header h1 {
+  margin: 0;
+  color: var(--text);
+  font-size: clamp(26px, 2.12rem, 35px);
+  line-height: 1.16;
+  letter-spacing: -.035em;
+}
+.receipt-header p, .receipt-status p {
+  margin: 5px 0 0;
   color: var(--muted);
-  font-size: 19px;
-  white-space: nowrap;
+  font-size: max(14px, 1.02rem);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
-
-.recognition-page .recognition-add-image {
-  padding-inline: 10px;
-  border-color: var(--accent-border);
-  background: var(--accent-soft);
-}
-
-.recognition-note > summary {
+.receipt-later, .receipt-source-actions button, .receipt-list-heading button, .receipt-card-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 44px;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: max(13px, .98rem);
+  font-weight: 600;
+}
+.receipt-later {
+  flex-shrink: 0;
+  margin: -5px -5px 0 0;
+  padding: 0 5px 0 8px;
+}
+.receipt-sources {
+  padding-bottom: 3px;
+  border-bottom: 1px solid var(--line);
+}
+.receipt-sources.expanded { padding-bottom: 14px; }
+.page.receipt-review .recognition-thumbnails, .page.receipt-review .candidate-images {
+  --receipt-thumb: 60px;
+  display: flex;
+  flex-flow: row nowrap;
+  align-items: stretch;
+  gap: 7px;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 2px 1px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+  overscroll-behavior-x: contain;
+}
+.page.receipt-review .expanded .recognition-thumbnails { --receipt-thumb: clamp(88px, 26vw, 130px); }
+.page.receipt-review .expanded .ro-attachment-chip:only-child,
+.page.receipt-review .expanded .ro-attachment-chip:first-child:nth-last-child(2),
+.page.receipt-review .expanded .ro-attachment-chip:nth-child(2):last-child { flex: 1 1 0; }
+.page.receipt-review .expanded .ro-attachment-chip:only-child > button:first-child,
+.page.receipt-review .expanded .ro-attachment-chip:first-child:nth-last-child(2) > button:first-child,
+.page.receipt-review .expanded .ro-attachment-chip:nth-child(2):last-child > button:first-child { width: 100%; height: clamp(124px, 37vw, 200px); }
+.page.receipt-review .ro-attachment-chip {
+  position: relative;
+  flex: 0 0 auto;
+  display: block;
+  background: var(--page);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.page.receipt-review .ro-attachment-chip > button:first-child {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--receipt-thumb);
+  height: var(--receipt-thumb);
+  min-height: 44px;
+  max-width: none;
+  padding: 0;
+  margin: 0;
+  background: var(--page);
+  border: 0;
+  border-radius: 0;
+  overflow: hidden;
+}
+.page.receipt-review .ro-attachment-chip > button:first-child img,
+.page.receipt-review .ro-attachment-chip > button:first-child > .image-placeholder,
+.page.receipt-review .ro-attachment-chip > button:first-child > .image-fallback { width: 100%; height: 100%; object-fit: cover; border-radius: 0; }
+.page.receipt-review .ro-attachment-chip > button:first-child > span:not(.image-placeholder,.image-fallback) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.receipt-source-actions { display: flex; flex-wrap: wrap; gap: 6px 16px; padding-block: 2px; }
+.receipt-source-actions button { color: var(--accent); padding: 0; }
+.receipt-note { padding: 3px 0 12px; }
+.receipt-note label { display: grid; gap: 7px; font-size: max(14px,1rem); font-weight: 650; }
+.receipt-note textarea { width: 100%; font: inherit; }
+.receipt-note > button { margin-top: 8px; }
+.receipt-status {
+  display: grid;
+  grid-template-columns: 42px minmax(0,1fr);
+  align-items: center;
+  gap: 12px;
+  margin: 18px var(--receipt-gutter);
+  padding: 16px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+.receipt-status h2, .receipt-list-heading h2 {
+  font-size: max(19px,1.4rem);
+  font-weight: 700;
+  line-height: 1.35;
+  margin: 0;
+}
+.receipt-status-icon {
+  display: grid;
+  place-items: center;
+  height: 42px;
+  width: 42px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-radius: 12px;
+}
+.receipt-progress-panel { margin: 18px var(--receipt-gutter); padding: 16px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); }
+.receipt-steps { display: flex; list-style: none; margin: 0; padding: 0; }
+.receipt-steps li { display: flex; position: relative; align-items: center; flex-direction: column; flex: 1; gap: 6px; min-width: 0; color: var(--muted); font-size: max(14px,1rem); }
+.receipt-steps li:not(:last-child)::after { content: ''; position: absolute; height: 1px; top: 9px; left: calc(50% + 12px); width: calc(100% - 24px); background: var(--line); }
+.receipt-steps li > span { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--line); display: grid; place-items: center; }
+.receipt-steps li[aria-current="step"], .receipt-steps li.complete { color: var(--text); font-weight: 650; }
+.receipt-steps li[aria-current="step"] > span { border: 2px solid var(--accent); }
+.receipt-steps li[aria-current="step"] > span::after { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: receipt-pulse 1.2s ease-in-out infinite alternate; }
+.receipt-steps li.complete > span { background: var(--primary-bg); border-color: var(--accent); color: var(--primary-text); }
+.receipt-steps li.complete::after { background: var(--accent-border); }
+.receipt-progress-panel p { margin: 16px 0 0; padding-top: 11px; border-top: 1px solid var(--line); color: var(--muted); font-size: max(14px,1.03rem); }
+@keyframes receipt-pulse { to { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .receipt-steps li[aria-current="step"] > span::after { animation: none; } }
+.receipt-failure .receipt-status-icon { background: var(--warning-bg); color: var(--warning-text); }
+.receipt-recovery { display: flex; flex-wrap: wrap; gap: 8px; grid-column: 1 / -1; }
+.receipt-list-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-sm);
-  padding: 6px var(--space-3xs);
-  border-radius: 8px;
-  color: var(--muted);
-  font-size: 19px;
-  font-weight: 600;
-  list-style: none;
-  cursor: pointer;
-}
-
-.recognition-note > summary::-webkit-details-marker {
-  display: none;
-}
-
-.recognition-note > summary:hover {
-  color: var(--text);
-}
-
-.recognition-note > summary:focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.recognition-note-summary-meta {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-xs);
-  color: var(--muted);
-  font-size: 19px;
-}
-
-.recognition-note-chevron {
-  color: var(--accent);
-  transition: transform 160ms ease-out;
-}
-
-.recognition-note[open] .recognition-note-chevron {
-  transform: rotate(180deg);
-}
-
-.recognition-note-body {
-  padding: var(--space-2xs) 0 var(--space-sm);
-}
-
-.recognition-note-field {
-  display: block;
-}
-
-.recognition-page .recognition-note-field textarea {
-  min-height: 76px;
-  border-color: var(--accent-border);
-  background: var(--card);
-  color: var(--text);
-  font-size: 19px;
-  line-height: 1.5;
-  resize: vertical;
-}
-
-.recognition-note-field textarea::placeholder {
-  color: var(--muted);
-  opacity: 1;
-}
-
-.recognition-page .recognition-source-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-xs);
-  margin-top: var(--space-xs);
-}
-
-.recognition-source-actions > .button {
-  width: 100%;
-}
-
-.recognition-page .recognition-processing {
-  margin: var(--space-xs) 0 0;
-  padding: 14px 0;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-sm);
-  border-bottom: 1px solid var(--line);
-  background: var(--page);
-  text-align: left;
-}
-
-.recognition-scan {
-  position: relative;
-  width: 48px;
-  height: 48px;
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  border-radius: 14px;
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.recognition-scan::after {
-  content: "";
-  position: absolute;
-  top: 10px;
-  left: 9px;
-  right: 9px;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--accent);
-  animation: recognition-scan 1.8s ease-in-out infinite;
-}
-
-@keyframes recognition-scan {
-  0%, 100% {
-    transform: translateY(0);
-    opacity: 0.45;
-  }
-  50% {
-    transform: translateY(25px);
-    opacity: 1;
-  }
-}
-
-.recognition-processing-copy {
-  min-width: 0;
-}
-
-.recognition-processing-copy h2 {
-  font-size: 23px;
-  line-height: 1.3;
-}
-
-.recognition-page .recognition-processing-copy p {
-  margin-top: 3px;
-  color: var(--muted);
-  font-size: 19px;
-}
-
-.recognition-page .recognition-failure-actions {
-  max-width: 100%;
-  flex-wrap: wrap;
-}
-
-.recognition-page .candidate-toolbar {
-  min-height: 44px;
-  margin: var(--space-md) 0 10px;
-}
-
-.recognition-page .candidate-heading {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xs);
-}
-
-.recognition-page .candidate-toolbar h2 {
-  font-size: 23px;
-  line-height: 1.3;
-}
-
-.recognition-page .candidate-toolbar .candidate-heading > span {
-  min-height: 28px;
-  display: inline-flex;
-  align-items: center;
-  padding: var(--space-3xs) var(--space-xs);
-  border-radius: 9px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: 19px;
-  font-weight: 650;
-  white-space: nowrap;
-}
-
-.recognition-page .candidate-list {
   gap: 10px;
+  padding: 9px var(--receipt-gutter) 4px;
+  min-height: 55px;
 }
-
-.recognition-page .candidate-card {
+.receipt-list-heading button { padding: 0; }
+.page.receipt-review .candidate-list {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  margin: 0;
+  padding: 0 var(--receipt-gutter);
+}
+.page.receipt-review .candidate-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
   min-width: 0;
-  padding: var(--space-sm);
+  gap: 8px;
+  padding: 12px 14px 4px;
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 18px;
   background: var(--card);
+  opacity: 1;
   box-shadow: none;
 }
-
-.recognition-page .candidate-card.selected {
-  border-color: var(--accent-border);
-}
-
-.recognition-page .candidate-card-top {
+.page.receipt-review .candidate-card.selected { border-color: color-mix(in srgb,var(--accent) 38%,var(--line)); }
+.page.receipt-review .candidate-card-top {
+  display: flex;
   align-items: center;
-  gap: var(--space-2xs);
+  gap: 6px;
+  margin: 0;
 }
-
-.recognition-page .candidate-check {
-  width: 44px;
-  height: 44px;
-  flex: 0 0 auto;
-  padding: 0;
-  border: 0;
-  border-radius: 10px;
-  background: var(--card);
-}
-
-.candidate-checkbox {
-  width: 22px;
-  height: 22px;
+.page.receipt-review .candidate-check {
   display: grid;
   place-items: center;
-  border: 2px solid var(--line);
-  border-radius: 7px;
+  flex: 0 0 44px;
+  min-width: 44px;
+  min-height: 44px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  margin: 0 0 0 -9px;
+  border: 0;
+  background: transparent;
+}
+.page.receipt-review .candidate-checkbox {
+  display: grid;
+  place-items: center;
+  width: 24px; height: 24px;
+  border-radius: 8px;
+  border: 1.5px solid var(--muted);
   background: var(--card);
-  color: var(--accent);
 }
-
-.candidate-check[aria-pressed="true"] .candidate-checkbox {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-
-.recognition-page .candidate-main {
+.page.receipt-review .selected .candidate-checkbox { background: var(--primary-bg); color: var(--primary-text); border-color: var(--accent); }
+.page.receipt-review .candidate-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   flex: 1;
   min-width: 0;
-  min-height: 48px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px;
+  gap: 12px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  color: var(--text);
+  border: 0;
+  background: transparent;
+}
+.page.receipt-review .candidate-main .candidate-title {
+  flex: 1 1 90px;
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.page.receipt-review .candidate-title strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: max(17px,1.3rem);
+  font-weight: 720;
+  line-height: 1.4;
+}
+.page.receipt-review .candidate-title svg { display: inline-block; margin-left: 5px; vertical-align: -.07em; color: var(--muted); }
+.page.receipt-review .candidate-amount,
+.page.receipt-review .candidate-main.has-long-amount .candidate-amount {
+  flex: 0 1 auto;
+  max-width: 100%;
   padding: 0;
   border: 0;
-  background: var(--card);
-  text-align: left;
-}
-
-.recognition-page .candidate-main > .candidate-title {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 23px;
-  line-height: 1.35;
-}
-
-.recognition-page .candidate-main > .candidate-title > strong {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  font-size: 23px;
-  line-height: 1.35;
-}
-
-.recognition-page .candidate-main > .candidate-title > svg {
-  flex: 0 0 auto;
-  color: var(--muted);
-}
-
-.recognition-page .candidate-amount {
-  color: var(--text);
-  font-size: 30px;
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.recognition-page .candidate-amount.income {
-  color: var(--income);
-}
-
-.recognition-page .candidate-images {
-  gap: 7px;
-  margin: var(--space-2xs) 0 var(--space-xs) 48px;
-  overscroll-behavior-inline: contain;
-}
-
-.recognition-page .recognition-thumbnails img,
-.recognition-page .candidate-images img,
-.recognition-page .recognition-thumbnails .image-placeholder,
-.recognition-page .candidate-images .image-placeholder,
-.recognition-page .recognition-thumbnails .image-fallback,
-.recognition-page .candidate-images .image-fallback {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  background: var(--card);
-  color: var(--muted);
-}
-
-.recognition-page .candidate-meta {
-  width: 100%;
-  min-height: 44px;
-  padding: var(--space-xs) 0;
-  border: 0;
-  border-top: 1px solid var(--line);
-  background: var(--card);
-  color: var(--muted);
-  font-size: 19px;
-  line-height: 1.45;
-  gap: 6px 10px;
-  text-align: left;
-}
-
-.candidate-meta > span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.recognition-page .candidate-meta > .candidate-category {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.recognition-page .candidate-main.has-long-amount {
-  grid-template-columns: minmax(0, 1fr);
-}
-.recognition-page .candidate-main.has-long-amount .candidate-amount {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.recognition-page .candidate-meta > svg {
-  margin-left: auto;
-  color: var(--accent);
-}
-
-.recognition-page .candidate-tags {
-  margin: 0 0 var(--space-xs);
-}
-
-.recognition-page .candidate-tags > span {
-  min-height: 32px;
-  padding: 3px 9px;
-  border-color: var(--accent-border);
-  border-radius: 8px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: 19px;
-}
-
-.recognition-page .uncertain-line {
-  max-width: 100%;
-  min-height: 32px;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  margin: 0 0 6px;
-  padding: var(--space-2xs) var(--space-xs);
-  border-radius: 8px;
-  background: var(--warning-bg);
-  color: var(--warning-text);
-  font-size: 19px;
-}
-
-.recognition-page .duplicate-box {
-  margin-top: 6px;
-  padding: 10px 0 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 7px;
-  border: 0;
-  border-top: 1px solid var(--line);
   border-radius: 0;
-  background: var(--card);
-  color: var(--warning-text);
-  font-size: 19px;
+  background: transparent;
+  font-size: max(21px,1.65rem);
+  line-height: 1.15;
+  font-weight: 750;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
-
-.duplicate-label {
-  min-height: 32px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: var(--space-2xs) var(--space-xs);
-  border-radius: 8px;
-  background: var(--warning-bg);
-  color: var(--warning-text);
-  font-weight: 650;
-}
-
-.duplicate-actions {
+.page.receipt-review .candidate-amount.income { color: var(--income); }
+.page.receipt-review .candidate-images { --receipt-thumb: 74px; padding-bottom: 3px; }
+.page.receipt-review .candidate-images .ro-attachment-chip > button:first-child { width: 96px; }
+.page.receipt-review .candidate-images .ro-attachment-remove {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   justify-content: flex-end;
-  gap: var(--space-3xs) 6px;
-  margin-left: auto;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  position: absolute;
+  top: 0; right: 0;
+  margin: 0;
+  padding: 4px;
+  color: var(--card);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
 }
-
-.recognition-page .duplicate-box .text-button,
-.recognition-page .duplicate-box .button {
+.page.receipt-review .candidate-images .ro-attachment-remove svg {
+  width: 20px; height: 20px; padding: 3px;
+  border-radius: 50%;
+  background: rgb(22 22 22 / 77%);
+}
+.receipt-metadata { display: flex; flex-wrap: wrap; gap: 5px 13px; color: var(--muted); }
+.receipt-evidence { display: grid; gap: 8px; }
+.receipt-evidence.single { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 14px; align-items: center; }
+.receipt-evidence.single .receipt-metadata { flex-direction: column; align-items: flex-start; gap: 4px; }
+.receipt-metadata > span { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; overflow-wrap: anywhere; font-size: max(14px,1.02rem); line-height: 1.5; }
+.receipt-metadata svg, .receipt-uncertain svg { flex-shrink: 0; }
+.receipt-card-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 0 8px; border-top: 1px solid var(--line); }
+.receipt-tags { display: flex; flex: 1 1 70px; align-items: center; flex-wrap: wrap; gap: 3px 7px; padding-block: 4px; color: var(--muted); font-size: max(13px,.94rem); overflow-wrap: anywhere; }
+.receipt-card-actions { margin-left: auto; display: flex; gap: 14px; }
+.receipt-card-actions button { min-width: 44px; padding: 0; }
+.receipt-uncertain, .page.receipt-review .receipt-duplicate {
+  border: 0;
+  border-radius: 12px;
+  background: var(--warning-bg);
   color: var(--warning-text);
 }
-
-.recognition-page .duplicate-actions .button:hover:not(:disabled) {
-  background: var(--warning-bg);
+.receipt-uncertain { display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 8px 12px; text-align: left; font-size: max(14px,1rem); }
+.receipt-uncertain svg:last-child { margin-left: auto; }
+.page.receipt-review .receipt-duplicate { display: grid; gap: 2px; margin: 0; padding: 11px 12px 7px; }
+.receipt-duplicate > strong { display: flex; align-items: center; gap: 7px; font-size: max(14px,1.02rem); }
+.receipt-original { display: flex; align-items: center; justify-content: space-between; gap: 7px; min-height: 44px; padding: 4px 0; text-align: left; background: transparent; border: 0; color: var(--text); font-size: max(14px,1rem); }
+.receipt-original small { display: block; font-size: max(13px,.94rem); color: var(--muted); margin-top: 3px; overflow-wrap: anywhere; }
+.page.receipt-review .duplicate-actions { display: flex; flex-wrap: wrap; gap: 3px 8px; }
+.page.receipt-review .duplicate-actions .button { min-height: 44px; font-size: max(13px,.96rem); }
+.page.receipt-review .recognition-submit-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  position: fixed; bottom: 0; left: 50%; transform: translateX(-50%);
+  width: 100%; max-width: var(--container);
+  border-top: 1px solid var(--line); background: var(--card); z-index: 35;
+  padding: 11px var(--receipt-gutter) max(11px,env(safe-area-inset-bottom));
+  margin: 0;
 }
-
-.recognition-page .candidate-actions {
-  min-height: 44px;
-  margin-top: var(--space-2xs);
-  padding-top: 0;
-  border-top: 0;
+.page.receipt-review .recognition-submit-bar .button { flex: 1; min-height: 48px; font-size: max(16px,1.16rem); }
+.receipt-failure > p { margin: 0; color: var(--text); }
+.page.receipt-review .candidate-main .candidate-title { display: flex; align-items: center; gap: 5px; }
+.page.receipt-review .candidate-title svg { flex-shrink: 0; margin: 0; }
+.page.receipt-review .candidate-main.has-long-amount {
+  display: grid; grid-template-columns: minmax(0,1fr); gap: 3px; align-items: start; padding-block: 3px;
 }
-
-.recognition-page .candidate-actions .button:last-child {
-  color: var(--danger);
+.page.receipt-review .candidate-main.has-long-amount .candidate-amount {
+  margin-left: 0; text-align: left; font-size: clamp(17px, 5vw, 22px); letter-spacing: -.025em;
+  word-break: break-all;
 }
-
-.recognition-empty {
-  margin-top: var(--space-sm);
-}
-
-.recognition-empty .inline-notice {
-  margin-bottom: 0;
-}
-
-.recognition-page .recognition-submit-bar {
-  margin: 14px calc(-1 * var(--space-md)) -48px;
-  padding: 10px var(--space-md) max(var(--space-sm), env(safe-area-inset-bottom));
-  border-top: 1px solid var(--line);
-  background: var(--page);
-}
-
-@media (max-width: 420px) {
-  .recognition-page .recognition-processing > .button {
-    width: 48px;
-    padding-inline: 0;
-  }
-
-  .recognition-page .recognition-processing > .button > span {
-    display: none;
-  }
-}
-
-@media (max-width: 360px) {
-  .recognition-page .candidate-main {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-3xs);
-    padding-block: var(--space-2xs);
-  }
-
-  .recognition-page .candidate-amount {
-    justify-self: start;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .recognition-page .recognition-scan::after {
-    animation: none;
-    transform: translateY(12px);
-    opacity: 1;
-  }
-
-  .recognition-page .recognition-note-chevron {
-    transition: none;
-  }
-}
+.draft-discard-sheet .sheet-body:empty { display: none; }
+.entry-fields [aria-invalid="true"] { outline: 2px solid var(--danger); outline-offset: 1px; }

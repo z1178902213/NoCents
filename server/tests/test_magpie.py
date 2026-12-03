@@ -4,6 +4,7 @@ import json
 from collections.abc import Callable
 
 import httpx
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -76,6 +77,75 @@ def test_status_probes_real_management_capability(monkeypatch):
         "manager_url": "http://magpie.test",
     }
     assert requests[1].headers["authorization"] == "Bearer test-admin"
+
+
+@pytest.mark.parametrize("identity_path", ["/api/hello", "/v1"])
+def test_private_gateway_retries_public_reads_without_granting_management(monkeypatch, identity_path):
+    def upstream(request):
+        if request.url.path == "/api/hello" and identity_path == "/v1":
+            return httpx.Response(404)
+        assert request.url.path in {identity_path, "/v1/models"}
+        if "authorization" not in request.headers:
+            return httpx.Response(401)
+        assert request.headers["authorization"] == "Bearer gateway-only"
+        data = {"data": [{"id": "vision"}]} if request.url.path == "/v1/models" else {"name": "magpie", "version": "test"}
+        return httpx.Response(200, json=data)
+
+    client, calls = make_client(monkeypatch, upstream, {"ai_provider": "magpie", "ai_api_key": "gateway-only"})
+    status = client.get("/api/magpie/status").json()
+    assert status["connected"] is True
+    assert status["management"] is False
+    assert client.get("/api/magpie/models").json() == {"models": ["vision"]}
+    assert client.get("/api/magpie/providers").status_code == 503
+    for path in (identity_path, "/v1/models"):
+        assert [r.headers.get("authorization") for r in calls if r.url.path == path] == [None, "Bearer gateway-only"]
+
+
+@pytest.mark.parametrize("settings", [
+    {"ai_provider": "direct", "ai_base_url": "https://other.test/v1"},
+    {"ai_provider": "direct", "ai_base_url": "http://magpie.test/v1"},
+    {"ai_provider": "magpie", "magpie_url": ""},
+])
+def test_public_challenge_does_not_reuse_a_key_from_another_source(monkeypatch, settings):
+    client, calls = make_client(monkeypatch, lambda _: httpx.Response(401), {**settings, "ai_api_key": "other-key"})
+    assert client.get("/api/magpie/status").json()["connected"] is False
+    assert client.get("/api/magpie/models").status_code == 503
+    assert len(calls) == 2 and all("authorization" not in r.headers for r in calls)
+
+
+def test_public_read_retry_never_substitutes_gateway_key_for_admin_key(monkeypatch):
+    def upstream(request):
+        if request.url.path == "/api/hello" and request.headers.get("authorization") == "Bearer gateway-only":
+            return httpx.Response(200, json={"name": "magpie"})
+        return httpx.Response(401)
+
+    client, calls = make_client(monkeypatch, upstream, {
+        "ai_provider": "magpie", "ai_api_key": "gateway-only", "magpie_admin_key": "admin-only",
+    })
+    status = client.get("/api/magpie/status").json()
+    assert status["connected"] is True and status["management"] is False
+    assert client.get("/api/magpie/providers").status_code == 503
+    admin_calls = [r for r in calls if r.url.path.startswith("/v1/magpie/admin/")]
+    assert [r.headers.get("authorization") for r in admin_calls] == ["Bearer admin-only", "Bearer admin-only"]
+
+
+def test_gateway_challenge_stays_on_its_original_settings_snapshot(monkeypatch):
+    from server import config
+
+    first = {"ai_provider": "magpie", "magpie_url": "https://first.test", "ai_api_key": "first-key"}
+    second = {**first, "magpie_url": "https://second.test", "ai_api_key": "second-key"}
+
+    def upstream(request):
+        assert request.url.host == "first.test"
+        if "authorization" not in request.headers:
+            monkeypatch.setattr(config, "get_raw_settings", lambda: second)
+            return httpx.Response(401)
+        assert request.headers["authorization"] == "Bearer first-key"
+        return httpx.Response(307, headers={"Location": "https://second.test/v1/models"})
+
+    client, calls = make_client(monkeypatch, upstream, first)
+    assert client.get("/api/magpie/models").status_code == 502
+    assert len(calls) == 2
 
 
 def test_status_reports_an_older_version_without_management_endpoint(monkeypatch):

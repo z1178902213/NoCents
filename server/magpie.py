@@ -17,8 +17,8 @@ def get_transport() -> httpx.BaseTransport | None:
     return None
 
 
-def _base_url() -> str:
-    raw = str(config.get_raw_settings().get("magpie_url") or DEFAULT_MAGPIE_URL).strip()
+def _base_url(settings: dict[str, Any]) -> str:
+    raw = str(settings.get("magpie_url") or DEFAULT_MAGPIE_URL).strip()
     parts = urlsplit(raw)
     if parts.scheme not in {"http", "https"} or not parts.netloc:
         raise ValueError("Magpie 地址必须是有效的 HTTP/HTTPS 地址")
@@ -35,6 +35,18 @@ def _client(transport: httpx.BaseTransport | None, admin_key: str = "") -> httpx
     return httpx.Client(transport=transport, headers=headers, timeout=4.0, follow_redirects=False)
 
 
+def _public_get(client: httpx.Client, base: str, path: str, settings: dict[str, Any]) -> httpx.Response:
+    response = client.get(base + path)
+    if response.status_code != 401 or settings.get("ai_provider") != "magpie" or not settings.get("magpie_url"):
+        return response
+    # The active Magpie AI endpoint and its token come from the same snapshot as base.
+    # Override only this GET's header so a subsequent admin probe keeps its own credential.
+    gateway_key = str(settings.get("ai_api_key") or "").strip()
+    if gateway_key and client.headers.get("authorization") != f"Bearer {gateway_key}":
+        return client.get(base + path, headers={"Authorization": f"Bearer {gateway_key}"})
+    return response
+
+
 def _version(payload: Any) -> str:
     if isinstance(payload, dict) and isinstance(payload.get("version"), str):
         return payload["version"]
@@ -46,7 +58,7 @@ def magpie_status(transport: httpx.BaseTransport | None = Depends(get_transport)
     settings = config.get_raw_settings()
     admin_key = str(settings.get("magpie_admin_key") or "").strip()
     try:
-        base = _base_url()
+        base = _base_url(settings)
     except ValueError as exc:
         return {
             "connected": False,
@@ -57,9 +69,9 @@ def magpie_status(transport: httpx.BaseTransport | None = Depends(get_transport)
 
     try:
         with _client(transport, admin_key) as client:
-            response = client.get(base + "/api/hello")
+            response = _public_get(client, base, "/api/hello", settings)
             if response.status_code == 404:
-                response = client.get(base + "/v1")
+                response = _public_get(client, base, "/v1", settings)
             if response.status_code != 200:
                 return {
                     "connected": False,
@@ -143,12 +155,15 @@ def _request(
     if admin and not key:
         raise HTTPException(503, "未配置 Magpie 管理密钥")
     try:
-        base = _base_url()
+        base = _base_url(settings)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     try:
         with _client(transport, key) as client:
-            response = client.request(method, base + path, json=json_body)
+            if not admin and method == "GET" and path == "/v1/models":
+                response = _public_get(client, base, path, settings)
+            else:
+                response = client.request(method, base + path, json=json_body)
     except (httpx.HTTPError, ValueError) as exc:
         raise HTTPException(503, "无法连接 Magpie，请检查地址和网关是否运行") from exc
     if 200 <= response.status_code < 300:
