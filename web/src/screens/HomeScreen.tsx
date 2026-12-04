@@ -3,7 +3,6 @@ import { ArrowDownLeft, ArrowLeftRight, BookOpen, Camera, ChevronDown, ChevronRi
 import { useApp } from '../AppContext';
 import { useSummary } from '../api/useSummary';
 import { BookSwitcher } from '../components/BookSwitcher';
-import { BottomNav } from '../components/BottomNav';
 import { RecordFormSheet } from '../components/RecordForm';
 import { RecordRow } from '../components/Records';
 import { Button, IconButton, InlineNotice, Sheet } from '../components/ui';
@@ -126,7 +125,6 @@ export function HomeScreen() {
 
       <input ref={fileInput} className="visually-hidden" tabIndex={-1} aria-hidden="true" type="file" accept="image/*" multiple onChange={event => { const files = Array.from(event.target.files || []); event.target.value = ''; if (files.length) void startRecognition(files).catch(() => undefined); }} />
       <input ref={cameraInput} className="visually-hidden" tabIndex={-1} aria-hidden="true" type="file" accept="image/*" capture="environment" onChange={event => { const files = Array.from(event.target.files || []); event.target.value = ''; if (files.length) void startRecognition(files).catch(() => undefined); }} />
-      <BottomNav current="home" />
       <Sheet open={moreOpen} onClose={() => setMoreOpen(false)} title="记一笔"><div className="action-list">
         <button type="button" onClick={pickImages}><ImagePlus size={22} /><span><strong>从相册选图</strong></span><ChevronRight size={18} /></button>
         <button type="button" onClick={() => openManual('expense')}><PenLine size={22} /><span><strong>手工记账</strong></span><ChevronRight size={18} /></button>

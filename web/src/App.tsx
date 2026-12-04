@@ -30,12 +30,18 @@ import { SettingsScreen } from './screens/SettingsScreen';
 import { TaxonomyScreen } from './screens/TaxonomyScreen';
 import { ThemeScreen } from './screens/ThemeScreen';
 import { ToastViewport } from './components/ui';
+import { MainPager } from './components/MainPager';
+import { isMainPage } from './utils/mainNavigation';
+import type { MainPage } from './types';
 
 function RoutedApp() {
   const { route, book, preferences, startRecognition, goBack, navigate } = useApp();
   const backgroundRoute = useRef<Route>(route.name === 'record' ? { name: 'home' } : route);
   if (route.name !== 'record') backgroundRoute.current = route;
   const detailOpen = route.name === 'record';
+  const lastMain = useRef<MainPage>('home');
+  if (isMainPage(backgroundRoute.current.name)) lastMain.current = backgroundRoute.current.name;
+  const showingMain = isMainPage(backgroundRoute.current.name);
   const [sharedFiles, setSharedFiles] = useState<File[]>([]);
   const sharing = useRef(false);
   useEffect(() => {
@@ -118,7 +124,8 @@ function RoutedApp() {
   }
   return <div className="app-shell">
     <div className="route-background" data-page={backgroundRoute.current.name}>
-      <RouteView route={backgroundRoute.current}>{screen}</RouteView>
+      <MainPager current={lastMain.current} hidden={!showingMain} enabled={isMainPage(route.name)} />
+      {!showingMain && <RouteView route={backgroundRoute.current}>{screen}</RouteView>}
     </div>
     {detailOpen && <RecordDetailScreen />}
     <ToastViewport />

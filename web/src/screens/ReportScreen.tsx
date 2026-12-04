@@ -3,7 +3,6 @@ import type { KeyboardEvent, PointerEvent } from 'react';
 import { BarChart3, CalendarDays, ChartLine, ChevronDown, ChevronLeft, ChevronRight, List, WalletCards } from 'lucide-react';
 import { useApp } from '../AppContext';
 import { useSummary } from '../api/useSummary';
-import { BottomNav } from '../components/BottomNav';
 import { Button, EmptyState, Field, IconButton, InlineNotice, Sheet } from '../components/ui';
 import type { Category, RecordQuery } from '../types';
 import { categoryTree } from '../utils/categoryTree';
@@ -141,7 +140,6 @@ export function ReportScreen() {
             {offline ? '连接账本服务器后即可查看收支分析。' : !checking && '建立账本并记录收支后，这里就会显示统计。'}
           </EmptyState>
         </section>
-        <BottomNav current="report" />
       </main>
     );
   }
@@ -201,7 +199,6 @@ export function ReportScreen() {
       </section>
       </>)}
       {visibleSummary?.other_currencies?.length ? <InlineNotice><strong>其他币种未折算</strong>{visibleSummary.other_currencies.map((item) => <div key={item.currency}>{item.currency}：收入 {formatMoney(item.income, item.currency)}，支出 {formatMoney(item.expense, item.currency)}</div>)}</InlineNotice> : null}
-      <BottomNav current="report" />
       <Sheet open={periodOpen} onClose={() => setPeriodOpen(false)} title="选择统计时段" footer={<Button size="large" disabled={!validDraft} onClick={() => applyPeriod(draft)}>应用时段</Button>}>
         <div className="ro-period-options" role="group" aria-label="时段类型">{periods.map(item => (
           <button type="button" key={item.key} aria-pressed={draft.period === item.key} onClick={() => setDraft({ ...draft, period: item.key })}>{item.label}</button>

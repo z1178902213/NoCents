@@ -60,9 +60,23 @@ npm run dev
 
 生产网页构建：`npm --prefix web run build`。使用已有独立测试服务验证普通记账接口时，可运行 `python scripts/smoke_api.py --url http://127.0.0.1:8317`；该脚本会创建并清理专用测试账本。
 
+### 底部液态玻璃调参
+
+参数集中在 [`web/src/styles/nav-glass.css`](web/src/styles/nav-glass.css) 顶部的 `:root`，每项均有中文注释。调低 `--nav-glass-opacity` 会更透明；调高 `--nav-glass-blur` 会更磨砂；`--nav-glass-sheen` 控制表面柔光，`--nav-glass-rim` 控制边缘高光，`--nav-glass-active-opacity` 控制选中项衬底，`--nav-glass-motion` 控制切换动画。透明度取值为 0–1，模糊使用 `px`，动画使用 `ms`。
+
+主页面支持按「概览 → 统计 → 资产 → 我的」左右推拉，不循环、不经过中央加号；拖动时页面与高亮缩放同步跟手，短拖回弹。点击使用 `--nav-glass-motion`（220ms），松手吸附使用 `--nav-swipe-motion`（380ms）。`--nav-add-lift` 控制加号上移及外框拱起高度；`--nav-active-border` 与 `--nav-active-shadow` 控制高亮的浅灰边缘和阴影。图表、横向滚动控件、表单、弹窗及双指缩放不会被页面滑动接管。四个主页面分别保留滚动位置。
+
+停稳的高亮是圆角矩形，圆角独立使用 `--nav-active-radius`；原有胶囊导航外框保持不变。`--nav-active-width` 和 `--nav-active-height` 独立控制高亮宽高，默认 `100%` 沿用原自动大小，也可填写 `64px`、`48px` 等。切换时高亮分别固定在各标签中心，原位置逐渐缩小、目标位置逐渐增大，不再连接、收腰或合拢。拖动按手指进度缩放；直接点击跨页时只改变原位置和目标位置的高亮，保留页面切换动画。
+
+例如更通透可设为 `opacity: .16`、`blur: 16px`、`sheen: .2`（分别修改对应完整变量名）。网页用 `npm --prefix web run dev` 实时预览；安卓编译前需重新执行下方的 `npm run build` 和 `npx cap sync android`，再构建 APK。该效果使用 WebView 的背景模糊和高光合成；不支持背景模糊或开启系统减少透明度时使用实色底。
+
 ## 安卓构建
 
 准备 Android SDK 35 和 Java 21：
+
+Windows 本机工具和依赖已准备好时，可在项目根目录运行 `powershell -File .\scripts\build-android.ps1`。该脚本自动构建网页、同步到安卓并离线生成 APK，支持 `-JavaHome` 与 `-SdkRoot` 指定现有工具目录。默认从 `JAVA_HOME` 或用户 `.jdks` 寻找 JDK 21，SDK 使用 `ANDROID_HOME` 或 `%LOCALAPPDATA%\Android\Sdk`，Gradle 只使用本机已有版本；使用 SDK 内的 AAPT2，关闭 SDK 自动下载。工具或依赖缺失时停止并报错，不会自动安装或下载。当前工程需要 SDK Platform 35 与 Build Tools 34.0.0。
+
+本机迁移的 Gradle 依赖可通过 `%LOCALAPPDATA%\JianZhang\gradle-readonly-cache` 复用；原项目调试签名可放在 `%LOCALAPPDATA%\JianZhang\signing\debug.keystore`，避免 Windows 默认签名与此前 WSL 安装包不同。这些机器配置、依赖与密钥均不进入源码仓库。
 
 ```sh
 cd web

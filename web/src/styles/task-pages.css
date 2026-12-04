@@ -2,19 +2,6 @@
 .sheet { outline: 0; }
 .toast { pointer-events: none; }
 .toast .icon-button { pointer-events: auto; }
-.bottom-nav { background: var(--card); }
-@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .bottom-nav {
-    background: linear-gradient(135deg, #fffffff2, #ffffffe0 55%, #faf9f5e6);
-    border-color: #ffffffc9;
-    box-shadow: inset 0 0 0 1px #ffffff70, 0 4px 18px #2c28221a, 0 12px 32px #2c28220c;
-    -webkit-backdrop-filter: saturate(1.16) blur(18px);
-    backdrop-filter: saturate(1.16) blur(18px);
-  }
-}
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  .bottom-nav { background: var(--card); border-color: var(--line-strong); backdrop-filter: none; -webkit-backdrop-filter: none; }
-}
 .sheet-heading { flex: none; min-height: 60px; }
 .sheet-heading h2 { font-size: 1.28rem; line-height: 1.35; }
 .sheet-body { min-height: 0; scroll-padding-block: 12px; }

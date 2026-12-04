@@ -1,0 +1,148 @@
+/*
+ * 底部导航 · 液态玻璃调参入口
+ * 只改下面 :root 中的变量即可；无需修改组件或其他样式文件。
+ * 这是适用于浏览器 / Android WebView 的玻璃实现，不调用 iOS 原生材质 API。
+ */
+:root {
+  --nav-glass-blur: 16px;          /* 背景模糊半径：建议 12px–32px；越大越磨砂 */
+  --nav-glass-saturation: 1.7;     /* 背景色彩饱和度：1 为原色，建议 1–2 */
+  --nav-glass-brightness: 1.03;    /* 背景亮度：1 为原亮度，建议 1–1.1 */
+  --nav-glass-tint: 255 255 255;   /* 玻璃染色 RGB，空格分隔；默认白色 */
+  --nav-glass-opacity: .24;       /* 底层遮罩：0 完全透明，1 不透明；建议 .12–.55 */
+  --nav-glass-sheen: .1;         /* 表面柔光：0 关闭，越大越乳白；建议 .1–.45 */
+  --nav-glass-rim: .7;            /* 边缘高光强度：0–1 */
+  --nav-glass-shadow: .12;        /* 悬浮阴影强度：0–1 */
+  --nav-glass-active-opacity: .42; /* 选中项玻璃衬底：0–1 */
+  --nav-glass-radius: 999px;      /* 保留原有胶囊外框，不随高亮形状调整 */
+  --nav-glass-inset: 8px;         /* 内侧留白，建议 6px–10px */
+  --nav-glass-motion: 220ms;      /* 点击切页时长，比手势松手后的吸附更快 */
+  --nav-swipe-motion: 380ms;      /* 手势松手后的吸附 / 回弹时长 */
+  --nav-add-lift: 12px;          /* 加号上移距离；外框弧顶自动跟随，单位 px */
+  --nav-active-border: .3;       /* 高亮浅灰边框强度：0–1 */
+  --nav-active-shadow: .19;      /* 高亮阴影强度：0–1 */
+  --nav-active-radius: 32px;     /* 仅调整选中高亮的圆角，不影响导航外框 */
+  --nav-shell-border: .25;       /* 导航外框浅灰细边强度：0–1 */
+  --nav-active-width: 100%;      /* 高亮宽度：100% 保持自动格宽；可改 60px、68px 等 */
+  --nav-active-height: 100%;     /* 高亮高度：100% 保持当前高度；可改 42px、50px 等 */
+}
+
+.main-navigation {
+  --main-position: 0;
+  --main-click-duration: var(--nav-glass-motion);
+  --main-swipe-duration: var(--nav-swipe-motion);
+}
+.main-navigation[hidden] { display: none; }
+.main-page-viewport { position: relative; height: 100dvh; overflow: hidden; }
+.main-page-panel {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
+  scrollbar-width: none;
+  transform: translate3d(calc((var(--page-index) - var(--main-position)) * 100%), 0, 0);
+}
+.main-page-panel::-webkit-scrollbar { display: none; }
+.main-navigation[data-moving] .main-page-panel { will-change: transform; }
+
+.bottom-nav {
+  padding-inline: var(--nav-glass-inset);
+  border-radius: var(--nav-glass-radius);
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* 一整块连续玻璃外壳：平滑拱起的上缘包住上移后的加号，避免拼接圆片。 */
+.nav-glass-surface, .nav-glass-outline {
+  position: absolute;
+  inset: calc(-1 * var(--nav-add-lift)) 0 0;
+  width: 100%;
+  height: calc(100% + var(--nav-add-lift));
+  pointer-events: none;
+}
+.nav-glass-surface {
+  /* 不支持 backdrop-filter 时使用实色底，避免文字与页面叠在一起。 */
+  background: var(--card);
+  border-radius: var(--nav-glass-radius);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.nav-glass-surface::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 8% 0%, rgb(255 255 255 / var(--nav-glass-sheen)), transparent 62%),
+    radial-gradient(ellipse at 100% 100%, rgb(255 255 255 / var(--nav-glass-sheen)), transparent 55%);
+}
+.nav-glass-outline { overflow: visible; filter: drop-shadow(0 4px 8px rgb(32 38 48 / var(--nav-glass-shadow))); }
+.nav-glass-outline path { fill: rgb(255 255 255 / .02); stroke: rgb(116 123 134 / var(--nav-shell-border)); stroke-width: 1; }
+
+/* 各标签中心的独立圆角高亮：原位置缩小，目标位置放大。 */
+.nav-liquid {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 5px rgb(42 49 60 / var(--nav-active-shadow)));
+}
+.nav-liquid rect { fill: rgb(var(--nav-glass-tint) / var(--nav-glass-active-opacity)); stroke: rgb(110 118 130 / var(--nav-active-border)); stroke-width: 1; }
+
+/* 隐藏测量盒：让高亮尺寸支持 px、%、rem、calc()，调参时自动更新。 */
+.nav-active-size {
+  position: absolute;
+  width: calc((100% - 2 * var(--nav-glass-inset)) / 5 - 2px);
+  height: calc(100% - 2px - 2 * var(--nav-glass-inset));
+  visibility: hidden;
+  pointer-events: none;
+}
+.nav-active-measure { display: block; width: var(--nav-active-width); height: var(--nav-active-height); }
+
+.bottom-nav > button { position: relative; z-index: 1; }
+.bottom-nav > button.active { background: transparent; }
+.bottom-nav > button:not(.nav-add) { color: var(--text); }
+.bottom-nav > button:focus-visible { outline-offset: -3px; }
+.bottom-nav .nav-add {
+  /* 加号按钮外圆大小：这三个尺寸保持一致。 */
+  width: 56px;
+  height: 56px;
+  min-height: 56px;
+  transform: translateY(calc(-1 * var(--nav-add-lift)));
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / .3), 0 3px 8px var(--shadow-ink);
+}
+.bottom-nav .nav-add svg {
+  /* 圆内“＋”图标大小。 */
+  width: 28px;
+  height: 28px;
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .nav-glass-surface {
+    background: rgb(var(--nav-glass-tint) / var(--nav-glass-opacity));
+    -webkit-backdrop-filter: blur(var(--nav-glass-blur)) saturate(var(--nav-glass-saturation)) brightness(var(--nav-glass-brightness));
+    backdrop-filter: blur(var(--nav-glass-blur)) saturate(var(--nav-glass-saturation)) brightness(var(--nav-glass-brightness));
+  }
+}
+
+/* 尊重系统的“减少透明度 / 增强对比度 / 减少动态效果”设置。 */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .nav-glass-surface {
+    background: var(--card);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .nav-glass-surface::before { display: none; }
+  .nav-glass-outline path { stroke: var(--line-strong); }
+  .nav-liquid rect { fill: var(--accent-soft); stroke: var(--line-strong); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .main-navigation[data-moving] .main-page-panel { will-change: auto; }
+}

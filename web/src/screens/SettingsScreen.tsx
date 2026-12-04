@@ -2,7 +2,6 @@ import { useId } from 'react';
 import type { ReactNode } from 'react';
 import { BookOpen, ChevronRight, Cloud, ScanLine } from 'lucide-react';
 import { useApp } from '../AppContext';
-import { BottomNav } from '../components/BottomNav';
 import { displaySizes } from '../theme/displaySize';
 import { themes } from '../theme/themes';
 import { formatMoney, isPositiveAmount } from '../utils/money';
@@ -82,7 +81,6 @@ export function SettingsScreen() {
           <SettingsRow title="关于简账" onClick={() => navigate('about')} />
         </div>
       </section>
-      <BottomNav current="settings" />
     </main>
   );
 }

@@ -4,7 +4,6 @@ import { useApp } from '../AppContext';
 import type { Account, AccountType, RecordInput } from '../types';
 import { formatMoney, numericAmount, sumAmounts } from '../utils/money';
 import { RecordFormSheet } from '../components/RecordForm';
-import { BottomNav } from '../components/BottomNav';
 import { Button, EmptyState, Field, InlineNotice, Sheet } from '../components/ui';
 
 const accountTypes: { id: AccountType; name: string }[] = [
@@ -135,7 +134,6 @@ export function AccountsScreen() {
         <p className="confirm-copy">仅当“{deleting?.name}”没有被任何记录使用时才能删除。服务器会返回具体原因，不会强行移除历史账目。</p><Button variant="ghost" disabled={busy} onClick={() => setDeleting(null)}>取消</Button>
       </Sheet>
       <RecordFormSheet open={transferOpen} onClose={() => setTransferOpen(false)} defaultType="transfer" preset={transferPreset} />
-      <BottomNav current="accounts" />
     </main>
   );
 }
