@@ -5,14 +5,34 @@ RUN npm ci
 COPY web/ ./
 RUN npm run build
 
-FROM python:3.13-slim
+FROM python:3.13-slim AS backend
 WORKDIR /app
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 DATA_DIR=/data WEB_DIST=/app/web_dist TZ=Asia/Shanghai
 COPY server/requirements.txt /app/server/requirements.txt
 RUN pip install --no-cache-dir -r /app/server/requirements.txt
+
+FROM ghcr.io/yetone/magpie:stable@sha256:693052696c63e4792f5f26e68047c9ac476dce628787225b1492ad1a8d1d94bd
+USER root
+WORKDIR /app
+# Keep Magpie's Node/uv/plugin runtime intact; put the ledger's Python separately.
+COPY --from=backend /usr/local /opt/jianzhang-python
+# Magpie auto-detects a sibling data/ directory as portable configuration.
+# Keep its real executable away from the ledger's /data mount; retain CLI links.
+RUN mkdir -p /opt/magpie \
+    && mv /magpie /opt/magpie/magpie \
+    && ln -s /opt/magpie/magpie /magpie \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends libsqlite3-0 libexpat1 libbz2-1.0 liblzma5 libffi8 libreadline8t64 \
+    && rm -rf /var/lib/apt/lists/* \
+    && echo /opt/jianzhang-python/lib > /etc/ld.so.conf.d/jianzhang-python.conf \
+    && ldconfig \
+    && /opt/jianzhang-python/bin/python3 -c "import sqlite3, ssl, pyexpat, fastapi, uvicorn"
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 DATA_DIR=/data WEB_DIST=/app/web_dist TZ=Asia/Shanghai \
+    MAGPIE_INTERNAL_URL=http://127.0.0.1:3425 MAGPIE_WEB_URL=http://127.0.0.1:3430
 COPY server/ /app/server/
+COPY runtime/ /app/runtime/
 COPY --from=frontend /build/dist /app/web_dist
 EXPOSE 8080
-VOLUME ["/data"]
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/health', timeout=3)" || exit 1
-CMD ["uvicorn", "server.main:app", "--host", "0.0.0.0", "--port", "8080"]
+VOLUME ["/data", "/config"]
+HEALTHCHECK --interval=30s --timeout=8s --start-period=30s CMD ["/opt/jianzhang-python/bin/python3", "/app/runtime/healthcheck.py"]
+ENTRYPOINT ["/opt/jianzhang-python/bin/python3", "/app/runtime/supervisor.py"]
+CMD []

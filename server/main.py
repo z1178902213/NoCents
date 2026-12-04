@@ -44,7 +44,7 @@ from .models import (
 )
 from .money import ZERO, decimal_value, money_text, normalize_date
 
-VERSION = "1.0.0"
+VERSION = "1.0.8"
 DEFAULT_CATEGORIES = [
     {"id": "food", "name": "餐饮", "icon": "utensils", "color": "#F59E0B", "parent_id": None},
     {"id": "transport", "name": "交通", "icon": "bus", "color": "#3B82F6", "parent_id": None},
