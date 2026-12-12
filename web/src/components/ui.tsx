@@ -12,9 +12,9 @@ function updateSheetInteraction() {
   const activeId = sheetStack[sheetStack.length - 1];
   document.querySelectorAll<HTMLElement>('.route-background, .sheet-layer').forEach(surface => {
     const inactive = Boolean(activeId && surface.dataset.sheetId !== activeId);
-    surface.inert = inactive;
-    if (inactive) surface.setAttribute('aria-hidden', 'true');
-    else surface.removeAttribute('aria-hidden');
+    if (surface.inert !== inactive) surface.inert = inactive;
+    if (inactive && surface.getAttribute('aria-hidden') !== 'true') surface.setAttribute('aria-hidden', 'true');
+    else if (!inactive) surface.removeAttribute('aria-hidden');
   });
 }
 
@@ -167,30 +167,29 @@ export function Sheet({
   };
   useLayoutEffect(() => {
     if (!open) return;
-    if (!sheetStack.length) previousBodyOverflow = document.body.style.overflow;
     const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    document.body.style.overflow = 'hidden';
+    const keyboard = trigger && trigger !== document.body && trigger.matches(':focus-visible');
+    if (!sheetStack.length) {
+      previousBodyOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+    }
     sheetStack.push(titleId);
     updateSheetInteraction();
     const isTopmost = () => sheetStack[sheetStack.length - 1] === titleId;
     const element = panel.current;
-    let focusFrame = 0;
     let unbindDrag: (() => void) | undefined;
     if (element) {
       // A gentler initial slope keeps a tall receipt from jumping through the first frames.
       animatePanel(offscreen, translate(0), 270, 'cubic-bezier(.25,.45,.28,1)');
       const focusPanel = () => {
-        if (isTopmost() && !closing.current && !element.contains(document.activeElement)) {
+        if (element.isConnected && isTopmost() && !closing.current && !element.contains(document.activeElement)) {
           element.focus({ preventScroll: true });
         }
       };
-      // Focusing a freshly mounted receipt forces WebView to synchronously lay
-      // out the entire sheet. Let it paint once, without delaying keyboard use.
-      if (element.matches('.awards-sheet') && motion.current && !trigger?.matches(':focus-visible')) {
-        // Reserve the slide for the compositor. Ignore an interrupted animation.
+      // On touch, focus() would synchronously lay out the new sheet before
+      // its first paint. Keep immediate focus for keyboard and reduced motion.
+      if (motion.current && !keyboard) {
         void motion.current.finished.then(focusPanel, () => {});
-      } else if (element.classList.contains('ledger-detail') && motion.current && !trigger?.matches(':focus-visible')) {
-        focusFrame = requestAnimationFrame(() => { focusFrame = requestAnimationFrame(focusPanel); });
       } else focusPanel();
       unbindDrag = bindPopupDrag(element, {
         direction: 1,
@@ -233,6 +232,11 @@ export function Sheet({
       )).filter(el => el.tabIndex >= 0 && el.getClientRects().length > 0);
       const first = controls[0];
       const last = controls[controls.length - 1];
+      if (!panel.current.contains(document.activeElement)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+        return;
+      }
       if (event.shiftKey && (document.activeElement === first || document.activeElement === panel.current)) {
         event.preventDefault();
         last?.focus();
@@ -249,7 +253,6 @@ export function Sheet({
     window.addEventListener('keydown', onKey);
     window.addEventListener('jianzhang:back', onNativeBack);
     return () => {
-      if (focusFrame) cancelAnimationFrame(focusFrame);
       unbindDrag?.();
       stopMotion();
       if (closeTimer.current !== null) clearTimeout(closeTimer.current);

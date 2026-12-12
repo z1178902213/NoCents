@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Check, ChevronRight, Search, X } from 'lucide-react';
 import { accountIcons, resolveAccountIcon } from '../utils/accountIcons';
 import { AccountIcon } from './AccountIcon';
@@ -9,8 +9,34 @@ type Props = {
   onChange: (icon: string) => void;
 };
 
+// Seven columns of 32px icons at 3x density. Use IDs so filtering, reordering
+// and adding an uncached option cannot display the wrong bank's mark.
+const cells = [
+  'wechat', 'alipay', 'unionpay', 'applepay', 'paypal', 'googlepay', 'meituan',
+  'tiktok', 'taobao', 'yuebao', 'huabei', 'baitiao', 'icbc', 'abchina',
+  'boc', 'ccb', 'bankcomm', 'psbc', 'rcc', 'cmbchina', 'cncb',
+  'spd', 'pingan', 'hsbc', 'qilu', 'bank', 'credit', 'visa',
+  'mastercard', 'americanexpress', 'jcb', 'transit', 'gift', 'meal', 'cash',
+  'wallet', 'gold', 'savings', 'redpacket', 'asset',
+];
+const gridImage = '/chooser-icons.png';
+
+function GridIcon({ id }: { id: string }) {
+  const index = cells.indexOf(id);
+  if (index < 0) return <AccountIcon id={id} size={32} />;
+  return <i className="account-icon" aria-hidden style={{
+    width: 32, height: 32, backgroundImage: `url(${gridImage})`, backgroundSize: '224px 192px',
+    backgroundPosition: `${-(index % 7) * 32}px ${-Math.floor(index / 7) * 32}px`,
+  }} />;
+}
+
 export function AccountIconPicker({ account, onChange }: Props) {
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const image = new Image();
+    image.src = gridImage;
+    void image.decode().catch(() => {});
+  }, []);
   const selected = accountIcons.find(icon => icon.id === account.icon);
   return (
     <>
@@ -31,8 +57,11 @@ export function AccountIconPicker({ account, onChange }: Props) {
 function IconChooser({ account, onChange, onClose }: Props & { onClose: () => void }) {
   const [query, setQuery] = useState('');
   const searchBar = useRef<HTMLDivElement>(null);
+  const previousSearch = useRef('');
   const search = query.trim().toLowerCase();
   useLayoutEffect(() => {
+    if (previousSearch.current === search) return;
+    previousSearch.current = search;
     searchBar.current?.closest('.sheet-body')?.scrollTo(0, 0);
   }, [search]);
   const groups = new Map<string, (typeof accountIcons)[number][]>();
@@ -59,7 +88,7 @@ function IconChooser({ account, onChange, onClose }: Props & { onClose: () => vo
           <div className="account-icon-grid">
             {icons.map(icon => (
               <button key={icon.id} type="button" aria-pressed={account.icon === icon.id} onClick={() => onChange(icon.id)}>
-                <AccountIcon id={icon.id} size={32} />
+                <GridIcon id={icon.id} />
                 {icon.name}
               </button>
             ))}

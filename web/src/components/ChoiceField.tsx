@@ -32,6 +32,7 @@ export function ChoiceSheet({ label, value, options, onChange, onClose }: Choice
   const [query, setQuery] = useState('');
   const dismiss = useRef<() => boolean>(null);
   const list = useRef<HTMLDivElement>(null);
+  const firstLayout = useRef(true);
   const input = useRef<HTMLInputElement>(null);
   const searchable = options.length >= 8;
   const search = query.trim().toLowerCase();
@@ -41,7 +42,11 @@ export function ChoiceSheet({ label, value, options, onChange, onClose }: Choice
     const node = list.current;
     if (!node) return;
     const selected = node.querySelector<HTMLElement>('[aria-pressed="true"]');
-    node.scrollTop = !search && selected ? selected.offsetTop - (node.clientHeight - selected.offsetHeight) / 2 : 0;
+    // A new list already starts at zero. Avoid forced layout for the default option.
+    if (!search && selected && selected !== node.firstElementChild) {
+      node.scrollTop = selected.offsetTop - (node.clientHeight - selected.offsetHeight) / 2;
+    } else if (!firstLayout.current) node.scrollTop = 0;
+    firstLayout.current = false;
   }, [search]);
 
   return <Sheet open onClose={onClose} title={label} dismissRef={dismiss} className="choice-sheet">
