@@ -143,7 +143,7 @@ export function RecordGroups({ records, currency, totalRecords = records }: { re
           <section className="record-day" key={date}>
             <div className="record-day-heading">
               <h2>{dateGroupLabel(date).replace(' · ', ' ')}</h2>
-              <span className="record-day-totals">{totals.map(total => <span key={total.currency}>支出 {totals.length > 1 ? `${total.currency} ` : ''}{formatMoney(total.expense, total.currency)}</span>)}</span>
+              <span className="record-day-totals">{totals.map(total => <span key={total.currency}>支出 {totals.length > 1 && total.currency !== 'CNY' ? `${total.currency} ` : ''}{formatMoney(total.expense, total.currency)}</span>)}</span>
             </div>
             <div className="card record-card">
               {items.map((record) => <RecordRow key={record.id} record={record} />)}

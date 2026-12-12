@@ -2,10 +2,7 @@
 .sheet { outline: 0; }
 .toast { pointer-events: none; }
 .toast .icon-button { pointer-events: auto; }
-.sheet-heading { flex: none; min-height: 60px; }
-.sheet-heading h2 { font-size: 1.28rem; line-height: 1.35; }
 .sheet-body { min-height: 0; scroll-padding-block: 12px; }
-.sheet-footer { flex: none; }
 .sheet .field-label, .form-card .field-label { font-size: 1rem; font-weight: 650; }
 .sheet :is(input,select,textarea), .utility-page :is(input,select,textarea), .form-card :is(input,select,textarea) { font-size: max(16px, 1.08rem); }
 .sheet .field-hint, .form-card .field-hint { font-size: max(12px, .9rem); line-height: 1.55; }
@@ -69,7 +66,6 @@
 .export-options > button.card + button { border-top: 1px solid var(--line); }
 .export-options > button strong { font-size: 1.1rem; }
 .export-options > button > span:nth-child(2) > span { font-size: max(13px,.93rem); }
-.entry-sheet { max-height: min(94dvh,950px); }
 .entry-fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 .form-card > .entry-fieldset > .segmented { margin-bottom: 18px; }
 .form-card > .entry-fieldset > .button { width: 100%; margin-top: var(--space-xs); }
@@ -103,9 +99,4 @@
 @media (max-width: 340px) {
   .entry-fields .entry-date-account { grid-template-columns: 1fr; }
   .entry-amount { padding: .85rem; }
-}
-@media (max-height: 530px) {
-  .sheet { max-height: 98dvh; }
-  .sheet-heading { min-height: 46px; padding-block: 0; }
-  .sheet-footer { padding-block: 5px; }
 }

@@ -43,7 +43,7 @@ export function BudgetScreen() {
         {hasBudget && <><span className="budget-track"><span style={{ width: `${used}%` }} /></span><p>已用 {formatMoney(summary.expense, summary.currency)} / {formatMoney(summary.budget, summary.currency)}</p></>}
       </section>}
       <section className="card budget-edit-card">
-        <Field label="每月预算金额" hint="留空或设为 0，可关闭预算。" error={valid ? undefined : '请输入非负十进制金额'}><div className="amount-input-wrap"><span>{book.currency}</span><input className="amount-input" inputMode="decimal" disabled={busy} aria-invalid={!valid} value={budget} onChange={event => setBudget(event.target.value)} placeholder="0.00" /></div></Field>
+        <Field label="每月预算金额" hint="留空或设为 0，可关闭预算。" error={valid ? undefined : '请输入非负十进制金额'}><div className="amount-input-wrap"><span>{book.currency === 'CNY' ? '¥' : book.currency}</span><input className="amount-input" inputMode="decimal" disabled={busy} aria-invalid={!valid} value={budget} onChange={event => setBudget(event.target.value)} placeholder="0.00" /></div></Field>
         <Button size="large" loading={busy} disabled={!valid} onClick={save}>保存预算</Button>
         {isPositiveAmount(budget) && <Button variant="ghost" disabled={busy} onClick={() => setBudget('')}>清空金额</Button>}
       </section>

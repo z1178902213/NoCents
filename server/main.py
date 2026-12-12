@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import os
 import shutil
@@ -80,14 +82,16 @@ def create_book(payload: BookCreate):
     if not name:
         raise bad_request("账本名称不能为空")
     currency = normalize_currency(payload.currency)
+    cover_image = _book_cover(payload.cover_image)
     book_id = str(uuid.uuid4())
     now = utc_now()
     with get_connection() as connection:
         connection.execute(
-            "INSERT INTO books (id,name,currency,categories_json,tags_json,budget,created_at) VALUES (?,?,?,?,?,?,?)",
+            "INSERT INTO books (id,name,currency,categories_json,tags_json,budget,created_at,description,icon,cover_image) VALUES (?,?,?,?,?,?,?,?,?,?)",
             (
                 book_id, name, currency, json.dumps(DEFAULT_CATEGORIES, ensure_ascii=False),
                 json.dumps(DEFAULT_TAGS, ensure_ascii=False), "0.00", now,
+                payload.description.strip(), payload.icon, cover_image,
             ),
         )
         if payload.create_cash_account:
@@ -97,6 +101,21 @@ def create_book(payload: BookCreate):
             )
         connection.commit()
         return book_to_dict(require_book(connection, book_id))
+
+
+def _book_cover(value: str | None) -> str | None:
+    if not value:
+        return None
+    prefix = "data:image/jpeg;base64,"
+    if not value.startswith(prefix):
+        raise bad_request("账本图片必须为 JPEG 缩略图")
+    try:
+        data = base64.b64decode(value[len(prefix):], validate=True)
+    except (ValueError, binascii.Error):
+        raise bad_request("账本图片格式无效") from None
+    if len(data) > 120000 or not data.startswith(b"\xff\xd8\xff") or not data.endswith(b"\xff\xd9"):
+        raise bad_request("账本图片格式或大小无效")
+    return value
 
 
 def _validate_categories(categories: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -137,6 +156,12 @@ def patch_book(book_id: str, payload: BookPatch):
             if not name:
                 raise bad_request("账本名称不能为空")
             connection.execute("UPDATE books SET name=? WHERE id=?", (name, book_id))
+        if "description" in changes:
+            connection.execute("UPDATE books SET description=? WHERE id=?", ((changes["description"] or "").strip(), book_id))
+        if "icon" in changes:
+            connection.execute("UPDATE books SET icon=? WHERE id=?", (changes["icon"] or "book", book_id))
+        if "cover_image" in changes:
+            connection.execute("UPDATE books SET cover_image=? WHERE id=?", (_book_cover(changes["cover_image"]), book_id))
         if "categories" in changes and changes["categories"] is not None:
             categories = _validate_categories(changes["categories"])
             used = connection.execute(

@@ -56,6 +56,9 @@ def book_to_dict(row: sqlite3.Row) -> dict[str, Any]:
         "categories": json.loads(row["categories_json"]),
         "tags": json.loads(row["tags_json"]),
         "budget": money_text(row["budget"]),
+        "description": row["description"],
+        "icon": row["icon"],
+        "cover_image": row["cover_image"],
     }
 
 

@@ -3,6 +3,7 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertCircle, ArrowLeft, Check, CheckCircle2, Info, LoaderCircle, X } from 'lucide-react';
 import { useApp } from '../AppContext';
+import { bindPopupDrag } from '../utils/popupGesture';
 
 const sheetStack: string[] = [];
 let previousBodyOverflow = '';
@@ -80,6 +81,7 @@ export function Sheet({
   wide = false,
   className = '',
   dismissDisabled = false,
+  beforeDismiss,
 }: {
   open: boolean;
   onClose: () => void;
@@ -89,11 +91,77 @@ export function Sheet({
   wide?: boolean;
   className?: string;
   dismissDisabled?: boolean;
+  beforeDismiss?: () => boolean;
 }) {
   const titleId = useId();
   const panel = useRef<HTMLElement>(null);
-  const closeRef = useRef(onClose);
-  closeRef.current = () => { if (!dismissDisabled) onClose(); };
+  const layer = useRef<HTMLDivElement>(null);
+  const backdrop = useRef<HTMLButtonElement>(null);
+  const closing = useRef(false);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const motion = useRef<Animation | null>(null);
+  const dragBase = useRef(0);
+  const dragHeight = useRef(1);
+  const dragEnabled = useRef(!dismissDisabled);
+  dragEnabled.current = !dismissDisabled;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const translate = (y: number) => `translate3d(0, ${y}px, 0)`;
+  const offscreen = () => (panel.current?.offsetHeight || 0) + (layer.current ? parseFloat(getComputedStyle(layer.current).paddingBottom) || 0 : 0) + 56;
+  const stopMotion = () => {
+    motion.current?.cancel();
+    motion.current = null;
+    panel.current?.removeAttribute('data-animating');
+  };
+  const animatePanel = (from: string, to: string, duration: number, easing: string, finish?: () => void) => {
+    const element = panel.current;
+    stopMotion();
+    if (!element) { finish?.(); return; }
+    element.style.removeProperty('transform');
+    if (reducedMotion() || !element.animate) { finish?.(); return; }
+    element.setAttribute('data-animating', '');
+    const animation = element.animate([{ transform: from }, { transform: to }], { duration, easing, fill: closing.current ? 'forwards' : 'none' });
+    motion.current = animation;
+    animation.onfinish = () => {
+      if (motion.current !== animation) return;
+      if (!closing.current) { motion.current = null; element.removeAttribute('data-animating'); }
+      finish?.();
+    };
+  };
+  const settleDrag = () => {
+    const element = panel.current;
+    if (!element || closing.current) return;
+    const from = getComputedStyle(element).transform;
+    layer.current?.removeAttribute('data-dragging');
+    backdrop.current?.style.removeProperty('--popup-drag-scrim');
+    animatePanel(from, 'none', 240, 'cubic-bezier(.18,.85,.25,1.15)');
+  };
+  const closeRef = useRef<() => boolean>(() => false);
+  closeRef.current = () => {
+    if (dismissDisabled || closing.current || beforeDismiss?.() === false) return false;
+    const element = panel.current;
+    if (!element || reducedMotion() || !element.animate) { onCloseRef.current(); return true; }
+    const from = getComputedStyle(element).transform;
+    const destination = translate(offscreen());
+    closing.current = true;
+    layer.current?.removeAttribute('data-dragging');
+    layer.current?.setAttribute('data-closing', '');
+    // Keep the slide's origin stable even if dismissing the keyboard resizes the WebView.
+    if (layer.current) { layer.current.style.height = `${layer.current.getBoundingClientRect().height}px`; layer.current.style.bottom = 'auto'; }
+    element.inert = true;
+    let finished = false;
+    const complete = () => {
+      if (finished) return;
+      finished = true;
+      if (closeTimer.current !== null) clearTimeout(closeTimer.current);
+      closeTimer.current = null;
+      onCloseRef.current();
+    };
+    animatePanel(from, destination, 220, 'cubic-bezier(.4,0,.6,1)', complete);
+    closeTimer.current = setTimeout(complete, 280);
+    return true;
+  };
   useLayoutEffect(() => {
     if (!open) return;
     if (!sheetStack.length) previousBodyOverflow = document.body.style.overflow;
@@ -103,6 +171,30 @@ export function Sheet({
     updateSheetInteraction();
     const isTopmost = () => sheetStack[sheetStack.length - 1] === titleId;
     if (!panel.current?.contains(document.activeElement)) panel.current?.focus({ preventScroll: true });
+    const element = panel.current;
+    let unbindDrag: (() => void) | undefined;
+    if (element) {
+      animatePanel(translate(offscreen()), 'none', 270, 'cubic-bezier(.2,.8,.2,1)');
+      unbindDrag = bindPopupDrag(element, {
+        direction: 1,
+        canStart: () => isTopmost() && dragEnabled.current && !closing.current,
+        onStart: () => {
+          const transform = getComputedStyle(element).transform;
+          dragBase.current = transform === 'none' ? 0 : new DOMMatrixReadOnly(transform).m42;
+          dragHeight.current = Math.max(element.offsetHeight, 1);
+          stopMotion();
+          element.style.transform = translate(dragBase.current);
+          layer.current?.setAttribute('data-dragging', '');
+        },
+        onMove: offset => {
+          if (closing.current) return;
+          const y = dragBase.current + offset;
+          element.style.transform = translate(y);
+          backdrop.current?.style.setProperty('--popup-drag-scrim', String(1 - Math.min(.65, Math.max(0, y) / dragHeight.current)));
+        },
+        onEnd: dismiss => { if (!closing.current && (!dismiss || !closeRef.current())) settleDrag(); },
+      });
+    }
     const body = panel.current?.querySelector('.sheet-body');
     const resize = new ResizeObserver(() => {
       const focused = document.activeElement;
@@ -140,6 +232,11 @@ export function Sheet({
     window.addEventListener('keydown', onKey);
     window.addEventListener('jianzhang:back', onNativeBack);
     return () => {
+      unbindDrag?.();
+      stopMotion();
+      if (closeTimer.current !== null) clearTimeout(closeTimer.current);
+      closeTimer.current = null;
+      closing.current = false;
       const wasTop = isTopmost();
       const index = sheetStack.lastIndexOf(titleId);
       if (index >= 0) sheetStack.splice(index, 1);
@@ -153,15 +250,12 @@ export function Sheet({
   }, [open, titleId]);
   if (!open) return null;
   return createPortal(
-    <div className="sheet-layer" role="presentation" data-sheet-id={titleId}>
-      <button className="sheet-backdrop" type="button" tabIndex={-1} aria-hidden="true" disabled={dismissDisabled} onClick={() => closeRef.current()} />
+    <div ref={layer} className="sheet-layer" role="presentation" data-sheet-id={titleId}>
+      <button ref={backdrop} className="sheet-backdrop" type="button" tabIndex={-1} aria-hidden="true" disabled={dismissDisabled} onClick={() => closeRef.current()} />
       <section ref={panel} tabIndex={-1} className={`sheet ${wide ? 'sheet-wide' : ''} ${className}`} role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <div className="sheet-handle" aria-hidden />
         <div className="sheet-heading">
           <h2 id={titleId}>{title}</h2>
-          <IconButton label="关闭" disabled={dismissDisabled} onClick={() => closeRef.current()}>
-            <X size={22} />
-          </IconButton>
         </div>
         <div className="sheet-body">{children}</div>
         {footer && <div className="sheet-footer">{footer}</div>}

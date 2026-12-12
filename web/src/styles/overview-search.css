@@ -1,0 +1,194 @@
+.overview-search {
+  --overview-search-surface: var(--popup-surface, var(--card));
+  position: fixed;
+  inset: max(12px, env(safe-area-inset-top)) 0 auto;
+  width: calc(min(100%, var(--container)) - 24px);
+  max-width: none;
+  max-height: min(56dvh, 440px);
+  margin: 0 auto;
+  padding: 12px;
+  border: 1px solid var(--popup-rim, var(--line));
+  border-radius: 20px;
+  background: var(--overview-search-surface);
+  color: var(--text);
+  box-shadow: var(--popup-shadow);
+  overflow: hidden;
+  transform-origin: top left;
+}
+
+.overview-search[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.overview-search::backdrop { background: rgb(20 20 20 / .12); }
+.overview-search[open]::backdrop { animation: overview-search-shade-in 180ms ease both; }
+.overview-search[open][data-closing] { pointer-events: none; }
+.overview-search[open][data-closing]::backdrop { animation: overview-search-shade-out 220ms ease-in-out both; }
+
+.overview-search[data-morphing] {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  will-change: transform;
+}
+.overview-search[data-dragging] { will-change: transform; user-select: none; }
+
+/* Behind a modal, use a stationary tinted navigation surface rather than
+   running a second live blur while the keyboard and result list resize. */
+body:has(.overview-search[open]) .nav-glass-surface {
+  background: color-mix(in srgb, var(--card) 92%, var(--page));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.overview-search-morph-surface, .overview-search-morph-ghost {
+  display: none;
+  position: absolute;
+  pointer-events: none;
+  contain: layout paint;
+  will-change: opacity;
+}
+
+.overview-search[data-morphing] .overview-search-morph-surface {
+  display: block;
+  inset: 0;
+  background: var(--overview-search-surface);
+  border: 1px solid var(--line);
+}
+
+.overview-search-morph-circle { border-radius: 50%; opacity: 0; }
+.overview-search-morph-rectangle { border-radius: 19px; opacity: 1; }
+
+.overview-search[data-morphing]:not([data-closing]) .overview-search-morph-ghost {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  inset: 12px 12px auto 12px;
+  height: 48px;
+  padding-inline: 12px;
+  background: var(--card);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: calc(15 * var(--ro-px));
+  filter: blur(3px);
+  opacity: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.overview-search[data-morphing] .overview-search-content { will-change: opacity; pointer-events: none; }
+
+.overview-search-content {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.overview-search-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 8px;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.overview-search-field {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  min-width: 0;
+  padding-left: 12px;
+  gap: 8px;
+  border: 1px solid rgb(116 123 134 / var(--nav-shell-border, .25));
+  border-radius: 999px;
+  background: var(--card);
+}
+
+.overview-search-field > svg { flex-shrink: 0; color: var(--muted); }
+.overview-search-field:focus-within { border-color: rgb(110 118 130 / var(--nav-active-border, .3)); box-shadow: 0 0 0 1px rgb(116 123 134 / .1); }
+.overview-search-field input {
+  flex: 1 1 auto;
+  width: 0;
+  padding: 8px 8px 8px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: calc(15 * var(--ro-px));
+  outline-offset: -2px;
+}
+.overview-search-field input::-webkit-search-cancel-button { -webkit-appearance: none; }
+.overview-search-field input:focus-visible { outline: none; }
+
+.overview-search-clear {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 999px;
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+}
+
+.overview-search-clear:active { background: var(--surface-track); }
+.overview-search-clear { margin-right: 2px; }
+
+.overview-search-filter { grid-column: 1; grid-row: 2; position: relative; width: max-content; max-width: 100%; }
+.overview-search-filter select {
+  appearance: none;
+  width: auto;
+  max-width: 100%;
+  min-height: 48px;
+  padding: 6px 32px 6px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  font-size: calc(13 * var(--ro-px));
+  font-weight: 600;
+}
+.overview-search-filter > svg { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--muted); }
+.overview-search-filter select:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.overview-search-count { grid-column: 2; grid-row: 2; text-align: right; padding-right: 4px; color: var(--muted); font-size: calc(12 * var(--ro-px)); white-space: nowrap; }
+
+.overview-search-results {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-top: 1px solid var(--line);
+  padding-inline: 4px;
+}
+.overview-search-results .record-row.ledger-entry { padding: 12px 4px; }
+.overview-search-results .record-row:active { background: var(--surface-track); }
+.overview-search-results .ro-record-title > strong { white-space: normal; overflow-wrap: anywhere; }
+.overview-search-message { padding: 18px 4px; color: var(--muted); font-size: calc(14 * var(--ro-px)); text-align: center; }
+
+@media (min-width: 520px) {
+  .overview-search-field { grid-column: 1; }
+  .overview-search-filter { grid-column: 2; grid-row: 1; }
+  .overview-search-count { grid-column: 1 / -1; grid-row: 2; }
+  .overview-search-count:empty { display: none; }
+}
+
+@media (max-height: 560px) {
+  .overview-search { max-height: calc(100dvh - max(12px, env(safe-area-inset-top)) - 12px); }
+}
+
+@keyframes overview-search-shade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes overview-search-shade-out { from { opacity: 1; } to { opacity: 0; } }
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .overview-search { --overview-search-surface: var(--card); }
+  .overview-search-field { border-color: var(--line-strong); }
+  .overview-search-field:focus-within { outline: 2px solid var(--text); outline-offset: 1px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .overview-search[open], .overview-search[open]::backdrop { animation: none; }
+}

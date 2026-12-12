@@ -43,7 +43,7 @@ export function RecordFields({ value, onChange, attachments, invalidField }: { v
   const fromAccount = accounts.find((item) => item.id === value.account_id);
   const toAccount = accounts.find((item) => item.id === value.to_account_id);
   const crossCurrency = isTransfer && toAccount && toAccount.currency !== value.currency;
-  const currencies = [...new Set(['CNY', 'USD', 'HKD', 'EUR', 'JPY', 'USDT', value.currency, ...accounts.map(account => account.currency)])];
+  const currencies = [...new Set(['CNY', value.currency, ...accounts.map(account => account.currency)])];
   const changeSource = (id: string) => {
     const account = accounts.find(item => item.id === id);
     onChange({
@@ -69,7 +69,7 @@ export function RecordFields({ value, onChange, attachments, invalidField }: { v
           { value: 'transfer', label: '转账' },
         ]}
       />
-      <div className="entry-amount">
+      <div className={`entry-amount${currencies.length === 1 ? ' entry-amount-single' : ''}`}>
         <Field label="金额" error={value.amount && !isPositiveAmount(value.amount) ? '请输入大于零的金额' : undefined}>
           <div className="amount-input-wrap">
             <span>{value.currency === 'CNY' ? '¥' : value.currency}</span>
@@ -81,11 +81,11 @@ export function RecordFields({ value, onChange, attachments, invalidField }: { v
           </div>
           {splitNotice && <span className="field-hint" role="status">金额已修改，商品拆分已取消</span>}
         </Field>
-        <Field label="币种">
+        {currencies.length > 1 && <Field label="币种">
           <select name="currency" aria-invalid={invalidField === 'currency' || undefined} value={value.currency} onChange={(event) => changeCurrency(event.target.value)}>
-            {currencies.map((currency) => <option key={currency}>{currency}</option>)}
+            {currencies.map((currency) => <option key={currency} value={currency}>{currency === 'CNY' ? '人民币' : currency}</option>)}
           </select>
-        </Field>
+        </Field>}
       </div>
       <Field label="名称">
         <input name="title" aria-invalid={invalidField === 'title' || undefined} value={value.title} onChange={(event) => update('title', event.target.value)} placeholder={isTransfer ? '账户转账' : '例如：午餐、地铁充值'} autoComplete="off" />
@@ -100,7 +100,7 @@ export function RecordFields({ value, onChange, attachments, invalidField }: { v
             <select name="account_id" aria-invalid={invalidField === 'account_id' || undefined} value={value.account_id || ''} onChange={(event) => changeSource(event.target.value)}>
               <option value="">{isTransfer ? '选择转出账户' : '未指定'}</option>
               {value.account_id && !fromAccount && <option value={value.account_id} disabled>原账户不可用</option>}
-              {accounts.map((account) => <option key={account.id} value={account.id}>{account.name} · {account.currency}</option>)}
+              {accounts.map((account) => <option key={account.id} value={account.id}>{account.name}{account.currency !== 'CNY' ? ` · ${account.currency}` : ''}</option>)}
             </select>
           </Field>
           {isTransfer && (
@@ -108,14 +108,14 @@ export function RecordFields({ value, onChange, attachments, invalidField }: { v
               <select name="to_account_id" aria-invalid={invalidField === 'to_account_id' || undefined} value={value.to_account_id || ''} onChange={(event) => onChange({ ...value, to_account_id: event.target.value || null, to_amount: null })}>
                 <option value="">选择转入账户</option>
                 {value.to_account_id && !toAccount && <option value={value.to_account_id} disabled>原账户不可用</option>}
-                {accounts.filter((account) => account.id !== value.account_id).map((account) => <option key={account.id} value={account.id}>{account.name} · {account.currency}</option>)}
+                {accounts.filter((account) => account.id !== value.account_id).map((account) => <option key={account.id} value={account.id}>{account.name}{account.currency !== 'CNY' ? ` · ${account.currency}` : ''}</option>)}
               </select>
             </Field>
           )}
         </div>
       </div>
       {crossCurrency && (
-        <Field label={`实际转入金额（${toAccount.currency}）`}>
+        <Field label={`实际转入金额（${toAccount.currency === 'CNY' ? '人民币' : toAccount.currency}）`}>
           <input name="to_amount" aria-invalid={invalidField === 'to_amount' || undefined} inputMode="decimal" value={value.to_amount || ''} onChange={(event) => update('to_amount', amountInput(event.target.value))} placeholder="填写实际到账金额" />
         </Field>
       )}
@@ -196,13 +196,13 @@ function RecordEditor({ onClose, initial, defaultType = 'expense', preset, initi
   }, [files]);
   if (!book) return null;
   const isTransfer = form.type === 'transfer';
-  const requestClose = () => {
-    if (saving) return;
+  const beforeDismiss = () => {
+    if (saving) return false;
     const changed = JSON.stringify(form) !== JSON.stringify(original.current.form)
       || files.length !== original.current.files.length
       || files.some((file, index) => file !== original.current.files[index]);
-    if (changed) setDiscardOpen(true);
-    else onClose();
+    if (changed) { setDiscardOpen(true); return false; }
+    return true;
   };
   const showError = (message: string, field?: keyof RecordInput) => {
     setInvalidField(field);
@@ -226,7 +226,7 @@ function RecordEditor({ onClose, initial, defaultType = 'expense', preset, initi
       return showError('跨币种转账请填写实际转入金额', 'to_amount');
     }
     const originalExpense = form.type === 'refund' && form.refund_of && records.find(record => record.id === form.refund_of);
-    if (originalExpense && originalExpense.currency !== form.currency) return showError(`关联退款须使用原支出的币种 ${originalExpense.currency}`, 'currency');
+    if (originalExpense && originalExpense.currency !== form.currency) return showError(`关联退款须使用原支出的币种 ${originalExpense.currency === 'CNY' ? '人民币' : originalExpense.currency}`, 'currency');
     setSaving(true);
     try {
       const uploaded = files.length ? (await api.upload(book.id, files)).images : [];
@@ -259,7 +259,8 @@ function RecordEditor({ onClose, initial, defaultType = 'expense', preset, initi
       open
       className="entry-sheet"
       dismissDisabled={saving}
-      onClose={requestClose}
+      onClose={onClose}
+      beforeDismiss={beforeDismiss}
       title={initial ? '编辑记录' : isTransfer ? '转账与还款' : '手工记账'}
       wide
       footer={<Button size="large" loading={saving} onClick={save}>{initial ? '保存修改' : '保存记录'}</Button>}

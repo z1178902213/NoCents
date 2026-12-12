@@ -1,7 +1,8 @@
 import { useId } from 'react';
 import type { ReactNode } from 'react';
-import { BookOpen, ChevronRight, Cloud, ScanLine } from 'lucide-react';
+import { ChevronRight, Cloud, ScanLine } from 'lucide-react';
 import { useApp } from '../AppContext';
+import { BookBadge } from '../components/BookManager';
 import { displaySizes } from '../theme/displaySize';
 import { themes } from '../theme/themes';
 import { formatMoney, isPositiveAmount } from '../utils/money';
@@ -38,8 +39,8 @@ export function SettingsScreen() {
 
       <section className="ro-card ro-settings-group ro-book-settings" aria-label="账本管理">
         <button type="button" className="ro-current-book" aria-label="账本管理" aria-describedby="settings-book-identity" onClick={() => navigate(connection === 'offline' ? 'server' : 'books')}>
-          <span className="ro-book-emblem" aria-hidden="true"><BookOpen size={23} strokeWidth={1.7} /></span>
-          <span className="ro-book-identity" id="settings-book-identity"><small>当前账本{book && ` · ${book.currency}`}</small><strong>{book?.name || (connection === 'offline' ? '尚未连接服务器' : connection === 'checking' ? '正在读取账本' : '还没有账本')}</strong></span>
+          <BookBadge book={book} />
+          <span className="ro-book-identity" id="settings-book-identity"><small>当前账本</small><strong>{book?.name || (connection === 'offline' ? '尚未连接服务器' : connection === 'checking' ? '正在读取账本' : '还没有账本')}</strong></span>
           <span className="ro-book-action">{connection === 'offline' ? '去连接' : book ? '切换 / 新建' : '新建账本'}</span>
         </button>
         <SettingsRow title="月度预算" value={book ? budget : '需先选择账本'} disabled={!book} onClick={() => navigate('budget')} />

@@ -21,10 +21,16 @@ class BookCreate(InputModel):
     name: str
     currency: str = "CNY"
     create_cash_account: bool = False
+    description: str = Field(default="", max_length=240)
+    icon: Literal["book", "home", "wallet", "travel", "coffee", "heart", "shopping", "briefcase", "leaf", "star"] = "book"
+    cover_image: str | None = Field(default=None, max_length=160000)
 
 
 class BookPatch(InputModel):
     name: str | None = None
+    description: str | None = Field(default=None, max_length=240)
+    icon: Literal["book", "home", "wallet", "travel", "coffee", "heart", "shopping", "briefcase", "leaf", "star"] | None = None
+    cover_image: str | None = Field(default=None, max_length=160000)
     categories: list[Category] | None = None
     tags: list[str] | None = None
     budget: str | None = None

@@ -36,8 +36,9 @@ import type { MainPage } from './types';
 
 function RoutedApp() {
   const { route, book, preferences, startRecognition, goBack, navigate } = useApp();
-  const backgroundRoute = useRef<Route>(route.name === 'record' ? { name: 'home' } : route);
-  if (route.name !== 'record') backgroundRoute.current = route;
+  const overlayRoute = route.name === 'record' || route.name === 'books';
+  const backgroundRoute = useRef<Route>(overlayRoute ? { name: 'home' } : route);
+  if (!overlayRoute) backgroundRoute.current = route;
   const detailOpen = route.name === 'record';
   const lastMain = useRef<MainPage>('home');
   if (isMainPage(backgroundRoute.current.name)) lastMain.current = backgroundRoute.current.name;
@@ -107,7 +108,7 @@ function RoutedApp() {
     case 'record': screen = <RecordDetailScreen />; break;
     case 'report': screen = <ReportScreen />; break;
     case 'recognition': screen = <RecognitionScreen />; break;
-    case 'books': screen = <BooksScreen />; break;
+    case 'books': break;
     case 'accounts': screen = <AccountsScreen />; break;
     case 'taxonomy': screen = <TaxonomyScreen />; break;
     case 'budget': screen = <BudgetScreen />; break;
@@ -128,6 +129,7 @@ function RoutedApp() {
       {!showingMain && <RouteView route={backgroundRoute.current}>{screen}</RouteView>}
     </div>
     {detailOpen && <RecordDetailScreen />}
+    {route.name === 'books' && <BooksScreen key={route.id || 'list'} />}
     <ToastViewport />
   </div>;
 }

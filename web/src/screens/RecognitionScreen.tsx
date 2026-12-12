@@ -172,9 +172,9 @@ function RecognitionReview() {
     setEditing(null);
     setEditForm(null);
   };
-  const requestCloseEditor = () => {
-    if (editing && editForm && JSON.stringify(editForm) !== JSON.stringify(withoutCandidateMeta(editing))) setDiscardEdit(true);
-    else closeEditor();
+  const beforeDismissEditor = () => {
+    if (editing && editForm && JSON.stringify(editForm) !== JSON.stringify(withoutCandidateMeta(editing))) { setDiscardEdit(true); return false; }
+    return true;
   };
   const saveEdit = () => {
     if (!task || !editing || !editForm) return;
@@ -415,7 +415,7 @@ function RecognitionReview() {
         <div><h2>{hadResults ? '账目已处理' : '未识别到账目'}</h2></div>
         <div className="receipt-recovery"><Button variant="secondary" onClick={() => hadResults ? navigate('records') : setManualOpen(true)}>{hadResults ? '查看流水' : '手动记账'}</Button></div>
       </section>}
-      <Sheet open={Boolean(editing)} onClose={requestCloseEditor} title="编辑候选" wide footer={<Button size="large" onClick={saveEdit}>保存候选</Button>}>
+      <Sheet open={Boolean(editing)} onClose={closeEditor} beforeDismiss={beforeDismissEditor} title="编辑候选" wide footer={<Button size="large" onClick={saveEdit}>保存候选</Button>}>
         {editForm && <RecordFields value={editForm} onChange={setEditForm} />}
         {!isPositiveAmount(editForm?.amount || '') && <InlineNotice tone="warning">请填写金额后再提交。</InlineNotice>}
       </Sheet>

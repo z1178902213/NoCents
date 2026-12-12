@@ -3,6 +3,9 @@ import type {
   AccountRecord,
   AiSettings,
   Book,
+  BookAppearance,
+  BookCreate,
+  BookPatch,
   ImportPreview,
   ImportResult,
   MagpieProvider,
@@ -18,8 +21,8 @@ import type {
 
 export interface BusinessApi {
   listBooks(): Promise<Book[]>;
-  createBook(input: { name: string; currency?: string }): Promise<Book>;
-  updateBook(id: string, input: Partial<Pick<Book, 'name' | 'categories' | 'tags' | 'budget'>>): Promise<Book>;
+  createBook(input: BookCreate): Promise<Book>;
+  updateBook(id: string, input: BookPatch): Promise<Book>;
   deleteBook(id: string): Promise<{ ok: true }>;
   listAccounts(bookId: string): Promise<Account[]>;
   createAccount(bookId: string, input: Partial<Account>): Promise<Account>;
@@ -104,18 +107,51 @@ export class RealApi implements BusinessApi {
     return this.request<{ status: string; version: string }>('/health');
   }
   async listBooks() {
+    const server = this.server;
     const books = await this.request<Book[]>('/books');
     if (!Array.isArray(books)) throw new ApiError('服务器未返回账本列表，请检查地址');
-    return books;
+    return books.map(book => this.mergeBookAppearance(server, book));
   }
-  createBook(input: { name: string; currency?: string }) {
-    return this.request<Book>('/books', { method: 'POST', body: JSON.stringify(input) });
+  private appearanceKey(server: string, id: string) {
+    return `jianzhang:book-appearance:${encodeURIComponent(server)}:${id}`;
   }
-  updateBook(id: string, input: Partial<Pick<Book, 'name' | 'categories' | 'tags' | 'budget'>>) {
-    return this.request<Book>(`/books/${id}`, { method: 'PATCH', body: JSON.stringify(input) });
+  private mergeBookAppearance(server: string, book: Book, input?: BookAppearance): Book {
+    // Servers without the additive appearance fields still save the name normally.
+    // Keep their appearance edits device-local, and sync on an explicit save after an upgrade.
+    const key = this.appearanceKey(server, book.id);
+    const supported = 'description' in book && 'icon' in book && 'cover_image' in book;
+    const changed = input && ('description' in input || 'icon' in input || 'cover_image' in input);
+    try {
+      const saved = JSON.parse(localStorage.getItem(key) || 'null') as BookAppearance | null;
+      if (supported && changed) { localStorage.removeItem(key); return book; }
+      if (!supported && changed) {
+        const appearance = { ...saved, ...(input.description !== undefined ? { description: input.description } : {}), ...(input.icon !== undefined ? { icon: input.icon } : {}), ...('cover_image' in input ? { cover_image: input.cover_image } : {}) };
+        if (!appearance.description && (!appearance.icon || appearance.icon === 'book') && !appearance.cover_image) {
+          localStorage.removeItem(key);
+          return book;
+        }
+        localStorage.setItem(key, JSON.stringify(appearance));
+        return { ...book, ...appearance, appearance_local: true };
+      }
+      if (saved && (!supported || (!book.description && book.icon === 'book' && !book.cover_image))) return { ...book, ...saved, appearance_local: true };
+    } catch {
+      if (!supported && changed) throw new ApiError('账本名称已保存，但本机空间不足，无法保存外观与描述');
+    }
+    return book;
   }
-  deleteBook(id: string) {
-    return this.request<{ ok: true }>(`/books/${id}`, { method: 'DELETE' });
+  async createBook(input: BookCreate) {
+    const server = this.server;
+    return this.mergeBookAppearance(server, await this.request<Book>('/books', { method: 'POST', body: JSON.stringify(input) }), input);
+  }
+  async updateBook(id: string, input: BookPatch) {
+    const server = this.server;
+    return this.mergeBookAppearance(server, await this.request<Book>(`/books/${id}`, { method: 'PATCH', body: JSON.stringify(input) }), input);
+  }
+  async deleteBook(id: string) {
+    const server = this.server;
+    const result = await this.request<{ ok: true }>(`/books/${id}`, { method: 'DELETE' });
+    try { localStorage.removeItem(this.appearanceKey(server, id)); } catch { /* Storage may be disabled. */ }
+    return result;
   }
   listAccounts(bookId: string) {
     return this.request<Account[]>(`/books/${bookId}/accounts`);

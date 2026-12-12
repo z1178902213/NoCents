@@ -3,6 +3,8 @@ import type {
   Account,
   AccountRecord,
   Book,
+  BookCreate,
+  BookPatch,
   RecognitionTask,
   RecordInput,
   RecordQuery,
@@ -153,7 +155,7 @@ export class DemoApi implements BusinessApi {
   async listBooks() {
     return clone(this.read().books);
   }
-  async createBook(input: { name: string; currency?: string }) {
+  async createBook(input: BookCreate) {
     const data = this.read();
     const template = seedData().books[0].categories;
     const categoryIds = new Map(template.map((category) => [category.id, `demo-${newId()}`]));
@@ -169,12 +171,15 @@ export class DemoApi implements BusinessApi {
       categories,
       tags: ['日常'],
       budget: '0',
+      description: input.description || '',
+      icon: input.icon || 'book',
+      cover_image: input.cover_image || null,
     };
     data.books.push(book);
     this.save(data);
     return clone(book);
   }
-  async updateBook(id: string, input: Partial<Pick<Book, 'name' | 'categories' | 'tags' | 'budget'>>) {
+  async updateBook(id: string, input: BookPatch) {
     const data = this.read();
     const book = data.books.find((item) => item.id === id);
     if (!book) throw new Error('账本不存在');

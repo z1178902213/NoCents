@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDownLeft, ArrowLeftRight, BookOpen, Camera, ChevronDown, ChevronRight, CloudOff, ImagePlus, PenLine, Plus, Search, Wallet } from 'lucide-react';
+import { ArrowDownLeft, ArrowLeftRight, BookOpen, Camera, ChevronDown, ChevronRight, CloudOff, ImagePlus, PenLine, Plus, Wallet } from 'lucide-react';
 import { useApp } from '../AppContext';
 import { useSummary } from '../api/useSummary';
 import { BookSwitcher } from '../components/BookSwitcher';
 import { RecordFormSheet } from '../components/RecordForm';
 import { RecordRow } from '../components/Records';
-import { Button, IconButton, InlineNotice, Sheet } from '../components/ui';
+import { OverviewSearch } from '../components/OverviewSearch';
+import { Button, InlineNotice, Sheet } from '../components/ui';
 import { currentMonth, formatMonth, monthRange } from '../utils/date';
 import { compareAmounts, formatMoney, numericAmount, sumAmounts } from '../utils/money';
 import { filterRecords } from '../utils/records';
@@ -18,7 +19,7 @@ function EmptyLedgerArtwork() {
   </div>;
 }
 
-export function HomeScreen() {
+export function HomeScreen({ active = true }: { active?: boolean }) {
   const { book, accounts, records, tasks, loading, connection, connectionMessage, navigate, startRecognition, dismissedSources, preferences, exitDemo } = useApp();
   const [month, setMonth] = useState(currentMonth());
   useEffect(() => { setMonth(currentMonth()); }, [book?.id]);
@@ -67,7 +68,7 @@ export function HomeScreen() {
         <div className="home-topline">
           {firstBook ? <span className="ledger-brand"><BookOpen size={23} />简账</span> : <><BookSwitcher />
           <div className="ro-home-actions">
-            <IconButton label="搜索与筛选流水" onClick={() => navigate('records')}><Search size={16} /></IconButton>
+            <OverviewSearch active={active} />
             <Button variant="ghost" size="small" aria-label="更多记账方式" icon={<Plus size={15} />} onClick={() => setMoreOpen(true)}>记一笔</Button>
           </div></>}
         </div>
@@ -114,7 +115,7 @@ export function HomeScreen() {
         </section>}
 
         {foreignCurrencies.map(unit => <button type="button" className="ro-card ro-foreign-balance" key={unit} onClick={() => navigate('accounts')}>
-          <span className="ro-pill">{unit}</span><span>账户余额</span><strong>{formatMoney(sumAmounts(accounts.filter(account => account.currency === unit && account.type !== 'credit').map(account => account.balance)), unit, { symbol: false })}</strong><ChevronRight size={14} />
+          <span className="ro-pill">{unit === 'CNY' ? '人民币' : unit}</span><span>账户余额</span><strong>{formatMoney(sumAmounts(accounts.filter(account => account.currency === unit && account.type !== 'credit').map(account => account.balance)), unit, { symbol: false })}</strong><ChevronRight size={14} />
         </button>)}
 
         {recent.length > 0 ? <section className="ro-card home-recent">

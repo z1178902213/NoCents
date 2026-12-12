@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AccountRecord, Book } from '../types';
-import { categoryTotals, filterRecords, tagTotals } from '../utils/records';
+import { categoryTotals, filterRecords, searchOverviewRecords, tagTotals } from '../utils/records';
 
 const book: Book = {
   id: 'book-a',
@@ -63,5 +63,24 @@ describe('账本与分类隔离', () => {
     ];
     const matches = filterRecords(split, book.id, { category_id: 'other' }, book.categories);
     expect(matches.map(item => item.id).sort()).toEqual(['classified-parent', 'mixed', 'unsplit']);
+  });
+});
+
+describe('概览快速搜索', () => {
+  const entries = [
+    record({ id: 'new', title: '咖啡', date: '2026-12-01' }),
+    record({ id: 'old', title: '咖啡豆退款', type: 'refund', date: '2026-10-01' }),
+    record({ id: 'tagged', title: '早餐', tags: ['咖啡'], date: '2026-11-15' }),
+    record({ id: 'other-book', book_id: 'book-b', title: '咖啡' }),
+  ];
+
+  it('未输入或选择类型时不展示整本流水', () => {
+    expect(searchOverviewRecords(entries, book.id, '  ', '')).toEqual([]);
+  });
+
+  it('跨月份检索当前账本，并可叠加类型筛选', () => {
+    expect(searchOverviewRecords(entries, book.id, '咖啡', '').map(item => item.id)).toEqual(['new', 'tagged', 'old']);
+    expect(searchOverviewRecords(entries, book.id, '咖啡', 'refund').map(item => item.id)).toEqual(['old']);
+    expect(searchOverviewRecords(entries, book.id, '', 'expense').map(item => item.id)).toEqual(['new', 'tagged']);
   });
 });

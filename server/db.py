@@ -16,6 +16,9 @@ CREATE TABLE IF NOT EXISTS books (
     categories_json TEXT NOT NULL,
     tags_json TEXT NOT NULL,
     budget TEXT NOT NULL DEFAULT '0.00',
+    description TEXT NOT NULL DEFAULT '',
+    icon TEXT NOT NULL DEFAULT 'book',
+    cover_image TEXT,
     created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS accounts (
@@ -98,4 +101,14 @@ def get_connection() -> Iterator[sqlite3.Connection]:
 def init_db() -> None:
     with get_connection() as connection:
         connection.executescript(SCHEMA)
+        # Additive migration for existing databases and older backup archives.
+        connection.execute("BEGIN IMMEDIATE")
+        columns = {row["name"] for row in connection.execute("PRAGMA table_info(books)")}
+        for name, definition in (
+            ("description", "TEXT NOT NULL DEFAULT ''"),
+            ("icon", "TEXT NOT NULL DEFAULT 'book'"),
+            ("cover_image", "TEXT"),
+        ):
+            if name not in columns:
+                connection.execute(f"ALTER TABLE books ADD COLUMN {name} {definition}")
         connection.commit()

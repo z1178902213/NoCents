@@ -8,7 +8,7 @@ import { AccountsScreen } from '../screens/AccountsScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
 import { BottomNav, type BottomNavHandle } from './BottomNav';
 
-const screens = [<HomeScreen />, <ReportScreen />, <AccountsScreen />, <SettingsScreen />];
+const screens = { report: <ReportScreen />, accounts: <AccountsScreen />, settings: <SettingsScreen /> };
 const clamp = (n: number) => Math.max(0, Math.min(3, n));
 type Gesture = { id: number; x: number; y: number; lastX: number; lastTime: number; velocity: number; index: number; axis: 'pending' | 'x' | 'y' };
 
@@ -164,7 +164,7 @@ export function MainPager({ current, hidden, enabled }: { current: MainPage; hid
     <div ref={viewport} className="main-page-viewport">
       {mainPages.map((page, i) => <div key={page} className="main-page-panel" data-main-page={page}
         inert={i !== index} aria-hidden={i !== index} style={{ '--page-index': i } as CSSProperties}>
-        {visited.has(i) && <RouteView route={{ name: page }}>{screens[i]}</RouteView>}
+        {visited.has(i) && <RouteView route={{ name: page }}>{page === 'home' ? <HomeScreen active={enabled && !hidden && i === index} /> : screens[page]}</RouteView>}
       </div>)}
     </div>
     <BottomNav ref={nav} current={current} />

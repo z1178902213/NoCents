@@ -11,13 +11,25 @@ export interface Category {
   parent_id?: string | null;
 }
 
-export interface Book {
+export type BookIcon = 'book' | 'home' | 'wallet' | 'travel' | 'coffee' | 'heart' | 'shopping' | 'briefcase' | 'leaf' | 'star';
+
+export interface BookAppearance {
+  description?: string;
+  icon?: BookIcon;
+  cover_image?: string | null;
+}
+
+export type BookCreate = { name: string; currency?: string } & BookAppearance;
+export type BookPatch = Partial<Pick<Book, 'name' | 'categories' | 'tags' | 'budget'>> & BookAppearance;
+
+export interface Book extends BookAppearance {
   id: string;
   name: string;
   currency: string;
   categories: Category[];
   tags: string[];
   budget: string;
+  appearance_local?: boolean;
 }
 
 export interface Account {

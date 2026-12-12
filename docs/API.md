@@ -6,7 +6,8 @@ Base path `/api`. JSON money values are decimal strings. Dates are ISO local dat
 
 ```ts
 type Category = {id:string; name:string; icon?:string; color?:string; parent_id?:string|null};
-type Book = {id:string; name:string; currency:string; categories:Category[]; tags:string[]; budget:string};
+type BookIcon = 'book'|'home'|'wallet'|'travel'|'coffee'|'heart'|'shopping'|'briefcase'|'leaf'|'star';
+type Book = {id:string; name:string; currency:string; categories:Category[]; tags:string[]; budget:string; description:string; icon:BookIcon; cover_image:string|null};
 type Account = {id:string; book_id:string; name:string; type:'cash'|'bank'|'wallet'|'credit'|'asset'; currency:string; opening_balance:string; credit_limit:string; balance:string; available_credit:string};
 type Item = {title:string; amount:string; category_id?:string; tags?:string[]};
 type RecordInput = {id?:string; type:'expense'|'income'|'transfer'|'refund'; title:string; amount:string; currency:string; date:string; account_id?:string|null; to_account_id?:string|null; to_amount?:string|null; category_id?:string|null; tags:string[]; items?:Item[]; images:string[]; merchant?:string; note?:string; refund_of?:string|null; source_id?:string|null};
@@ -24,8 +25,8 @@ Images are relative server URLs `/api/files/{book_id}/{filename}`, full original
 
 - GET `/health` -> `{status:'ok', version:string}`
 - GET `/books` -> `Book[]`
-- POST `/books` `{name,currency?:'CNY'}` -> Book. Creates default taxonomy, optionally one 现金 account with zero opening balance.
-- PATCH `/books/{id}` partial name/categories/tags/budget -> Book
+- POST `/books` `{name,currency?:string,description?:string,icon?:BookIcon,cover_image?:string|null,create_cash_account?:boolean}` -> Book. Defaults to CNY, an empty description, the `book` icon and no cover. Creates default taxonomy, optionally one 现金 account with zero opening balance.
+- PATCH `/books/{id}` partial name/categories/tags/budget/description/icon/cover_image -> Book. `description` is limited to 240 characters; `cover_image` is a compact `data:image/jpeg;base64,...` thumbnail (maximum 120000 decoded bytes), or `null` to clear it. Appearance fields are additive and included in database backups; existing records and currencies are unchanged.
 - DELETE `/books/{id}` -> `{ok:true}`
 - GET `/books/{id}/accounts` -> Account[] (computed balances)
 - POST `/books/{id}/accounts` account fields -> Account

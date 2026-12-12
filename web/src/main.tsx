@@ -10,6 +10,7 @@ import './styles/ro-settings.css';
 import './styles/ro-analytics.css';
 import './styles/task-pages.css';
 import './styles/nav-glass.css';
+import './styles/popups.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

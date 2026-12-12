@@ -154,7 +154,7 @@ export function ReportScreen() {
           <button type="button" className="ro-period-trigger" aria-label={`选择统计时段，${describePeriod(selection)}`} aria-haspopup="dialog" onClick={() => { setDraft(selection); setPeriodOpen(true); }}>
             <CalendarDays size={19} aria-hidden="true" />{describePeriod(selection)}<ChevronDown size={16} aria-hidden="true" />
           </button>
-          <span>{currency}</span>
+          {currency !== 'CNY' && <span>{currency}</span>}
         </header>
         <div><span>支出</span><strong>{visibleSummary ? formatMoney(visibleSummary.expense, currency) : '—'}</strong></div>
         <div><span>收入</span><strong>{visibleSummary ? formatMoney(visibleSummary.income, currency) : '—'}</strong></div>
@@ -198,7 +198,7 @@ export function ReportScreen() {
         )}
       </section>
       </>)}
-      {visibleSummary?.other_currencies?.length ? <InlineNotice><strong>其他币种未折算</strong>{visibleSummary.other_currencies.map((item) => <div key={item.currency}>{item.currency}：收入 {formatMoney(item.income, item.currency)}，支出 {formatMoney(item.expense, item.currency)}</div>)}</InlineNotice> : null}
+      {visibleSummary?.other_currencies?.length ? <InlineNotice><strong>其他币种未折算</strong>{visibleSummary.other_currencies.map((item) => <div key={item.currency}>{item.currency === 'CNY' ? '人民币' : item.currency}：收入 {formatMoney(item.income, item.currency)}，支出 {formatMoney(item.expense, item.currency)}</div>)}</InlineNotice> : null}
       <Sheet open={periodOpen} onClose={() => setPeriodOpen(false)} title="选择统计时段" footer={<Button size="large" disabled={!validDraft} onClick={() => applyPeriod(draft)}>应用时段</Button>}>
         <div className="ro-period-options" role="group" aria-label="时段类型">{periods.map(item => (
           <button type="button" key={item.key} aria-pressed={draft.period === item.key} onClick={() => setDraft({ ...draft, period: item.key })}>{item.label}</button>

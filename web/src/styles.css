@@ -236,15 +236,12 @@ select { appearance: auto; }
 .list-summary { min-height: 40px; display: flex; align-items: center; justify-content: space-between; padding: 0 3px; color: var(--muted); }
 
 .sheet-layer { position: fixed; z-index: 100; inset: 0; display: flex; align-items: flex-end; justify-content: center; }
-.sheet-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--scrim); cursor: default; }
-.sheet { position: relative; width: min(100%, 560px); max-height: 91dvh; background: var(--page); border: 1px solid var(--line); border-bottom: 0; border-radius: 24px 24px 0 0; padding-bottom: env(safe-area-inset-bottom); display: flex; flex-direction: column; animation: sheet-in 220ms cubic-bezier(.2,.8,.2,1); }
-.sheet-wide { width: min(100%, 640px); }
-@keyframes sheet-in { from { transform: translateY(20px); opacity: .8; } to { transform: translateY(0); opacity: 1; } }
-.sheet-handle { width: 38px; height: 4px; border-radius: 2px; background: var(--handle); margin: 9px auto 1px; flex: 0 0 auto; }
-.sheet-heading { min-height: 60px; padding: 5px var(--space-sm) 5px 20px; display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); }
-.sheet-heading h2 { font-size: 1.1875rem; }
-.sheet-body { padding: var(--space-2xs) 20px 22px; overflow-y: auto; overscroll-behavior: contain; }
-.sheet-footer { padding: var(--space-sm) 20px max(14px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--card); }
+.sheet-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; cursor: default; }
+.sheet { position: relative; display: flex; flex-direction: column; }
+.sheet-handle { flex: 0 0 auto; }
+.sheet-heading { display: flex; align-items: center; gap: var(--space-sm); }
+.sheet-body { overflow-y: auto; overscroll-behavior: contain; }
+.sheet-footer { flex: none; }
 .sheet-footer > .button:only-child { width: 100%; }
 .sheet-action-row { display: flex; gap: var(--space-xs); margin-top: var(--space-sm); }
 .sheet-action-row .button { flex: 1; }
@@ -600,9 +597,6 @@ select { appearance: auto; }
   .bar-row { grid-template-columns: minmax(80px, 1fr) auto; }
   .bar-row .bar-track { grid-column: 1 / -1; grid-row: 2; }
   .home-account-list > button > strong { font-size: 1rem; }
-}
-@media (min-width: 681px) {
-  .sheet { border-radius: 24px 24px 0 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }

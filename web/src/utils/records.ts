@@ -1,4 +1,4 @@
-import type { AccountRecord, Book, Category, RecordQuery } from '../types';
+import type { AccountRecord, Book, Category, RecordQuery, RecordType } from '../types';
 import { isDateInRange } from './date';
 import { subtractAmounts, sumAmounts } from './money';
 
@@ -58,6 +58,12 @@ export function netExpense(records: AccountRecord[]): string {
   const expenses = records.filter((record) => record.type === 'expense').map((record) => record.amount);
   const refunds = records.filter((record) => record.type === 'refund').map((record) => record.amount);
   return subtractAmounts(sumAmounts(expenses), sumAmounts(refunds));
+}
+
+export function searchOverviewRecords(records: AccountRecord[], bookId: string, query: string, type: RecordType | ''): AccountRecord[] {
+  const keyword = query.trim();
+  if (!bookId || (!keyword && !type)) return [];
+  return filterRecords(records, bookId, { query: keyword, type: type || undefined });
 }
 
 export function categoryTotals(records: AccountRecord[], book: Book) {

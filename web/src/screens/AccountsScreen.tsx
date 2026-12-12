@@ -23,7 +23,7 @@ export function AccountsScreen() {
   const [busy, setBusy] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
   const [transferPreset, setTransferPreset] = useState<Partial<RecordInput>>({ type: 'transfer' });
-  const currencies = [...new Set(['CNY', 'USD', 'HKD', 'EUR', 'JPY', 'USDT', form.currency, book?.currency, ...accounts.map(account => account.currency)].filter(Boolean))];
+  const currencies = [...new Set(['CNY', form.currency, book?.currency, ...accounts.map(account => account.currency)].filter(Boolean))];
   const validOpening = !form.opening_balance || /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(form.opening_balance);
   const validLimit = form.type !== 'credit' || !form.credit_limit || /^\+?(?:\d+(?:\.\d*)?|\.\d+)$/.test(form.credit_limit);
   const canSave = Boolean(form.name.trim()) && validOpening && validLimit;
@@ -93,7 +93,7 @@ export function AccountsScreen() {
     <main className="page ro-accounts-page with-bottom-nav">
       <h1 className="visually-hidden">资产与额度</h1>
       <div className="ro-asset-toolbar">
-        {accounts.length > 0 && <span>{accounts.length} 个账户 · {new Set(accounts.map(account => account.currency)).size} 种币种</span>}
+        {accounts.length > 0 && <span>{accounts.length} 个账户{new Set(accounts.map(account => account.currency)).size > 1 && ` · ${new Set(accounts.map(account => account.currency)).size} 种币种`}</span>}
         <button type="button" className="ro-transfer-button" disabled={accounts.length < 2} onClick={() => openTransfer()}><ArrowLeftRight size={16} aria-hidden="true" />划转 / 还款</button>
       </div>
 
@@ -104,7 +104,7 @@ export function AccountsScreen() {
             <section className={`ro-card ro-currency-group${group.currency !== book?.currency ? ' ro-foreign-group' : ''}`} key={group.currency}>
               <div className="ro-currency-heading">
                 <div>
-                  <span>{group.currency === book?.currency ? (group.currency === 'CNY' ? '人民币资金账户' : '本币资金账户') : '独立币种'} · {group.currency}</span>
+                  <span>{group.currency === 'CNY' ? '资金账户' : `${group.currency === book?.currency ? '本币资金账户' : '独立币种'} · ${group.currency}`}</span>
                   {(group.currency === book?.currency || group.accounts.length > 1) && <strong>{group.total == null ? '—' : formatMoney(group.total, group.currency)}</strong>}
                 </div>
                 <button type="button" className="ro-add-account" onClick={() => openEditor(undefined, group.currency)}><Plus size={17} />新建账户</button>
@@ -124,7 +124,7 @@ export function AccountsScreen() {
         <fieldset className="entry-fieldset" disabled={busy}>
           <Field label="账户名称"><input value={form.name} onChange={(event) => setForm((previous) => ({ ...previous, name: event.target.value }))} placeholder="例如：银行卡" /></Field>
           <Field label="账户类型"><select value={form.type} onChange={(event) => setForm((previous) => ({ ...previous, type: event.target.value as AccountType }))}>{accountTypes.map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}</select></Field>
-          <Field label="币种"><select value={form.currency} onChange={(event) => setForm((previous) => ({ ...previous, currency: event.target.value }))}>{currencies.map(currency => <option key={currency} value={currency}>{currency}</option>)}</select></Field>
+          {currencies.length > 1 && <Field label="币种"><select value={form.currency} onChange={(event) => setForm((previous) => ({ ...previous, currency: event.target.value }))}>{currencies.map(currency => <option key={currency} value={currency}>{currency === 'CNY' ? '人民币' : currency}</option>)}</select></Field>}
           <Field label="期初余额" hint="信用账户已有欠款时填写负数；期初不计入收入" error={validOpening ? undefined : '请输入有效的十进制金额，可为负数'}><input inputMode="decimal" aria-invalid={!validOpening} value={form.opening_balance} onChange={(event) => setForm((previous) => ({ ...previous, opening_balance: event.target.value }))} placeholder="0.00" /></Field>
           {form.type === 'credit' && <Field label="信用总额度" error={validLimit ? undefined : '请输入非负十进制金额'}><input inputMode="decimal" aria-invalid={!validLimit} value={form.credit_limit} onChange={(event) => setForm((previous) => ({ ...previous, credit_limit: event.target.value }))} placeholder="0.00" /></Field>}
           {editing && <Button variant="danger" onClick={() => { setEditorOpen(false); setDeleting(editing); }}>删除账户</Button>}
@@ -149,7 +149,7 @@ function CreditAccountCard({ account, canRepay, onEdit, onRepay }: { account: Ac
   return (
     <section className="ro-credit-card">
       <div className="ro-credit-heading">
-        <div className="ro-credit-name"><span className="ro-credit-tag">信用账户 · {account.currency}</span><h2><button type="button" className="ro-credit-edit" aria-label={`编辑${account.name}`} onClick={onEdit}>{account.name}<Pencil size={14} aria-hidden="true" /></button></h2></div>
+        <div className="ro-credit-name"><span className="ro-credit-tag">信用账户{account.currency !== 'CNY' && ` · ${account.currency}`}</span><h2><button type="button" className="ro-credit-edit" aria-label={`编辑${account.name}`} onClick={onEdit}>{account.name}<Pencil size={14} aria-hidden="true" /></button></h2></div>
         <button type="button" className="ro-repay-button" disabled={!canRepay} onClick={onRepay}>立即还款</button>
       </div>
       <div className={`ro-credit-stats${amounts.some(text => text.length > 10) ? ' ro-credit-stats-long' : ''}`}>

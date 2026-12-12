@@ -218,4 +218,3 @@
   min-height: 0;
 }
 .ledger-image-error { color: var(--muted); font-size: .9rem; }
-.ledger-home .book-switcher .ro-book-currency { display: inline; flex-shrink: 0; }

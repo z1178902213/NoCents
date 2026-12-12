@@ -40,4 +40,29 @@ describe('服务器响应与安卓首次启动', () => {
     const file = await new RealApi().download('/books/test/export?format=csv');
     expect(await file.text()).toContain('500.00');
   });
+
+  it('旧版服务器的账本外观可本地保存，并在升级后显式同步', async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (key: string) => storage.get(key) || null, setItem: (key: string, value: string) => storage.set(key, value), removeItem: (key: string) => storage.delete(key) });
+    const original = { id: 'book', name: '旅行', currency: 'CNY', categories: [], tags: [], budget: '0' };
+    let upgraded = false;
+    let saved: object = {};
+    vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'PATCH' && upgraded) saved = JSON.parse(String(init.body));
+      const book = upgraded ? { ...original, description: '', icon: 'book', cover_image: null, ...saved } : original;
+      return Response.json(init?.method === 'PATCH' ? book : [book]);
+    });
+    const api = new RealApi();
+    api.configure('http://server-a', '');
+    const appearance = { description: '周末', icon: 'travel' as const, cover_image: null };
+    await expect(api.updateBook('book', appearance)).resolves.toMatchObject({ ...appearance, appearance_local: true });
+    await expect(api.listBooks()).resolves.toEqual([{ ...original, ...appearance, appearance_local: true }]);
+    api.configure('http://server-b', '');
+    await expect(api.listBooks()).resolves.toEqual([original]);
+    api.configure('http://server-a', '');
+    upgraded = true;
+    await expect(api.listBooks()).resolves.toEqual([{ ...original, ...appearance, appearance_local: true }]);
+    await expect(api.updateBook('book', appearance)).resolves.toEqual({ ...original, ...appearance });
+    expect(storage.size).toBe(0);
+  });
 });
