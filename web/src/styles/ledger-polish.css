@@ -109,15 +109,6 @@
 .ledger-entry.has-long-amount .record-amount:not(.large) { margin: 0; min-width: 0; max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
 .ledger-entry.has-long-amount .ro-record-copy { grid-column-end: -1; }
 .ledger-entry:focus-visible { outline-offset: -2px; }
-.ledger-search .ro-toolbar-action:disabled { opacity: .65; color: var(--muted); }
-.ledger-search .ro-search-input > svg { position: absolute; left: calc(14 * var(--ro-px)); pointer-events: none; color: var(--muted); }
-.ledger-search .ro-search-input input { padding-left: calc(40 * var(--ro-px)); font-size: calc(14 * var(--ro-px)); }
-.ledger-search .ro-records-content { padding-top: 0; }
-.ledger-search .ro-search-range { min-height: 44px; padding-inline: 3px; font-size: max(13px, .96rem); }
-.ledger-day-list { display: grid; gap: calc(12 * var(--ro-px)); }
-.ledger-search .ledger-day { padding: calc(12 * var(--ro-px)) calc(16 * var(--ro-px)) 0; }
-.ledger-day h2 { margin: 0; padding-bottom: calc(9 * var(--ro-px)); border-bottom: 1px solid var(--line); color: var(--muted); font-size: calc(13 * var(--ro-px)); font-weight: 650; line-height: 1.4; }
-
 .ledger-detail .ro-detail-content { gap: 12px; }
 .ledger-detail .ro-detail-summary {
   align-items: center; gap: 8px 12px; background: transparent; padding: 8px 0 16px;
@@ -184,9 +175,6 @@
 .ledger-zoom { display: inline-flex; gap: 6px; align-items: center; justify-content: center; min-height: 44px; margin-left: auto; padding: 6px 12px; border: 0; border-radius: 999px; background: var(--surface-track); font-weight: 600; font-size: calc(13 * var(--ro-px)); }
 
 @media (max-width: 360px) {
-  .ledger-search .ro-type-filters { display: grid; grid-template-columns: repeat(3, minmax(44px, 1fr)) minmax(max-content, 1.4fr) minmax(44px, 1fr); gap: 3px; }
-  .ledger-search .ro-type-filters > button { min-width: 44px; padding-inline: 4px; }
-  .ledger-search .ro-inline-filters .choice-trigger { padding-inline: 4px; }
   .ledger-home .ro-foreign-balance { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 2px; }
   .ledger-home .ro-foreign-balance > strong { grid-column: 2; }
   .ledger-home .ro-foreign-balance > svg { grid-column: 3; grid-row: 1 / 3; }
