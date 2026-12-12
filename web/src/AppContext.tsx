@@ -1,13 +1,15 @@
+import { useLauncherIcon } from './api/launcherIcon';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { realApi } from './api/client';
+import { readBookData, readMainData, type SummaryQuery } from './api/mainRefresh';
 import { deletePendingRecognition, listPendingRecognitions, pendingFiles, savePendingRecognition } from './api/offline';
 import type { BusinessApi } from './api/client';
 import { demoApi } from './demo/demoApi';
 import { applyTheme } from './theme/themes';
 import { loadDisplaySize, standardDisplaySize } from './theme/displaySize';
 import { newId } from './utils/money';
-import type { Account, AccountRecord, AppPreferences, Book, PageName, RecognitionTask, RecordQuery, Route } from './types';
+import type { Account, GoldAccount, AccountRecord, AppPreferences, Book, MainPage, PageName, RecognitionTask, RecordQuery, Route } from './types';
 
 const PREFS_KEY = 'jianzhang:preferences:v1';
 
@@ -34,12 +36,15 @@ interface DraftRecognition {
 }
 
 interface AppContextValue {
+  launcher: ReturnType<typeof useLauncherIcon>;
   api: BusinessApi;
   preferences: AppPreferences;
   updatePreferences: (input: Partial<AppPreferences>) => void;
   books: Book[];
   book: Book | null;
   accounts: Account[];
+  receivables: Account[];
+  gold: GoldAccount[];
   records: AccountRecord[];
   tasks: RecognitionTask[];
   pendingCount: number;
@@ -52,6 +57,8 @@ interface AppContextValue {
   switchBook: (id: string) => void;
   refreshBooks: () => Promise<void>;
   refreshBook: () => Promise<void>;
+  refreshMain: (page: MainPage, signal: AbortSignal) => Promise<void>;
+  summaryQueries: Map<PageName, SummaryQuery>;
   enterDemo: () => void;
   exitDemo: () => void;
   startRecognition: (files: File[], note?: string, existingImages?: string[], previousTaskId?: string) => Promise<void>;
@@ -66,6 +73,7 @@ interface AppContextValue {
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
+const SharedContext = createContext<Omit<AppContextValue, 'route'> | null>(null);
 
 function loadPreferences(): AppPreferences {
   try {
@@ -83,7 +91,10 @@ function dismissedKey(bookId: string) {
 export function AppProvider({ children }: { children: ReactNode }) {
   const [preferences, setPreferences] = useState<AppPreferences>(loadPreferences);
   const [books, setBooks] = useState<Book[]>([]);
-  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [gold, setGold] = useState<GoldAccount[]>([]);
+  const [allAccounts, setAccounts] = useState<Account[]>([]);
+  const accounts = useMemo(() => allAccounts.filter(a => a.type !== 'receivable' && a.type !== 'payable'), [allAccounts]);
+  const receivables = useMemo(() => allAccounts.filter(a => a.type === 'receivable' || a.type === 'payable'), [allAccounts]);
   const [records, setRecords] = useState<AccountRecord[]>([]);
   const [serverTasks, setServerTasks] = useState<RecognitionTask[]>([]);
   const [deviceTasks, setDeviceTasks] = useState<RecognitionTask[]>([]);
@@ -103,8 +114,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const restoreScroll = useRef<number | null>(null);
   const requestGeneration = useRef(0);
   const booksRequestGeneration = useRef(0);
+  const [summaryQueries] = useState(() => new Map<PageName, SummaryQuery>());
+  const hydratedBook = useRef<Book | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const api = preferences.demoMode ? demoApi : realApi;
+  const api: BusinessApi = preferences.demoMode ? demoApi : realApi;
   const book = books.find((item) => item.id === preferences.selectedBookId) || null;
   const bookRef = useRef(book?.id || '');
   bookRef.current = book?.id || '';
@@ -134,8 +147,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     document.documentElement.style.fontSize = `${preferences.displaySize / 16 * 100}%`;
   }, [preferences.displaySize]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     realApi.configure(preferences.serverUrl, preferences.accessKey);
+  }, [preferences.serverUrl, preferences.accessKey]);
+
+  useEffect(() => {
     applyTheme(preferences.theme);
     try {
       localStorage.setItem(PREFS_KEY, JSON.stringify(preferences));
@@ -154,6 +170,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setToast({ id: Date.now(), text, tone });
     toastTimer.current = setTimeout(dismissToast, tone === 'error' ? 8000 : 4000);
   }, [dismissToast]);
+
+  const launcher = useLauncherIcon(notify);
 
   const updatePreferences = useCallback((input: Partial<AppPreferences>) => {
     setPreferences((previous) => ({ ...previous, ...input }));
@@ -209,6 +227,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setBooks([]);
+    setGold([]);
     setAccounts([]);
     setRecords([]);
     setServerTasks([]);
@@ -219,17 +238,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, [refreshBooks]);
 
+  const applyBookData = useCallback((id: string, data: Awaited<ReturnType<typeof readBookData>>) => {
+    setGold(data.gold);
+    setAccounts(data.accounts);
+    setRecords(data.records);
+    setServerTasks(previous => [
+      ...previous.filter(item => item.book_id === id && !data.tasks.some(next => next.id === item.id)),
+      ...data.tasks,
+    ]);
+  }, []);
+
   useEffect(() => {
     const generation = ++requestGeneration.current;
-    setAccounts([]);
-    setRecords([]);
-    setServerTasks(previous => previous.filter(item => item.book_id === book?.id));
+    const hydrated = book && book === hydratedBook.current;
+    hydratedBook.current = null;
+    if (!hydrated) {
+      setGold([]);
+      setAccounts([]);
+      setRecords([]);
+      setServerTasks(previous => previous.filter(item => item.book_id === book?.id));
+    }
     setDismissedSources([]);
     if (!book) {
       setLoading(false);
       return;
     }
-    setLoading(true);
+    if (!hydrated) setLoading(true);
     try {
       const stored = JSON.parse(localStorage.getItem(dismissedKey(book.id)) || '[]');
       if (Array.isArray(stored)) setDismissedSources(stored);
@@ -247,19 +281,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       if (restored.length) setDeviceTasks(previous => [...previous, ...restored]);
     }).catch(() => undefined);
-    Promise.all([
-      api.listAccounts(book.id),
-      api.listRecords(book.id),
-      api.listTasks(book.id),
-    ])
-      .then(([nextAccounts, nextRecords, nextTasks]) => {
+    if (hydrated) return;
+    readBookData(api, book.id)
+      .then(data => {
         if (generation !== requestGeneration.current) return;
-        setAccounts(nextAccounts.filter((item) => item.book_id === book.id));
-        setRecords(nextRecords.filter((item) => item.book_id === book.id));
-        setServerTasks(previous => [
-          ...previous.filter(item => item.book_id === book.id && !nextTasks.some(next => next.id === item.id)),
-          ...nextTasks.filter(item => item.book_id === book.id),
-        ]);
+        applyBookData(book.id, data);
         if (!preferences.demoMode) setConnection('online');
       })
       .catch((error) => {
@@ -270,11 +296,66 @@ export function AppProvider({ children }: { children: ReactNode }) {
       .finally(() => {
         if (generation === requestGeneration.current) setLoading(false);
       });
-  }, [api, book, preferences.demoMode, reloadToken, replaceDraft]);
+  }, [api, book, preferences.demoMode, reloadToken, replaceDraft, applyBookData]);
 
   const refreshBook = useCallback(async () => {
     setReloadToken((value) => value + 1);
   }, []);
+
+  // Only fetch valuations while a gold account is visible to this book.
+  const waitingForPrice = gold.some(item => !item.price && Number(item.grams) > 0);
+  useEffect(() => {
+    if (!book || !gold.length || !api.listGold) return;
+    const controller = new AbortController();
+    let pending = false;
+    const poll = async () => {
+      if (pending || document.hidden) return;
+      pending = true;
+      try {
+        const updated = await api.listGold!(book.id, controller.signal);
+        if (!controller.signal.aborted) setGold(updated.filter(item => item.book_id === book.id));
+      } catch {
+        if (!controller.signal.aborted) {
+          const cutoff = Date.now() - 20 * 60_000;
+          setGold(previous => previous.some(item => !item.stale && item.fetched_at && Date.parse(item.fetched_at) < cutoff)
+            ? previous.map(item => item.fetched_at && Date.parse(item.fetched_at) < cutoff ? { ...item, stale: true } : item)
+            : previous);
+        }
+      }
+      finally { pending = false; }
+    };
+    const timer = window.setInterval(poll, waitingForPrice ? 10000 : 60000);
+    document.addEventListener('visibilitychange', poll);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', poll);
+    };
+  }, [api, book, gold.length, waitingForPrice, reloadToken]);
+
+  const refreshMain = useCallback(async (page: MainPage, signal: AbortSignal) => {
+    const generation = ++booksRequestGeneration.current;
+    const source = requestGeneration.current;
+    const current = () => !signal.aborted && generation === booksRequestGeneration.current && source === requestGeneration.current;
+    const query = summaryQueries.get(page);
+    const next = await readMainData(api, preferences.selectedBookId, query, signal, current);
+    if (!next || !current()) return;
+    if (next.book) {
+      hydratedBook.current = next.book;
+      if (next.summary) {
+        for (const target of summaryQueries.values()) {
+          if (target === query || (target.start === next.summary.start && target.end === next.summary.end)) target.snapshot = next.summary;
+        }
+      }
+      applyBookData(next.book.id, next.data);
+    }
+    setBooks(next.books);
+    const selectedBookId = next.book?.id || '';
+    if (selectedBookId !== preferences.selectedBookId) updatePreferences({ selectedBookId });
+    setConnection(preferences.demoMode ? 'demo' : 'online');
+    setConnectionMessage('');
+    setLoading(false);
+  }, [api, applyBookData, preferences.demoMode, preferences.selectedBookId, summaryQueries, updatePreferences]);
 
   const switchBook = useCallback(
     (id: string) => {
@@ -296,6 +377,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const exitDemo = useCallback(() => {
     history.current = [];
     setBooks([]);
+    setGold([]);
     setAccounts([]);
     setRecords([]);
     setServerTasks([]);
@@ -424,25 +506,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
     );
   }, [dismissedSources, records, tasks]);
 
-  const value: AppContextValue = {
+  // Opening a detail changes the foreground route only. Keep the book data
+  // stable for the pager and any lists behind that sheet.
+  const shared = useMemo(() => ({
+    launcher,
     api,
     preferences,
     updatePreferences,
     books,
     book,
     accounts,
+    receivables,
+    gold,
     records,
     tasks,
     pendingCount,
     loading,
     connection,
     connectionMessage,
-    route,
     navigate,
     goBack,
     switchBook,
     refreshBooks,
     refreshBook,
+    refreshMain,
+    summaryQueries,
     enterDemo,
     exitDemo,
     startRecognition,
@@ -454,9 +542,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     toast,
     dismissToast,
     notify,
-  };
+  }), [launcher, api, preferences, updatePreferences, books, book, accounts, receivables, gold, records, tasks, pendingCount,
+    loading, connection, connectionMessage, navigate, goBack, switchBook, refreshBooks, refreshBook, refreshMain, summaryQueries,
+    enterDemo, exitDemo, startRecognition, updateRecognitionTask, finishRecognitionTask, drafts,
+    dismissedSources, dismissSources, toast, dismissToast, notify]);
 
-  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+  return <SharedContext.Provider value={shared}><RouteView route={route}>{children}</RouteView></SharedContext.Provider>;
 }
 
 export function useApp() {
@@ -466,6 +557,7 @@ export function useApp() {
 }
 
 export function RouteView({ route, children }: { route: Route; children: ReactNode }) {
-  const value = useApp();
-  return <AppContext.Provider value={{ ...value, route }}>{children}</AppContext.Provider>;
+  const shared = useContext(SharedContext);
+  const value = useMemo(() => shared && { ...shared, route }, [shared, route]);
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

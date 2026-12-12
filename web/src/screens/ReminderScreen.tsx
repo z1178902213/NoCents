@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
-import { BellRing, Clock3, ShieldAlert } from 'lucide-react';
+import { BellRing, ChevronRight, Clock3, ShieldAlert } from 'lucide-react';
 import { useApp } from '../AppContext';
+import { TimePicker } from '../components/TimePicker';
 import { Button, InlineNotice, TopBar } from '../components/ui';
 import {
   checkDailyReminderExactAlarm,
@@ -20,14 +21,14 @@ import {
 import type { ReminderSettings, ReminderStatus } from '../api/reminder';
 import '../styles/reminder.css';
 
-type PendingAction = 'enable' | 'test' | 'time' | null;
+type PendingAction = 'enable' | 'test' | { time: string } | null;
 type BusyAction = 'toggle' | 'time' | 'test' | 'permission' | null;
 
 export function ReminderScreen() {
-  const { notify, preferences } = useApp();
+  const { notify } = useApp();
   const supported = supportsDailyReminder();
   const [settings, setSettings] = useState<ReminderSettings>(loadReminderSettings);
-  const [draftTime, setDraftTime] = useState(settings.time);
+  const [pickerTime, setPickerTime] = useState<string | null>(null);
   const [exactAlarm, setExactAlarm] = useState(true);
   const [displayAllowed, setDisplayAllowed] = useState(true);
   const [pendingAction, setPendingAction] = useState<PendingAction>(null);
@@ -37,7 +38,6 @@ export function ReminderScreen() {
     const saved = { enabled: next.enabled, time: next.time };
     setExactAlarm(next.exactAlarm);
     setSettings(saved);
-    setDraftTime(next.time);
     persistReminderSettings(saved);
   }, []);
 
@@ -92,17 +92,18 @@ export function ReminderScreen() {
 
   const toggle = async () => {
     if (busy) return;
+    setPendingAction(null);
     setBusy('toggle');
     try {
       if (settings.enabled) {
         await applySchedule({ enabled: false, time: settings.time }, '每日提醒已关闭');
       } else {
-        if (!isValidReminderTime(draftTime)) {
+        if (!isValidReminderTime(settings.time)) {
           notify('请选择有效的提醒时间', 'error');
           return;
         }
         if (await ensureReady('enable')) {
-          await applySchedule({ enabled: true, time: draftTime }, `已开启每天 ${draftTime} 提醒`);
+          await applySchedule({ enabled: true, time: settings.time }, `已开启每天 ${settings.time} 提醒`);
         }
       }
     } catch (error) {
@@ -112,14 +113,17 @@ export function ReminderScreen() {
     }
   };
 
-  const saveTime = async () => {
-    if (busy || !isValidReminderTime(draftTime)) return;
+  const saveTime = async (time: string) => {
+    setPickerTime(null);
+    if (busy || !isValidReminderTime(time)) return;
+    setPendingAction(null);
+    if (settings.time === time) return;
     setBusy('time');
     try {
-      if (settings.enabled && !await ensureReady('time')) return;
+      if (settings.enabled && !await ensureReady({ time })) return;
       await applySchedule(
-        { enabled: settings.enabled, time: draftTime },
-        settings.enabled ? `已改为每天 ${draftTime} 提醒` : '提醒时间已保存',
+        { enabled: settings.enabled, time },
+        settings.enabled ? `已改为每天 ${time} 提醒` : '提醒时间已保存',
       );
     } catch (error) {
       notify(error instanceof Error ? error.message : '提醒时间保存失败', 'error');
@@ -152,12 +156,12 @@ export function ReminderScreen() {
       }
       const action = pendingAction;
       setPendingAction(null);
-      if (action === 'time') {
-        await applySchedule({ enabled: true, time: draftTime }, `已改为每天 ${draftTime} 提醒`);
+      if (action && typeof action === 'object') {
+        await applySchedule({ enabled: true, time: action.time }, `已改为每天 ${action.time} 提醒`);
       } else if (settings.enabled) {
         await applySchedule({ enabled: true, time: settings.time }, '每日提醒已恢复');
       } else if (action === 'enable') {
-        await applySchedule({ enabled: true, time: draftTime }, `已开启每天 ${draftTime} 提醒`);
+        await applySchedule({ enabled: true, time: settings.time }, `已开启每天 ${settings.time} 提醒`);
       } else {
         notify('精确闹钟权限已允许', 'success');
       }
@@ -180,7 +184,7 @@ export function ReminderScreen() {
   if (!supported) return (
     <main className="page reminder-page">
       <TopBar title="每日记账提醒" back />
-      <div className="card file-task-card"><span className="file-task-icon"><BellRing size={24} /></span><h2>在安卓手机上开启</h2><p>打开简账 App，在「我的 → 每日记账提醒」设置通知时间。</p></div>
+      <div className="card file-task-card"><span className="file-task-icon"><BellRing size={24} /></span><h2>在安卓手机上开启</h2></div>
     </main>
   );
   return (
@@ -202,51 +206,28 @@ export function ReminderScreen() {
         ><span /></button>
       </section>
 
-      <section className="card reminder-time-card">
-        <label htmlFor="daily-reminder-time"><Clock3 size={23} aria-hidden />提醒时间</label>
-        <div className="reminder-time-controls">
-          <input
-            id="daily-reminder-time"
-            type="time"
-            value={draftTime}
-            step={60}
-            disabled={!supported || busy !== null}
-            onChange={(event) => setDraftTime(event.target.value)}
-          />
-          <Button
-            variant="secondary"
-            disabled={!supported || !isValidReminderTime(draftTime) || draftTime === settings.time}
-            loading={busy === 'time'}
-            onClick={() => void saveTime()}
-          >保存时间</Button>
-        </div>
-        <p>按手机本地时间发送。</p>
-      </section>
+      <button type="button" className="card reminder-time-card" aria-haspopup="dialog" disabled={busy !== null}
+        onClick={() => setPickerTime(settings.time)}>
+        <Clock3 size={23} aria-hidden />提醒时间
+        <strong>{settings.time}</strong>
+        <ChevronRight size={18} aria-hidden />
+      </button>
+      {pickerTime && <TimePicker initialTime={pickerTime} onClose={() => setPickerTime(null)} onConfirm={time => void saveTime(time)} />}
 
       {supported && !displayAllowed && (
         <InlineNotice tone="warning">
           <ShieldAlert size={23} aria-hidden />
-          <div><strong>系统通知未允许</strong><p>允许通知后，提醒才会出现在通知中心。</p></div>
+          <div><strong>系统通知未允许</strong></div>
           <Button variant="secondary" size="small" onClick={() => void openNotificationSettings()}>打开通知设置</Button>
         </InlineNotice>
       )}
       {supported && !exactAlarm && (
         <InlineNotice tone="warning">
           <ShieldAlert size={23} aria-hidden />
-          <div><strong>需要精确闹钟权限</strong><p>允许后，才能按时提醒</p></div>
+          <div><strong>需要精确闹钟权限</strong></div>
           <Button variant="secondary" size="small" loading={busy === 'permission'} onClick={() => void openExactSettings()}>去允许</Button>
         </InlineNotice>
       )}
-
-      <section className="card reminder-content-card">
-        <h2>通知内容</h2>
-        <div className="reminder-content-preview" aria-label="当天有记录时的通知文案">
-          <span className="income">今日收入 +金额</span>
-          <span className="expense">今日支出 −金额</span>
-        </div>
-        <p>无流水时，提醒你记一笔。</p>
-        <p>离线时仍发送提醒。{preferences.demoMode ? '示例模式下不读取服务器金额。' : ''}</p>
-      </section>
 
       <Button
         size="large"
@@ -256,7 +237,6 @@ export function ReminderScreen() {
         loading={busy === 'test'}
         onClick={() => void test()}
       >测试提醒</Button>
-      <p className="reminder-test-note">测试使用独立提醒，约 5 秒后由系统发送；可在通知中心查看，点击回到首页。</p>
     </main>
   );
 }

@@ -1,54 +1,26 @@
 /* Overview, daily ledger and evidence inspection. */
-.ledger-home .ro-overview-mist {
-  padding: max(10px, env(safe-area-inset-top)) calc(16 * var(--ro-px)) calc(24 * var(--ro-px));
-  background:
-    radial-gradient(ellipse at 0% 0%, var(--ro-mist-start), transparent 68%),
-    radial-gradient(ellipse at 100% 30%, var(--ro-mist-middle), transparent 70%),
-    var(--ro-mist-end);
-}
-.ledger-home.ro-home-page .home-topline { margin-bottom: calc(14 * var(--ro-px)); }
-.ledger-home .ro-overview-heading { padding-inline: calc(4 * var(--ro-px)); }
-.ledger-home .ro-month-picker {
+.ledger-home .ro-home-actions { gap: 8px; }
+.ledger-home .ro-home-actions :is(.icon-button, .button) {
   position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 44px;
-  padding-inline: calc(11 * var(--ro-px));
-  background: transparent;
-  isolation: isolate;
-  font-size: calc(12 * var(--ro-px));
+  min-height: 38px;
 }
-.ledger-home .ro-month-picker::before {
+.ledger-home .ro-home-actions .icon-button { width: 38px; min-width: 38px; height: 38px; }
+.ledger-home .ro-home-actions .button {
+  padding: 4px calc(10 * var(--ro-px));
+  gap: 4px;
+  font-size: 1rem;
+  white-space: nowrap;
+}
+.ledger-home .ro-home-actions .button svg { width: 16px; height: 16px; }
+/* Keep the 48px touch area without changing the visible search animation origin. */
+.ledger-home .ro-home-actions :is(.icon-button, .button)::after {
   content: '';
   position: absolute;
-  inset: 7px 0;
-  z-index: -1;
-  border-radius: inherit;
-  background: var(--ro-glass);
+  inset: -6px -1px;
 }
-.ledger-home .ro-overview-pills { margin-bottom: calc(4 * var(--ro-px)); gap: calc(6 * var(--ro-px)); }
-.ledger-home.ro-home-page .monthly-spend h1 { font-size: calc(24 * var(--ro-px)); }
-.ledger-home.ro-home-page .monthly-spend-value { gap: 5px; margin-top: calc(2 * var(--ro-px)); }
-.ledger-home.ro-home-page .monthly-spend-value strong {
-  font-family: var(--font-numeral);
-  font-weight: 730;
-  font-size: calc(48 * var(--ro-px));
-  letter-spacing: -.035em;
-}
-.ledger-home.ro-home-page .monthly-spend-value.long-amount strong { font-size: calc(32 * var(--ro-px)); }
-.ledger-home .ro-home-content { margin-top: 0; position: relative; }
-.ledger-home .ro-pending .ledger-task-note { font-size: calc(12 * var(--ro-px)); color: var(--ro-on-dark-muted); }
+.ledger-home .ro-home-actions .icon-button::after { inset-inline: -6px; }
 .ledger-home.ro-home-page .ledger-task-arrow { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; }
-.ledger-home .ro-metrics-grid > button > span { display: flex; align-items: center; gap: 5px; font-size: calc(12 * var(--ro-px)); }
-.ledger-home .ro-metrics-grid strong { font-size: calc(19 * var(--ro-px)); }
-.ledger-home .ro-metrics-grid.ledger-metrics-long { grid-template-columns: minmax(0, 1fr); }
-.ledger-home .ro-budget-block { padding-bottom: 3px; }
 .ledger-home .ro-foreign-balance { min-height: 48px; }
-.ledger-home .home-recent .ro-section-heading h2 { font-size: calc(17 * var(--ro-px)); }
-
-.ledger-home.ledger-first-run .ro-overview-mist { padding-bottom: calc(50 * var(--ro-px)); }
-.ledger-home.ledger-first-run .ro-home-content { margin-top: calc(-36 * var(--ro-px)); }
 .ledger-brand { display: inline-flex; align-items: center; gap: 8px; font-size: calc(21 * var(--ro-px)); font-weight: 750; }
 .ledger-home .home-empty.ledger-empty {
   display: block;
@@ -67,6 +39,9 @@
   top: 6px;
   width: 67px;
   height: 78px;
+  border: 1px solid var(--line-strong);
+  color: var(--accent);
+  background: var(--accent-soft);
   border: 1px solid color-mix(in srgb, var(--accent) 36%, var(--card));
   border-radius: 6px 10px 10px 6px;
   color: color-mix(in srgb, var(--accent) 72%, var(--card));
@@ -92,8 +67,7 @@
 .ledger-paper i { height: 2px; background: var(--line-strong); }
 .ledger-paper i:last-child { width: 60%; background: var(--muted); }
 .ledger-home .home-empty.ledger-empty :is(h1, h2) { font-size: calc(22 * var(--ro-px)); line-height: 1.35; }
-.ledger-home .home-empty.ledger-empty p { max-width: 24em; margin: calc(9 * var(--ro-px)) auto calc(21 * var(--ro-px)); font-size: calc(14 * var(--ro-px)); line-height: 1.7; text-wrap: pretty; }
-.ledger-home .home-empty.ledger-empty .button { width: 100%; font-size: calc(14 * var(--ro-px)); }
+.ledger-home .home-empty.ledger-empty .button { margin-top: calc(16 * var(--ro-px)); width: 100%; font-size: calc(14 * var(--ro-px)); }
 .ledger-manual { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; margin-top: 3px; border: 0; background: transparent; color: var(--muted); font-weight: 600; font-size: calc(13 * var(--ro-px)); }
 
 .record-row.ro-record-row.ledger-entry {
@@ -139,16 +113,36 @@
 .ledger-search .ro-search-input > svg { position: absolute; left: calc(14 * var(--ro-px)); pointer-events: none; color: var(--muted); }
 .ledger-search .ro-search-input input { padding-left: calc(40 * var(--ro-px)); font-size: calc(14 * var(--ro-px)); }
 .ledger-search .ro-records-content { padding-top: 0; }
-.ledger-search .ro-search-range { min-height: 52px; padding-inline: 3px; font-size: calc(12 * var(--ro-px)); }
+.ledger-search .ro-search-range { min-height: 44px; padding-inline: 3px; font-size: max(13px, .96rem); }
 .ledger-day-list { display: grid; gap: calc(12 * var(--ro-px)); }
 .ledger-search .ledger-day { padding: calc(12 * var(--ro-px)) calc(16 * var(--ro-px)) 0; }
 .ledger-day h2 { margin: 0; padding-bottom: calc(9 * var(--ro-px)); border-bottom: 1px solid var(--line); color: var(--muted); font-size: calc(13 * var(--ro-px)); font-weight: 650; line-height: 1.4; }
 
-.ledger-detail .ro-detail-summary { align-items: start; }
-.ledger-detail .ro-detail-summary > div { flex: 1 1 150px; }
-.ledger-detail .ro-detail-summary .record-amount.large { font-size: calc(26 * var(--ro-px)); line-height: 1.25; }
-.ledger-detail .ro-detail-information > div { padding-block: calc(9 * var(--ro-px)); font-size: calc(14 * var(--ro-px)); }
-.ledger-detail .ro-detail-attachments .ro-section-heading h3 { font-size: calc(15 * var(--ro-px)); }
+.ledger-detail .ro-detail-content { gap: 12px; }
+.ledger-detail .ro-detail-summary {
+  align-items: center; gap: 8px 12px; background: transparent; padding: 8px 0 16px;
+  border-radius: 0; border-bottom: 1px solid var(--line);
+}
+.ledger-detail .ro-detail-summary > div { flex: 1 1 120px; overflow-wrap: anywhere; }
+.ledger-detail .ro-detail-summary h2 { margin: 0 0 3px; font-size: 1.34rem; line-height: 1.35; }
+.ledger-detail .ro-detail-summary > div > span { font-size: .95rem; }
+.ledger-detail .ro-detail-summary .record-amount.large {
+  margin-inline-start: auto; font-size: 1.96rem; line-height: 1.2; letter-spacing: -.025em; font-variant-numeric: tabular-nums;
+}
+.ledger-detail .ro-detail-information > div { border: 0; padding-block: 5px; line-height: 1.5; font-size: 1.04rem; }
+.ledger-detail .ro-detail-information strong, .ledger-detail .ro-detail-items strong { font-weight: 500; }
+.ledger-detail .ro-detail-tags { margin-top: -3px; }
+.ledger-detail .ro-detail-attachments { gap: 3px; border-top: 1px solid var(--line); }
+.ledger-detail .ro-detail-attachments .button { min-height: 44px; padding-right: 0; color: var(--muted); font-size: .96rem; }
+.ledger-detail .ro-detail-attachments .ro-section-heading h3, .ledger-detail .ro-detail-items h3 { margin: 0; font-size: 1.07rem; }
+.ledger-detail .ledger-attachment-count { margin-left: 4px; font-weight: 400; font-size: .9rem; }
+.ledger-detail .ro-detail-items { margin-top: 5px; font-size: 1rem; overflow-wrap: anywhere; }
+.ledger-detail .ro-detail-items > div { border: 0; padding-block: 6px; }
+.ledger-detail .ro-detail-items strong { font-variant-numeric: tabular-nums; }
+.ledger-detail .ro-detail-actions { gap: 10px; align-items: center; }
+.ledger-detail .ro-detail-actions .button { min-height: 46px; font-size: 1.02rem; }
+.ledger-detail .ro-detail-actions .button-ghost { flex: 0 0 44px; color: var(--muted); }
+.ledger-detail .ro-detail-actions .button-ghost svg { display: block; }
 .ledger-attachment-count { padding-inline: 3px; color: var(--muted); font-size: .85em; font-variant-numeric: tabular-nums; }
 .ledger-evidence { display: grid; gap: 8px; min-width: 0; }
 .ledger-evidence-lead, .ledger-evidence-strip button {
@@ -163,9 +157,9 @@
   border-radius: 999px; padding: 5px 9px; background: var(--ro-dark); color: var(--ro-on-dark);
   font-size: calc(11 * var(--ro-px)); font-weight: 650;
 }
-.ledger-evidence-strip { display: flex; gap: 7px; overflow-x: auto; }
+.ledger-evidence-strip { display: flex; gap: 7px; min-height: 53px; overflow-x: auto; }
 .ledger-evidence-strip button { flex: 0 0 auto; width: 53px; height: 53px; border-radius: 9px; }
-.ledger-evidence-strip img { width: 100%; height: 100%; object-fit: cover; }
+.ledger-evidence-strip :is(img, .image-placeholder) { width: 100%; height: 100%; object-fit: cover; }
 .ledger-attachment-thumbs.ro-attachment-chips { align-items: stretch; gap: 7px; }
 .ledger-attachment-thumbs .ro-attachment-chip { position: relative; border-radius: 10px; overflow: hidden; }
 .ledger-attachment-thumbs .ro-attachment-chip > .ledger-thumb-open { width: 50px; height: 50px; padding: 0; border: 0; border-radius: 0; }
@@ -192,12 +186,7 @@
 @media (max-width: 360px) {
   .ledger-search .ro-type-filters { display: grid; grid-template-columns: repeat(3, minmax(44px, 1fr)) minmax(max-content, 1.4fr) minmax(44px, 1fr); gap: 3px; }
   .ledger-search .ro-type-filters > button { min-width: 44px; padding-inline: 4px; }
-  .ledger-search .ro-inline-filters select { padding-inline: 6px; }
-  .ledger-home .ro-overview-pills { column-gap: 4px; }
-  .ledger-home .ro-month-picker { padding-inline: 7px; }
-  .ledger-home .ro-metrics-grid { gap: 6px; }
-  .ledger-home .ro-metrics-grid > button { padding-inline: 8px; }
-  .ledger-home .ro-metrics-grid strong { font-size: calc(14.5 * var(--ro-px)); }
+  .ledger-search .ro-inline-filters .choice-trigger { padding-inline: 4px; }
   .ledger-home .ro-foreign-balance { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 2px; }
   .ledger-home .ro-foreign-balance > strong { grid-column: 2; }
   .ledger-home .ro-foreign-balance > svg { grid-column: 3; grid-row: 1 / 3; }
@@ -218,3 +207,5 @@
   min-height: 0;
 }
 .ledger-image-error { color: var(--muted); font-size: .9rem; }
+
+.ledger-detail .to-advance { margin-left: auto; padding: 8px 0 8px 10px; font-size: max(14px,1rem); color: var(--text); background: transparent; border: 0; font-weight: 550; }

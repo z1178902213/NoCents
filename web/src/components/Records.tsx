@@ -1,3 +1,4 @@
+import { flowLabel, isLoan } from '../utils/advanceSummary';
 import { ArrowRight, BusFront, CircleDollarSign, Gamepad2, HeartPulse, House, Image as ImageIcon, MoreHorizontal, Shirt, ShoppingBag, Utensils, WalletCards } from 'lucide-react';
 import { useApp } from '../AppContext';
 import type { AccountRecord, Category } from '../types';
@@ -51,11 +52,14 @@ export function RecordAmount({ record, large = false }: { record: AccountRecord;
   );
 }
 
-export function RecordRow({ record, onOpen, compact = false, showThumbnail = false, groupedByDate = false }: { record: AccountRecord; onOpen?: () => void; compact?: boolean; showThumbnail?: boolean; groupedByDate?: boolean }) {
-  const { book, accounts, navigate } = useApp();
+export function RecordRow({ record, onOpen, compact = false, showThumbnail = false, groupedByDate = false, showMeal = false }: { record: AccountRecord; onOpen?: () => void; compact?: boolean; showThumbnail?: boolean; groupedByDate?: boolean; showMeal?: boolean }) {
+  const { book, accounts, receivables, navigate } = useApp();
   const category = book?.categories.find((item) => item.id === record.category_id);
-  const account = accounts.find((item) => item.id === record.account_id);
-  const toAccount = accounts.find((item) => item.id === record.to_account_id);
+  const isAdvance = record.advance_party != null || !!record.advance_id;
+  const transferLabel = flowLabel(record);
+  const source = isAdvance ? [...accounts, ...receivables] : accounts;
+  const account = source.find((item) => item.id === record.account_id);
+  const toAccount = source.find((item) => item.id === record.to_account_id);
   const hasImage = record.images.length > 0;
   const tone = categoryTone(category);
   const title = record.title || '未命名记录';
@@ -65,8 +69,10 @@ export function RecordRow({ record, onOpen, compact = false, showThumbnail = fal
     const thumbnail = hasImage && showThumbnail;
     const metadata = [
       !groupedByDate && formatDate(record.date, record.date.slice(0, 4) !== String(new Date().getFullYear())),
-      record.type === 'income' ? '收入' : record.type === 'refund' ? '退款' : record.type === 'transfer' ? '划转' : '',
-      record.type === 'transfer' ? `${account?.name || '未指定'} → ${toAccount?.name || '未指定'}` : `${categoryName} · ${account?.name || '未指定账户'}`,
+      showMeal && record.meal_kcal ? `约 ${record.meal_kcal} 千卡` : '',
+      record.type === 'income' ? '收入' : record.type === 'refund' ? '退款' : isAdvance || record.type === 'transfer' ? transferLabel : '',
+      showMeal ? '' : isAdvance ? [record.advance_party, record.fund_flow === 'borrow_spend' ? category?.name :
+        isLoan(record) !== Boolean(record.advance_id) ? toAccount?.name : account?.name].filter(Boolean).join(' · ') : record.type === 'transfer' ? `${account?.name || '未指定'} → ${toAccount?.name || '未指定'}` : `${categoryName} · ${account?.name || '未指定账户'}`,
     ].filter(Boolean).join(' · ');
     return <button type="button" className={`record-row ro-record-row ledger-entry ${thumbnail ? 'ledger-entry-pictured' : ''} ${formatMoney(record.amount, record.currency).length > 12 ? 'has-long-amount' : ''}`} onClick={onOpen || (() => navigate('record', record.id))}>
       {thumbnail && <span className="ledger-entry-thumb">
@@ -97,7 +103,7 @@ export function RecordRow({ record, onOpen, compact = false, showThumbnail = fal
         <span className="record-title-line">
           <span className="record-title-text"><strong>{title}</strong>
             {record.type === 'refund' && <span className="type-label">退款</span>}
-            {record.type === 'transfer' && <span className="type-label">转账</span>}
+            {record.type === 'transfer' && <span className="type-label">{transferLabel}</span>}
           </span>
           <RecordAmount record={record} />
         </span>

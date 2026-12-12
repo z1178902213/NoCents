@@ -47,7 +47,7 @@ export function filterRecords(
     .filter((record) => !query.tag || record.tags.includes(query.tag) || record.items?.some((item) => item.tags?.includes(query.tag!)))
     .filter((record) => {
       if (!needle) return true;
-      return [record.title, record.merchant, record.note, ...record.tags]
+      return [record.title, record.merchant, record.note, record.advance_party, ...record.tags]
         .filter(Boolean)
         .some((value) => value!.toLocaleLowerCase().includes(needle));
     })

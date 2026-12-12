@@ -1,0 +1,55 @@
+.gold-account > button {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+}
+.gold-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: calc(15 * var(--ro-px));
+  font-weight: 600;
+  margin-bottom: calc(12 * var(--ro-px));
+}
+.gold-heading > svg:last-child { flex: none; margin-left: auto; color: #97979c; }
+.gold-summary, .gold-sheet {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.gold-summary {
+  display: grid;
+  gap: calc(10 * var(--ro-px));
+  font-size: 1rem;
+  line-height: 1.45;
+  font-weight: 400;
+}
+.gold-account .gold-summary {
+  background: var(--card);
+  padding: calc(18 * var(--ro-px)) var(--asset-inset);
+  border-radius: calc(18 * var(--ro-px));
+}
+.gold-figures, .gold-quote, .gold-day > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 3px 12px;
+}
+.gold-figures { color: #78787e; }
+.gold-figures strong {
+  display: block;
+  color: #1c1c1e;
+  margin-top: 3px;
+  font-size: calc(17 * var(--ro-px));
+  font-weight: 600;
+}
+.gold-figures > span:last-child { margin-left: auto; text-align: right; }
+.gold-history h3 { margin: 18px 0 0; font-size: calc(15 * var(--ro-px)); }
+.gold-day { padding: 12px 0; }
+.gold-day + .gold-day { border-top: 1px solid var(--line); }
+.gold-day:last-child { padding-bottom: 0; }
+.gold-day > div + div { color: var(--muted); font-size: 1rem; margin-top: 4px; }
+.gold-figures .gold-gain, .gold-day .gold-gain { color: #d63b3f; }
+.gold-figures .gold-loss, .gold-day .gold-loss { color: #2f855a; }

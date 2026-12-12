@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { mainPages, swipeDestination, navSlot, motionMilliseconds, highlightWeights, blendHighlightWeights } from '../utils/mainNavigation';
+import { mainPages, swipeDestination, navSlot, motionMilliseconds } from '../utils/mainNavigation';
+import { restingDrop, draggedDrop, movingDrop, dropletPath } from '../utils/navDroplet';
 
 describe('主页面滑动', () => {
   it('仅包含四个页面，加号不属于切页序列', () => {
@@ -36,22 +37,49 @@ describe('主页面滑动', () => {
     expect(motionMilliseconds('0ms', 500)).toBe(0);
     expect(motionMilliseconds('invalid', 500)).toBe(500);
   });
-  it('拖动时只有相邻两个高亮在原地缩小和增大', () => {
-    expect(highlightWeights(.25)).toEqual([.75, .25, 0, 0]);
-    expect(highlightWeights(1.5)).toEqual([0, .5, .5, 0]);
-    expect(highlightWeights(3)).toEqual([0, 0, 0, 1]);
+});
+
+describe('导航水滴', () => {
+  const box = { width: 360, height: 64, inset: 8, activeWidth: 66.8, activeHeight: 46, activeRadius: 32 };
+  it('前端先走，尾端再脱离，抵达时收拢恢复原尺寸', () => {
+    const start = restingDrop(0);
+    const pulling = movingDrop(start, 1, .2);
+    expect(pulling.left).toBe(0);
+    expect(pulling.right).toBeGreaterThan(.2);
+    const landing = movingDrop(start, 1, .62);
+    expect(landing.left).toBeLessThan(1);
+    expect(landing.right).toBe(1);
+    expect(movingDrop(start, 1, .82).squeeze).toBeGreaterThan(0);
+    expect(movingDrop(start, 1, 1)).toEqual(restingDrop(1));
   });
-  it('点击远处目标只改变原位置和目标位置，不依次点亮中间导航', () => {
-    expect(blendHighlightWeights([1, 0, 0, 0], 3, .5)).toEqual([.5, 0, 0, .5]);
-    expect(blendHighlightWeights([1, 0, 0, 0], 3, 1)).toEqual([0, 0, 0, 1]);
+  it('跨加号和远跳只有一条闭合轮廓，拉伸不覆盖整条导航', () => {
+    for (const target of [1, 2, 3]) {
+      for (let i = 0; i <= 60; i++) {
+        const drop = movingDrop(restingDrop(0), target, i / 60);
+        expect(drop.right - drop.left).toBeGreaterThanOrEqual(0);
+        expect(drop.right - drop.left).toBeLessThan(1.35);
+        const path = dropletPath(drop, box);
+        expect(path).toMatch(/^M[^MZ]+Z$/);
+        expect(path).not.toMatch(/NaN|Infinity/);
+      }
+    }
   });
-  it('快速改点其他目标时从当前大小继续，不重置动画', () => {
-    const partial = blendHighlightWeights([1, 0, 0, 0], 3, .4);
-    expect(blendHighlightWeights(partial, 2, 0)).toEqual(partial);
-    expect(blendHighlightWeights(partial, 2, 1)).toEqual([0, 0, 1, 0]);
+  it('左右对称，快速改点从当前轮廓继续，到达最终目标', () => {
+    const partial = movingDrop(restingDrop(0), 3, .37);
+    const reversed = movingDrop(restingDrop(3), 0, .37);
+    expect(partial.left).toBeCloseTo(4 - reversed.right);
+    expect(partial.right).toBeCloseTo(4 - reversed.left);
+    expect(partial.bias).toBeCloseTo(-reversed.bias);
+    expect(movingDrop(partial, 1, 0)).toEqual(partial);
+    expect(movingDrop(partial, 1, 1)).toEqual(restingDrop(1));
   });
-  it('短拖回弹恢复原页高亮，反向拖动保持方向正确', () => {
-    expect(highlightWeights(1.75)).toEqual([0, .25, .75, 0]);
-    expect(highlightWeights(2)).toEqual([0, 0, 1, 0]);
+  it('拖动中心跟手，反向经过同一点的轮廓相同，松手可回弹或吸附', () => {
+    const drop = draggedDrop(1, 1.25);
+    expect((drop.left + drop.right) / 2).toBeCloseTo(navSlot(1.25));
+    expect(dropletPath(drop, box)).toBe(dropletPath(draggedDrop(2, 1.25), box));
+    for (const page of [1, 2]) {
+      expect(movingDrop(drop, page, 0)).toEqual(drop);
+      expect(movingDrop(drop, page, 1)).toEqual(restingDrop(page));
+    }
   });
 });

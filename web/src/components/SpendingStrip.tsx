@@ -29,7 +29,7 @@ export function SpendingStrip({ days, currency, onOpen }: { days: SpendingDay[];
           );
         })}
       </div>
-      <details className="spending-values"><summary aria-label="每日金额" title="每日金额"><List size={20} aria-hidden /></summary><table><caption>每日净支出，退款在到账日扣除</caption><tbody>{days.map(day => <tr key={day.date}><th scope="row">{day.date}</th><td>{formatMoney(day.amount, currency)}</td></tr>)}</tbody></table></details>
+      <details className="spending-values"><summary aria-label="每日金额" title="每日金额"><List size={20} aria-hidden /></summary><table><caption>每日净支出</caption><tbody>{days.map(day => <tr key={day.date}><th scope="row">{day.date}</th><td>{formatMoney(day.amount, currency)}</td></tr>)}</tbody></table></details>
     </section>
   );
 }

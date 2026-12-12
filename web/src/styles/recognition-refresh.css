@@ -178,7 +178,7 @@
   opacity: 1;
   box-shadow: none;
 }
-.page.receipt-review .candidate-card.selected { border-color: color-mix(in srgb,var(--accent) 38%,var(--line)); }
+.page.receipt-review .candidate-card.selected { border-color: var(--accent-border); border-color: color-mix(in srgb,var(--accent) 38%,var(--line)); }
 .page.receipt-review .candidate-card-top {
   display: flex;
   align-items: center;
@@ -285,7 +285,7 @@
 .receipt-metadata svg, .receipt-uncertain svg { flex-shrink: 0; }
 .receipt-card-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 0 8px; border-top: 1px solid var(--line); }
 .receipt-tags { display: flex; flex: 1 1 70px; align-items: center; flex-wrap: wrap; gap: 3px 7px; padding-block: 4px; color: var(--muted); font-size: max(13px,.94rem); overflow-wrap: anywhere; }
-.receipt-card-actions { margin-left: auto; display: flex; gap: 14px; }
+.receipt-card-actions { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; }
 .receipt-card-actions button { min-width: 44px; padding: 0; }
 .receipt-uncertain, .page.receipt-review .receipt-duplicate {
   border: 0;
@@ -295,6 +295,21 @@
 }
 .receipt-uncertain { display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 8px 12px; text-align: left; font-size: max(14px,1rem); }
 .receipt-uncertain svg:last-child { margin-left: auto; }
+.receipt-card-actions .receipt-change-images { color: var(--accent); }
+.receipt-picker-title { margin: 0 0 8px; color: var(--muted); font-size: 1rem; overflow-wrap: anywhere; }
+.receipt-picker > div { display: flex; gap: 14px; padding: 9px 0; }
+.receipt-picker > div + div { border-top: 1px solid var(--line); }
+.receipt-picker .ro-attachment-chips { margin: 0; padding: 0; }
+.receipt-picker .ro-attachment-chip > .ledger-thumb-open { width: 68px; height: 60px; }
+.receipt-picker > div > button {
+  display: flex; align-items: center; justify-content: space-between; flex: 1;
+  padding: 0 6px; background: transparent; border: 0; color: var(--text); font-weight: 600;
+}
+.receipt-picker > div > button span {
+  display: grid; place-items: center; width: 24px; height: 24px;
+  border-radius: 50%; border: 1px solid var(--line-strong);
+}
+.receipt-picker > div > button[aria-pressed=true] span { background: var(--ro-dark); color: var(--ro-on-dark); }
 .page.receipt-review .receipt-duplicate { display: grid; gap: 2px; margin: 0; padding: 11px 12px 7px; }
 .receipt-duplicate > strong { display: flex; align-items: center; gap: 7px; font-size: max(14px,1.02rem); }
 .receipt-original { display: flex; align-items: center; justify-content: space-between; gap: 7px; min-height: 44px; padding: 4px 0; text-align: left; background: transparent; border: 0; color: var(--text); font-size: max(14px,1rem); }

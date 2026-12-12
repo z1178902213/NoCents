@@ -63,7 +63,7 @@ final class DailyReminderAlarm {
 
     static JSObject setSchedule(Context context, boolean enabled, String time) {
         if (!isValidTime(time)) throw new IllegalArgumentException("请选择有效的 24 小时制时间");
-        if (enabled && !canScheduleExact(context)) throw new SecurityException("请允许简账使用精确闹钟");
+        if (enabled && !canScheduleExact(context)) throw new SecurityException("请允许智账使用精确闹钟");
         // Permission revocation may immediately kill the process. Finish persistence before
         // reporting success so the saved schedule survives without an Activity pause callback.
         if (!preferences(context).edit().putBoolean(ENABLED, enabled).putString(TIME, time).commit()) {
@@ -96,7 +96,7 @@ final class DailyReminderAlarm {
     }
 
     static long scheduleTest(Context context) {
-        if (!canScheduleExact(context)) throw new SecurityException("请允许简账使用精确闹钟");
+        if (!canScheduleExact(context)) throw new SecurityException("请允许智账使用精确闹钟");
         long trigger = System.currentTimeMillis() + 5000L;
         cancel(context, TEST_ID, ACTION_TEST);
         schedule(context, TEST_ID, ACTION_TEST, trigger);

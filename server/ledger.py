@@ -13,6 +13,7 @@ from fastapi import HTTPException
 
 from .config import get_data_dir
 from .db import utc_now
+from .models import MAX_MEAL_KCAL
 from .money import ZERO, date_only, decimal_value, money_text, normalize_date
 
 RECORD_FIELDS = (
@@ -32,6 +33,7 @@ RECORD_FIELDS = (
     "images",
     "merchant",
     "note",
+    "meal_kcal",
     "refund_of",
     "source_id",
 )
@@ -67,6 +69,14 @@ def record_to_dict(row: sqlite3.Row) -> dict[str, Any]:
     result["tags"] = json.loads(row["tags_json"])
     result["items"] = json.loads(row["items_json"])
     result["images"] = json.loads(row["images_json"])
+    for key in ("fund_flow", "advance_party", "advance_id"):
+        if row[key] is not None:
+            result[key] = row[key]
+    # The source receipt's items describe the full purchase, not the receivable
+    # after subtracting a personal share. Keep them read-only and out of splits.
+    if row["advance_party"] is not None and row["type"] == "transfer" and result["items"]:
+        result["advance_original_items"] = result["items"]
+        result["items"] = []
     return result
 
 
@@ -116,11 +126,15 @@ def validate_record(
     payload: dict[str, Any],
     *,
     existing_id: str | None = None,
+    system_transfer: bool = False,
 ) -> dict[str, Any]:
     book = require_book(connection, book_id)
     kind = payload.get("type", "expense")
     if kind not in {"expense", "income", "transfer", "refund"}:
         raise bad_request("账目类型无效")
+    meal_kcal = payload.get("meal_kcal") if kind == "expense" else None
+    if meal_kcal is not None and (type(meal_kcal) is not int or not 1 <= meal_kcal <= MAX_MEAL_KCAL):
+        raise bad_request(f"餐食热量需为 1 至 {MAX_MEAL_KCAL} 的整数千卡")
     title = str(payload.get("title") or "").strip()
     if not title:
         raise bad_request("标题不能为空")
@@ -132,6 +146,8 @@ def validate_record(
         raise bad_request(str(error)) from None
     account = _get_account(connection, book_id, payload.get("account_id"))
     target = _get_account(connection, book_id, payload.get("to_account_id"))
+    if not system_transfer and any(row is not None and row["type"] in ("receivable", "payable") for row in (account, target)):
+        raise bad_request("往来账户不能直接记账")
     to_amount: Decimal | None = None
 
     if kind == "transfer":
@@ -197,6 +213,8 @@ def validate_record(
         ).fetchone()
         if original is None or original["type"] != "expense":
             raise bad_request("退款原记录必须是当前账本的支出")
+        if original["fund_flow"] == "borrow_spend":
+            raise bad_request("借款消费不能直接关联退款")
         if original["currency"] != currency:
             raise bad_request("退款币种必须与原支出一致")
         used_rows = connection.execute(
@@ -236,6 +254,7 @@ def validate_record(
         "items": items,
         "images": images,
         "merchant": str(payload.get("merchant") or "").strip(),
+        "meal_kcal": meal_kcal,
         "note": str(payload.get("note") or "").strip(),
         "refund_of": refund_of,
         "source_id": str(payload.get("source_id")).strip() if payload.get("source_id") else None,
@@ -246,8 +265,53 @@ def find_record(connection: sqlite3.Connection, book_id: str, record_id: str) ->
     return connection.execute("SELECT * FROM records WHERE id=? AND book_id=?", (record_id, book_id)).fetchone()
 
 
+def settlement_account(connection: sqlite3.Connection, book_id: str, currency: str, kind: str) -> str:
+    """The caller holds the batch write lock. One reserved account per currency and direction."""
+    title = {"receivable": "垫付待收", "payable": "借款"}[kind]
+    row = connection.execute(
+        "SELECT id FROM accounts WHERE book_id=? AND currency=? AND type=?", (book_id, currency, kind)
+    ).fetchone()
+    if row:
+        return row["id"]
+    account_id = str(uuid.uuid4())
+    connection.execute(
+        "INSERT INTO accounts (id,book_id,name,type,currency,opening_balance,credit_limit,created_at) "
+        "VALUES (?,?,?,?,?,'0.00','0.00',?)", (account_id, book_id, title, kind, currency, utc_now()),
+    )
+    return account_id
+
+
+def _fund_payload(connection: sqlite3.Connection, book_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    flow = payload["fund_flow"]
+    if payload["type"] != ("income" if flow == "borrow" else "expense"):
+        raise bad_request("往来类型与收支方向不符")
+    if payload.get("refund_of") or payload.get("to_account_id") or payload.get("to_amount"):
+        raise bad_request("往来记录不能同时转账或退款")
+    currency = normalize_currency(payload["currency"])
+    account = _get_account(connection, book_id, payload.get("account_id"))
+    if flow == "borrow_spend":
+        if account is not None:
+            raise bad_request("借款支付无需另扣付款账户")
+    elif account is None or account["type"] in ("receivable", "payable") or account["currency"] != currency:
+        raise bad_request("请先选择同币种的收付款账户")
+    system = settlement_account(connection, book_id, currency, "receivable" if flow == "advance" else "payable")
+    data = dict(payload)
+    data["title"] = (payload.get("title") or "").strip() or {
+        "advance": "垫付", "borrow": "借款", "borrow_spend": "借款消费",
+    }[flow]
+    if flow == "borrow_spend":
+        data["account_id"] = system
+    else:
+        data["type"] = "transfer"
+        if flow == "advance":
+            data["to_account_id"] = system
+        else:
+            data["account_id"], data["to_account_id"] = system, payload["account_id"]
+    return data
+
+
 def save_record(
-    connection: sqlite3.Connection, book_id: str, payload: dict[str, Any]
+    connection: sqlite3.Connection, book_id: str, payload: dict[str, Any], *, system_transfer: bool = False,
 ) -> tuple[dict[str, Any], bool]:
     source_id = payload.get("source_id")
     if source_id:
@@ -257,33 +321,40 @@ def save_record(
         if existing is not None:
             return record_to_dict(existing), False
 
+    flow = payload.get("fund_flow")
+    party = (payload.get("advance_party") or "").strip() if flow else None
+    if flow:
+        payload = _fund_payload(connection, book_id, payload)
+        system_transfer = True
     supplied_id = payload.get("id")
     if supplied_id:
         existing = find_record(connection, book_id, supplied_id)
         if existing is not None:
             current = record_to_dict(existing)
-            validated = validate_record(connection, book_id, payload, existing_id=supplied_id)
+            validated = validate_record(connection, book_id, payload, existing_id=supplied_id, system_transfer=system_transfer)
             comparable = {key: current[key] for key in RECORD_FIELDS if key != "book_id"}
             candidate = {key: validated[key] for key in RECORD_FIELDS if key != "book_id"}
-            if comparable != candidate:
+            if "advance_original_items" in current:
+                comparable["items"] = current["advance_original_items"]
+            if comparable != candidate or current.get("fund_flow") != flow or current.get("advance_party") != party:
                 raise HTTPException(status_code=409, detail="相同账目 ID 已用于不同内容")
             return current, False
 
-    data = validate_record(connection, book_id, payload, existing_id=supplied_id)
+    data = validate_record(connection, book_id, payload, existing_id=supplied_id, system_transfer=system_transfer)
     try:
         connection.execute(
             """
             INSERT INTO records (
                 id,book_id,type,title,amount,currency,date,account_id,to_account_id,to_amount,
-                category_id,tags_json,items_json,images_json,merchant,note,refund_of,source_id,created_at
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                category_id,tags_json,items_json,images_json,merchant,note,refund_of,source_id,created_at,meal_kcal
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,
             (
                 data["id"], book_id, data["type"], data["title"], data["amount"], data["currency"],
                 data["date"], data["account_id"], data["to_account_id"], data["to_amount"],
                 data["category_id"], json.dumps(data["tags"], ensure_ascii=False),
                 json.dumps(data["items"], ensure_ascii=False), json.dumps(data["images"], ensure_ascii=False),
-                data["merchant"], data["note"], data["refund_of"], data["source_id"], utc_now(),
+                data["merchant"], data["note"], data["refund_of"], data["source_id"], utc_now(), data["meal_kcal"],
             ),
         )
     except sqlite3.IntegrityError as error:
@@ -294,7 +365,40 @@ def save_record(
             if existing is not None:
                 return record_to_dict(existing), False
         raise bad_request("账目 ID 或来源 ID 重复") from error
+    if flow:
+        connection.execute("UPDATE records SET fund_flow=?,advance_party=? WHERE id=? AND book_id=?",
+                           (flow, party, data["id"], book_id))
+        return record_to_dict(find_record(connection, book_id, data["id"])), True
     return data, True
+
+
+def _retire_candidates(
+    connection: sqlite3.Connection, book_id: str, source_id: str | None,
+    merged: Iterable[str] | None = None,
+) -> None:
+    """Run inside the record transaction. Preserve source IDs of remaining candidates."""
+    if not source_id:
+        return
+    task_id, _, index = source_id.rpartition(":")
+    if not task_id or not index.isdigit():
+        return
+    row = connection.execute(
+        "SELECT result_json FROM recognition_tasks WHERE book_id=? AND id=? AND status='done'",
+        (book_id, task_id),
+    ).fetchone()
+    if not row:
+        return
+    candidates = json.loads(row["result_json"])
+    if not any(item.get("source_id") == source_id for item in candidates):
+        return
+    # Merging retires siblings only. The primary source remains linked until deletion.
+    retired = {source_id} if merged is None else set(merged) - {source_id}
+    remaining = [item for item in candidates if item.get("source_id") not in retired]
+    if len(remaining) != len(candidates):
+        connection.execute(
+            "UPDATE recognition_tasks SET result_json=?,updated_at=? WHERE id=? AND book_id=?",
+            (json.dumps(remaining, ensure_ascii=False), utc_now(), task_id, book_id),
+        )
 
 
 def save_batch(
@@ -307,6 +411,8 @@ def save_batch(
         require_book(connection, book_id)
         for payload in rows:
             saved, created = save_record(connection, book_id, payload)
+            if created and payload.get("merged_source_ids"):
+                _retire_candidates(connection, book_id, saved["source_id"], payload["merged_source_ids"])
             results.append(saved)
             imported += int(created)
     except Exception:
@@ -324,20 +430,22 @@ def update_record(
     if row is None:
         raise HTTPException(status_code=404, detail="账目不存在")
     current = record_to_dict(row)
+    if row["advance_party"] is not None or row["advance_id"]:
+        raise bad_request("往来记录不能通过普通账目编辑")
     merged = {**current, **changes, "id": record_id, "book_id": book_id}
     data = validate_record(connection, book_id, merged, existing_id=record_id)
     connection.execute(
         """
         UPDATE records SET type=?,title=?,amount=?,currency=?,date=?,account_id=?,to_account_id=?,
             to_amount=?,category_id=?,tags_json=?,items_json=?,images_json=?,merchant=?,note=?,
-            refund_of=?,source_id=? WHERE id=? AND book_id=?
+            refund_of=?,source_id=?,meal_kcal=? WHERE id=? AND book_id=?
         """,
         (
             data["type"], data["title"], data["amount"], data["currency"], data["date"],
             data["account_id"], data["to_account_id"], data["to_amount"], data["category_id"],
             json.dumps(data["tags"], ensure_ascii=False), json.dumps(data["items"], ensure_ascii=False),
             json.dumps(data["images"], ensure_ascii=False), data["merchant"], data["note"],
-            data["refund_of"], data["source_id"], record_id, book_id,
+            data["refund_of"], data["source_id"], data["meal_kcal"], record_id, book_id,
         ),
     )
     connection.commit()
@@ -355,6 +463,11 @@ def delete_record(connection: sqlite3.Connection, book_id: str, record_id: str) 
     ).fetchone()
     if linked:
         raise bad_request("请先删除关联退款")
+    if connection.execute(
+        "SELECT 1 FROM records WHERE book_id=? AND advance_id=? LIMIT 1", (book_id, record_id)
+    ).fetchone():
+        raise bad_request("请先删除关联的还款或收款")
+    _retire_candidates(connection, book_id, row["source_id"])
     connection.execute("DELETE FROM records WHERE id=? AND book_id=?", (record_id, book_id))
     connection.commit()
 
@@ -395,8 +508,8 @@ def list_records(
             continue
         if query:
             haystack = " ".join(
-                [record["title"], record["merchant"], record["note"]]
-                + [item["title"] for item in record["items"]]
+                [record["title"], record["merchant"], record["note"], record.get("advance_party", "")]
+                + [item["title"] for item in record.get("advance_original_items", record["items"])]
             ).casefold()
             if query.casefold() not in haystack:
                 continue
@@ -437,6 +550,7 @@ def accounts_with_balances(connection: sqlite3.Connection, book_id: str) -> list
                 "name": row["name"],
                 "type": row["type"],
                 "currency": row["currency"],
+                "icon": row["icon"],
                 "opening_balance": money_text(row["opening_balance"]),
                 "credit_limit": money_text(row["credit_limit"]),
                 "balance": money_text(balance),

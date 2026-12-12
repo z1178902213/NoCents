@@ -1,7 +1,7 @@
 /* One elevated paper surface for every app-owned popup. No live blur. */
 :root {
-  --popup-surface: color-mix(in srgb, var(--card) 94%, var(--page));
-  --popup-rim: color-mix(in srgb, var(--line-strong) 76%, var(--card));
+  --popup-surface: var(--card);
+  --popup-rim: var(--line-strong);
   --popup-shadow: 0 2px 6px rgb(23 26 30 / .10), 0 12px 36px rgb(23 26 30 / .18), 0 24px 64px rgb(23 26 30 / .10);
   --popup-radius: 26px;
   --popup-inset: 10px;
@@ -9,11 +9,23 @@
   --popup-scrim: rgb(20 23 28 / .30);
 }
 
+/* WebView 110 accepts arbitrary custom property tokens but cannot resolve color-mix. */
+@supports (color: color-mix(in srgb, white, black)) {
+  :root {
+    --popup-surface: color-mix(in srgb, var(--card) 94%, var(--page));
+    --popup-rim: color-mix(in srgb, var(--line-strong) 76%, var(--card));
+  }
+}
+
 .sheet-layer {
   padding: 0 max(var(--popup-inset), env(safe-area-inset-right)) max(var(--popup-inset), env(safe-area-inset-bottom)) max(var(--popup-inset), env(safe-area-inset-left));
 }
 .sheet-backdrop { background: var(--popup-scrim); opacity: var(--popup-drag-scrim, 1); animation: popup-shade-in 200ms ease-out; transition: opacity 200ms ease-out; }
 .sheet {
+  /* Keep one compositor layer from mount to close. Switching layers on the
+     first drag frame can briefly drop the card behind its scrolling content. */
+  transform: translate3d(0, 0, 0);
+  will-change: transform;
   background: var(--popup-surface);
   width: min(100%, var(--container));
   max-height: min(calc(94dvh - max(var(--popup-inset), env(safe-area-inset-bottom))), 920px);
@@ -29,7 +41,12 @@
 .sheet-heading h2 { font-size: max(18px, 1.25rem); line-height: 1.35; font-weight: 700; letter-spacing: -.018em; overflow-wrap: anywhere; }
 .sheet-body { min-height: 0; padding: 2px var(--popup-gutter) 18px; }
 .sheet-footer { background: var(--popup-surface); border-top: 1px solid var(--line); padding: 12px var(--popup-gutter) 14px; }
-.sheet[data-animating], .sheet-layer[data-dragging] .sheet { will-change: transform; }
+.route-background[inert] .nav-glass-surface {
+  background: var(--card);
+  background: color-mix(in srgb, var(--card) 92%, var(--page));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 .sheet-handle, .sheet-heading { touch-action: none; user-select: none; }
 .sheet-layer[data-dragging] .sheet { user-select: none; }
 .sheet-layer[data-dragging] .sheet-backdrop { transition: none; }

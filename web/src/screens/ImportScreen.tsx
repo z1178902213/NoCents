@@ -1,3 +1,4 @@
+import { ChoiceField } from '../components/ChoiceField';
 import { useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, FileSpreadsheet, Upload } from 'lucide-react';
 import { useApp } from '../AppContext';
@@ -56,18 +57,22 @@ export function ImportScreen() {
   return (
     <main className="page utility-page import-page">
       <TopBar title="Excel 导入" back />
-      {preferences.demoMode && <InlineNotice tone="warning"><span>示例账本不模拟服务器 Excel 解析。</span><Button size="small" variant="secondary" onClick={exitDemo}>退出示例</Button></InlineNotice>}
+      {preferences.demoMode && <InlineNotice tone="warning"><span>示例模式</span><Button size="small" variant="secondary" onClick={exitDemo}>退出示例</Button></InlineNotice>}
       <section className="card file-task-card">
         <span className="file-task-icon"><FileSpreadsheet size={26} /></span>
         <h2>{file ? file.name : book?.name || '未选择账本'}</h2>
-        <p>{file ? `目标账本 · ${book?.name || '未选择账本'}` : '选择 .xlsx 文件，预览工作表后再入账。'}</p>
+        {file && <p>目标账本 · {book?.name || '未选择账本'}</p>}
         <input ref={input} className="visually-hidden" tabIndex={-1} aria-label="选择账单文件" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(event) => { const selected = event.target.files?.[0]; event.target.value = ''; if (selected) { setFile(selected); setPreview(null); void loadPreview(selected); } }} />
         <Button size="large" variant={preview || result ? 'secondary' : 'primary'} icon={<Upload size={18} />} loading={busy} disabled={!book || preferences.demoMode} onClick={() => input.current?.click()}>{file ? '重新选择 Excel' : '选择 Excel 文件'}</Button>
       </section>
       {previewError && <InlineNotice tone="error"><span>{previewError}</span><Button variant="secondary" size="small" disabled={busy || !file} onClick={() => file && void loadPreview(file, requestedSheet)}>重试预览</Button></InlineNotice>}
       {preview && <>
         <section className="card form-card">
-          <Field label="工作表"><select value={preview.sheet} disabled={busy} onChange={(event) => file && void loadPreview(file, event.target.value)}>{preview.sheets.map((sheet) => <option value={sheet} key={sheet}>{sheet}</option>)}</select></Field>
+          <Field label="工作表">
+            <ChoiceField label="工作表" value={preview.sheet} disabled={busy}
+              onChange={sheet => file && void loadPreview(file, sheet)}
+              options={preview.sheets.map(sheet => ({ value: sheet, label: sheet }))} />
+          </Field>
           <div className="import-counts"><div><span>可预览行</span><strong>{preview.rows.length}</strong></div><div><span>错误行</span><strong>{preview.errors.length}</strong></div></div>
         </section>
         {preview.warnings.length > 0 && <InlineNotice tone="warning"><AlertTriangle size={21} /><details><summary>导入提示 {preview.warnings.length} 条</summary>{preview.warnings.map((warning, index) => <p key={index}>{warning}</p>)}</details></InlineNotice>}
@@ -78,7 +83,7 @@ export function ImportScreen() {
             {preview.errors.slice(3).map(item => <p key={item.row}>第 {item.row} 行：{item.error}</p>)}
           </details>}
         </div></InlineNotice>}
-        <section className="detail-section"><div className="section-heading"><h2>数据预览</h2><span>{preview.rows.length} 行</span></div><div className="card import-preview-list">{preview.rows.slice(0, 10).map((row, index) => <div key={`${row.source_id || row.id}-${index}`}><span className="import-row-date">{formatDate(row.date)}</span><span><strong>{row.title || '未命名'}</strong><span>{accounts.find((account) => account.id === row.account_id)?.name || '未指定'} · {book?.categories.find((category) => category.id === row.category_id)?.name || '未分类'}</span></span><strong>{formatMoney(row.amount, row.currency)}</strong></div>)}</div>{preview.rows.length > 10 && <p className="form-help">仅显示前 10 行，确认后导入全部可预览记录。</p>}</section>
+        <section className="detail-section"><div className="section-heading"><h2>数据预览</h2><span>{Math.min(preview.rows.length, 10)} / {preview.rows.length} 行</span></div><div className="card import-preview-list">{preview.rows.slice(0, 10).map((row, index) => <div key={`${row.source_id || row.id}-${index}`}><span className="import-row-date">{formatDate(row.date)}</span><span><strong>{row.title || '未命名'}</strong><span>{accounts.find((account) => account.id === row.account_id)?.name || '未指定'} · {book?.categories.find((category) => category.id === row.category_id)?.name || '未分类'}</span></span><strong>{formatMoney(row.amount, row.currency)}</strong></div>)}</div></section>
         <Button size="large" disabled={!preview.rows.length || busy} onClick={() => setConfirmOpen(true)}>确认导入当前工作表</Button>
       </>}
       {result && <section className="card import-result"><CheckCircle2 size={29} /><h2>导入完成</h2><div><span>新增 {result.imported} 笔</span><span>跳过 {result.skipped} 笔</span></div>{result.warnings.length > 0 && <details><summary>导入提示 {result.warnings.length} 条</summary>{result.warnings.map((warning, index) => <p key={index}>{warning}</p>)}</details>}<Button onClick={() => navigate('records')}>查看明细</Button></section>}

@@ -7,7 +7,6 @@
 .book-badge-large { width: 72px; height: 72px; border-radius: 21px; }
 .book-manager-copy { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
 .book-manager-copy strong { font-size: max(16px, 1.1rem); line-height: 1.4; overflow-wrap: anywhere; font-weight: 700; }
-.book-manager-copy > span { color: var(--muted); font-size: max(13px, .92rem); line-height: 1.4; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .book-manager-check { display: grid; place-items: center; flex: 0 0 22px; color: var(--accent); }
 .book-manager-edit.icon-button { flex: 0 0 44px; width: 44px; height: 44px; border: 0; background: transparent; color: var(--muted); }
 .book-manager-edit:active, .book-manager-select:active { opacity: .65; }
@@ -15,7 +14,7 @@
 .book-manager-empty { padding: 18px 0; }
 .book-manager-editor { display: grid; gap: 14px; }
 .book-manager-editor > .field { margin: 0; }
-.book-manager-back, .book-manager-delete { display: inline-flex; align-items: center; justify-content: flex-start; gap: 7px; min-height: 44px; width: fit-content; border: 0; background: transparent; padding: 4px 0; color: var(--muted); font-weight: 600; }
+.book-manager-back { display: inline-flex; align-items: center; justify-content: flex-start; gap: 7px; min-height: 44px; width: fit-content; border: 0; background: transparent; padding: 4px 0; color: var(--muted); font-weight: 600; }
 .book-manager-cover { display: flex; align-items: center; gap: 14px; }
 .book-manager-cover > div { display: grid; justify-items: start; }
 .book-cover-upload { display: inline-flex; align-items: center; min-height: 44px; gap: 8px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 999px; position: relative; font-weight: 650; cursor: pointer; }
@@ -24,6 +23,12 @@
 .book-icon-picker { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
 .book-icon-choice { border: 1px solid var(--line); background: var(--page); min-height: 48px; border-radius: 14px; display: grid; place-items: center; padding: 0; color: var(--muted); }
 .book-icon-choice.selected { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
-.book-manager-delete { color: var(--danger); }
+.book-manager-sheet .book-manager-delete {
+  flex: none;
+  margin: -6px -12px -6px auto;
+  color: var(--danger);
+  background: transparent;
+  border: 0;
+}
 .book-confirm-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .book-manager-error { color: var(--danger); font-size: max(13px, .95rem); overflow-wrap: anywhere; padding-top: 8px; }

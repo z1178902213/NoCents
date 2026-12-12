@@ -6,7 +6,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 describe('服务器响应与安卓首次启动', () => {
   it('本地 HTML 回退页不能被当作账本列表', async () => {
     vi.stubGlobal('fetch', async () => new Response('<html>app shell</html>', { headers: { 'content-type': 'text/html' } }));
-    await expect(new RealApi().listBooks()).rejects.toThrow('简账服务器');
+    await expect(new RealApi().listBooks()).rejects.toThrow('智账服务器');
   });
 
   it('错误地址返回的 JSON 对象不能进入账本列表状态', async () => {
@@ -65,4 +65,27 @@ describe('服务器响应与安卓首次启动', () => {
     await expect(api.updateBook('book', appearance)).resolves.toEqual({ ...original, ...appearance });
     expect(storage.size).toBe(0);
   });
+});
+
+it('旧服务按地址隔离账户图标，支持恢复自动匹配与黄金升级提示', async () => {
+  const storage = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => storage.get(key) || null,
+    setItem: (key: string, value: string) => storage.set(key, value),
+    removeItem: (key: string) => storage.delete(key),
+  });
+  const original = { id: 'first', book_id: 'book', name: '卡' };
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) =>
+    url.endsWith('/gold') ? Response.json({}, { status: 404 }) : Response.json(init?.method ? original : [original]));
+  const api = new RealApi();
+  api.configure('http://old', '');
+  await api.updateAccount('book', 'first', { icon: 'icbc' });
+  expect((await api.listAccounts('book'))[0].icon).toBe('icbc');
+  api.configure('http://other', '');
+  expect((await api.listAccounts('book'))[0].icon).toBeUndefined();
+  api.configure('http://old', '');
+  await api.updateAccount('book', 'first', { icon: '' });
+  expect(storage.size).toBe(0);
+  expect(await api.listGold('book')).toEqual([]);
+  await expect(api.saveGold('book', { name: '黄金', grams: '5', icon: '' })).rejects.toThrow('更新智账服务');
 });

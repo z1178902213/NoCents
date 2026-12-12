@@ -16,6 +16,7 @@
   --nav-glass-radius: 999px;      /* 保留原有胶囊外框，不随高亮形状调整 */
   --nav-glass-inset: 8px;         /* 内侧留白，建议 6px–10px */
   --nav-glass-motion: 220ms;      /* 点击切页时长，比手势松手后的吸附更快 */
+  --nav-drop-motion: 360ms;       /* 点击时水滴拉伸、吸附和回稳的总时长 */
   --nav-swipe-motion: 380ms;      /* 手势松手后的吸附 / 回弹时长 */
   --nav-add-lift: 12px;          /* 加号上移距离；外框弧顶自动跟随，单位 px */
   --nav-active-border: .3;       /* 高亮浅灰边框强度：0–1 */
@@ -27,7 +28,6 @@
 }
 
 .main-navigation {
-  --main-position: 0;
   --main-click-duration: var(--nav-glass-motion);
   --main-swipe-duration: var(--nav-swipe-motion);
 }
@@ -40,7 +40,6 @@
   overflow-x: hidden;
   overscroll-behavior-y: contain;
   scrollbar-width: none;
-  transform: translate3d(calc((var(--page-index) - var(--main-position)) * 100%), 0, 0);
 }
 .main-page-panel::-webkit-scrollbar { display: none; }
 .main-navigation[data-moving] .main-page-panel { will-change: transform; }
@@ -83,7 +82,7 @@
 .nav-glass-outline { overflow: visible; filter: drop-shadow(0 4px 8px rgb(32 38 48 / var(--nav-glass-shadow))); }
 .nav-glass-outline path { fill: rgb(255 255 255 / .02); stroke: rgb(116 123 134 / var(--nav-shell-border)); stroke-width: 1; }
 
-/* 各标签中心的独立圆角高亮：原位置缩小，目标位置放大。 */
+/* 一条连续轮廓，在图标和中央加号下方移动。 */
 .nav-liquid {
   position: absolute;
   inset: 0;
@@ -93,7 +92,7 @@
   pointer-events: none;
   filter: drop-shadow(0 3px 5px rgb(42 49 60 / var(--nav-active-shadow)));
 }
-.nav-liquid rect { fill: rgb(var(--nav-glass-tint) / var(--nav-glass-active-opacity)); stroke: rgb(110 118 130 / var(--nav-active-border)); stroke-width: 1; }
+.nav-liquid path { fill: rgb(var(--nav-glass-tint) / var(--nav-glass-active-opacity)); stroke: rgb(110 118 130 / var(--nav-active-border)); stroke-width: 1; }
 
 /* 隐藏测量盒：让高亮尺寸支持 px、%、rem、calc()，调参时自动更新。 */
 .nav-active-size {
@@ -140,7 +139,7 @@
   }
   .nav-glass-surface::before { display: none; }
   .nav-glass-outline path { stroke: var(--line-strong); }
-  .nav-liquid rect { fill: var(--accent-soft); stroke: var(--line-strong); }
+  .nav-liquid path { fill: var(--accent-soft); stroke: var(--line-strong); }
 }
 
 @media (prefers-reduced-motion: reduce) {

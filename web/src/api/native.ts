@@ -49,7 +49,7 @@ export async function saveBlob(blob: Blob, filename: string): Promise<'shared' |
     try {
       await Share.share({
         title: filename,
-        text: '简账导出文件',
+        text: '智账导出文件',
         url: result.uri,
         dialogTitle: '保存或分享',
       });

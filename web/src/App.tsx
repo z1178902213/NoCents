@@ -1,3 +1,4 @@
+import { Companion } from './components/Companion';
 import { useEffect, useRef, useState } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
@@ -127,6 +128,7 @@ function RoutedApp() {
     <div className="route-background" data-page={backgroundRoute.current.name}>
       <MainPager current={lastMain.current} hidden={!showingMain} enabled={isMainPage(route.name)} />
       {!showingMain && <RouteView route={backgroundRoute.current}>{screen}</RouteView>}
+      <Companion />
     </div>
     {detailOpen && <RecordDetailScreen />}
     {route.name === 'books' && <BooksScreen key={route.id || 'list'} />}

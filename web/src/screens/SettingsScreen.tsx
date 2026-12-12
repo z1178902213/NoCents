@@ -1,86 +1,130 @@
-import { useId } from 'react';
-import type { ReactNode } from 'react';
-import { ChevronRight, Cloud, ScanLine } from 'lucide-react';
+import { AchievementCard } from '../components/AchievementCard';
+import { loadCompanion } from '../utils/companionPrefs';
+import { ChoiceSheet } from '../components/ChoiceField';
+import { useEffect, useId, useState } from 'react';
+import { ChevronRight } from 'lucide-react';
 import { useApp } from '../AppContext';
-import { BookBadge } from '../components/BookManager';
+import { clearImageCache, getImageCacheSize, onImageCacheSizeChange } from '../api/imageCache';
+import { Button, Sheet } from '../components/ui';
 import { displaySizes } from '../theme/displaySize';
-import { themes } from '../theme/themes';
 import { formatMoney, isPositiveAmount } from '../utils/money';
 
-function SettingsRow({ title, value, onClick, disabled, icon }: {
+function SettingsRow({ title, value, onClick, disabled }: {
   title: string;
   value?: string;
   onClick: () => void;
   disabled?: boolean;
-  icon?: ReactNode;
 }) {
   const id = useId();
   return (
     <button type="button" className="ro-settings-row" aria-label={title} aria-describedby={value ? id : undefined} onClick={onClick} disabled={disabled}>
-      {icon && <span className="ro-service-icon" aria-hidden="true">{icon}</span>}
-      <span className="ro-settings-copy"><strong>{title}</strong></span>
+      <span className="ro-settings-copy">{title}</span>
       {value && <span className="ro-settings-value" id={id}>{value}</span>}
-      <ChevronRight size={16} aria-hidden="true" />
+      <ChevronRight size={14} aria-hidden="true" />
     </button>
   );
 }
 
-export function SettingsScreen() {
-  const { book, connection, preferences, updatePreferences, notify, exitDemo, navigate } = useApp();
+function formatCacheSize(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 ** 2) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+}
+
+function ImageCacheRow({ active }: { active: boolean }) {
+  const { notify } = useApp();
+  const [bytes, setBytes] = useState<number | null>(null);
+  const [open, setOpen] = useState(false);
+  const [clearing, setClearing] = useState(false);
+
+  useEffect(() => {
+    if (!active) return;
+    let current = true;
+    const unsubscribe = onImageCacheSizeChange(size => { current = false; setBytes(size); });
+    getImageCacheSize().then(
+      value => { if (current) setBytes(value); },
+      () => { if (current) setBytes(null); },
+    );
+    return () => { current = false; unsubscribe(); };
+  }, [active]);
+
+  const clear = async () => {
+    if (clearing) return;
+    setClearing(true);
+    try {
+      await clearImageCache();
+      setBytes(0);
+      setOpen(false);
+      notify('缓存已清除', 'success');
+    } catch {
+      notify('图片缓存清除失败，请重试', 'error');
+    } finally {
+      setClearing(false);
+    }
+  };
+
+  return <>
+    <SettingsRow title="图片缓存" value={bytes === null ? '—' : bytes ? formatCacheSize(bytes) : '无缓存'}
+      disabled={bytes === 0} onClick={() => setOpen(true)} />
+    <Sheet open={open} className="cache-sheet" title={bytes ? `清除 ${formatCacheSize(bytes)} 缓存？` : '清除图片缓存？'} dismissDisabled={clearing} onClose={() => setOpen(false)}
+      footer={<div className="form-actions">
+        <Button variant="secondary" disabled={clearing} onClick={() => setOpen(false)}>取消</Button>
+        <Button loading={clearing} onClick={clear}>{clearing ? '清除中' : '清除'}</Button>
+      </div>} children={null} />
+  </>;
+}
+
+export function SettingsScreen({ active = true }: { active?: boolean }) {
+  const [sizeOpen, setSizeOpen] = useState(false);
+  const { book, connection, preferences, updatePreferences, exitDemo, navigate } = useApp();
+  const [partner, setPartner] = useState(loadCompanion);
+  useEffect(() => {
+    const refresh = () => setPartner(loadCompanion());
+    window.addEventListener('zz:companion-change', refresh);
+    return () => window.removeEventListener('zz:companion-change', refresh);
+  }, []);
   const budget = book && isPositiveAmount(book.budget) ? formatMoney(book.budget, book.currency) : '未设置';
   const connectionLabel = { online: '已连接', offline: '未连接', checking: '检查中', demo: '示例模式' }[connection];
-  const theme = themes.find(item => item.id === preferences.theme) || themes[0];
+  const bookName = book?.name || (connection === 'offline' ? '尚未连接服务器' : connection === 'checking' ? '正在读取账本' : '还没有账本');
+  const bookAction = connection === 'offline' ? '去连接' : book ? '管理账本' : '新建账本';
 
   return (
     <main className="page settings-page ro-settings-page with-bottom-nav">
-      <h1 className="visually-hidden">我的与配置</h1>
+      <h1 className="ro-settings-heading">我的</h1>
 
       {preferences.demoMode && <div className="ro-demo-notice"><span>正在查看示例账本</span><button type="button" className="ro-row-action" onClick={exitDemo}><span className="ro-pill">退出示例</span></button></div>}
 
-      <section className="ro-card ro-settings-group ro-book-settings" aria-label="账本管理">
-        <button type="button" className="ro-current-book" aria-label="账本管理" aria-describedby="settings-book-identity" onClick={() => navigate(connection === 'offline' ? 'server' : 'books')}>
-          <BookBadge book={book} />
-          <span className="ro-book-identity" id="settings-book-identity"><small>当前账本</small><strong>{book?.name || (connection === 'offline' ? '尚未连接服务器' : connection === 'checking' ? '正在读取账本' : '还没有账本')}</strong></span>
-          <span className="ro-book-action">{connection === 'offline' ? '去连接' : book ? '切换 / 新建' : '新建账本'}</span>
-        </button>
-        <SettingsRow title="月度预算" value={book ? budget : '需先选择账本'} disabled={!book} onClick={() => navigate('budget')} />
-        <SettingsRow title="分类与标签" value={book ? `${book.categories.length} 个分类 · ${book.tags.length} 个标签` : undefined} disabled={!book} onClick={() => navigate('taxonomy')} />
+      <AchievementCard active={active} />
+      <section className="ro-card ro-settings-group" aria-label="账本管理">
+        <SettingsRow title={bookName} value={bookAction} onClick={() => navigate(connection === 'offline' ? 'server' : 'books')} />
+        <SettingsRow title="月度预算" value={book ? budget : undefined} disabled={!book} onClick={() => navigate('budget')} />
+        <SettingsRow title="分类与标签" disabled={!book} onClick={() => navigate('taxonomy')} />
       </section>
 
-      <section className="ro-settings-section" aria-labelledby="settings-services">
-        <h2 id="settings-services">服务连接</h2>
-        <div className="ro-card ro-settings-group">
-          <SettingsRow title="账本同步服务器" value={connectionLabel} icon={<Cloud size={20} />} onClick={() => navigate('server')} />
-          <SettingsRow title="AI 图像识别服务" icon={<ScanLine size={20} />} onClick={() => navigate('ai')} />
-        </div>
+      <section className="ro-card ro-settings-group" aria-label="服务与数据">
+        <SettingsRow title="同步服务器" value={connectionLabel} onClick={() => navigate('server')} />
+        <SettingsRow title="AI 图片识别" onClick={() => navigate('ai')} />
+        <SettingsRow title="导入账单" disabled={!book} onClick={() => navigate('import')} />
+        <SettingsRow title="导出明细" disabled={!book} onClick={() => navigate('export')} />
+        <SettingsRow title="备份与恢复" onClick={() => navigate('backup')} />
       </section>
 
-      <section className="ro-settings-section" aria-labelledby="settings-data">
-        <h2 id="settings-data">数据管理</h2>
-        <div className="ro-card ro-settings-group">
-          <SettingsRow title="导入历史账单" value="Excel" disabled={!book} onClick={() => navigate('import')} />
-          <SettingsRow title="导出账本明细" value="Excel / CSV" disabled={!book} onClick={() => navigate('export')} />
-          <SettingsRow title="完整备份与恢复" value="所有账本" onClick={() => navigate('backup')} />
-        </div>
-      </section>
-
-      <section className="ro-settings-section" aria-labelledby="settings-preferences">
-        <h2 id="settings-preferences">应用偏好</h2>
-        <div className="ro-card ro-settings-group">
-          <SettingsRow title="每日记账提醒" onClick={() => navigate('reminder')} />
-          <label className="ro-settings-row ro-display-size">
-            <span className="ro-settings-copy"><strong>显示大小</strong></span>
-            <select className="ro-settings-select" value={preferences.displaySize} onChange={event => {
-              const option = displaySizes[event.currentTarget.selectedIndex];
-              updatePreferences({ displaySize: option.size });
-              notify(`显示大小已设为${option.label}`, 'success');
-            }}>
-              {displaySizes.map(option => <option key={option.size} value={option.size}>{option.label}</option>)}
-            </select>
-          </label>
-          <SettingsRow title="主题与外观" value={theme.name} onClick={() => navigate('theme')} />
-          <SettingsRow title="关于简账" onClick={() => navigate('about')} />
-        </div>
+      <section className="ro-card ro-settings-group" aria-label="应用偏好">
+        <ImageCacheRow active={active} />
+        <SettingsRow title="记账搭档" value={partner.enabled ? '已开启' : '已关闭'}
+          onClick={() => window.dispatchEvent(new Event('zz:partner-options'))} />
+        <SettingsRow title="每日记账提醒" onClick={() => navigate('reminder')} />
+        <SettingsRow title="显示大小" value={displaySizes.find(item => item.size === preferences.displaySize)?.label}
+          onClick={() => setSizeOpen(true)} />
+        {sizeOpen && <ChoiceSheet label="显示大小" value={String(preferences.displaySize)}
+          onClose={() => setSizeOpen(false)}
+          options={displaySizes.map(item => ({ value: String(item.size), label: item.label }))}
+          onChange={value => {
+            const option = displaySizes.find(item => String(item.size) === value);
+            if (option) updatePreferences({ displaySize: option.size });
+          }} />}
+        <SettingsRow title="主题与外观" onClick={() => navigate('theme')} />
+        <SettingsRow title="关于智账" onClick={() => navigate('about')} />
       </section>
     </main>
   );

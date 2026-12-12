@@ -1,5 +1,5 @@
-import { useId, useLayoutEffect, useRef } from 'react';
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { useId, useImperativeHandle, useLayoutEffect, useRef } from 'react';
+import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertCircle, ArrowLeft, Check, CheckCircle2, Info, LoaderCircle, X } from 'lucide-react';
 import { useApp } from '../AppContext';
@@ -76,6 +76,8 @@ export function Sheet({
   open,
   onClose,
   title,
+  headingAction,
+  dismissRef,
   children,
   footer,
   wide = false,
@@ -86,6 +88,8 @@ export function Sheet({
   open: boolean;
   onClose: () => void;
   title: string;
+  headingAction?: ReactNode;
+  dismissRef?: Ref<() => boolean>;
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
@@ -108,11 +112,11 @@ export function Sheet({
   onCloseRef.current = onClose;
   const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const translate = (y: number) => `translate3d(0, ${y}px, 0)`;
-  const offscreen = () => (panel.current?.offsetHeight || 0) + (layer.current ? parseFloat(getComputedStyle(layer.current).paddingBottom) || 0 : 0) + 56;
+  // Keep the transform on the compositor without measuring a just-mounted sheet.
+  const offscreen = 'translate3d(0, calc(100% + 56px + max(var(--popup-inset), env(safe-area-inset-bottom))), 0)';
   const stopMotion = () => {
     motion.current?.cancel();
     motion.current = null;
-    panel.current?.removeAttribute('data-animating');
   };
   const animatePanel = (from: string, to: string, duration: number, easing: string, finish?: () => void) => {
     const element = panel.current;
@@ -120,12 +124,11 @@ export function Sheet({
     if (!element) { finish?.(); return; }
     element.style.removeProperty('transform');
     if (reducedMotion() || !element.animate) { finish?.(); return; }
-    element.setAttribute('data-animating', '');
     const animation = element.animate([{ transform: from }, { transform: to }], { duration, easing, fill: closing.current ? 'forwards' : 'none' });
     motion.current = animation;
     animation.onfinish = () => {
       if (motion.current !== animation) return;
-      if (!closing.current) { motion.current = null; element.removeAttribute('data-animating'); }
+      if (!closing.current) motion.current = null;
       finish?.();
     };
   };
@@ -135,15 +138,15 @@ export function Sheet({
     const from = getComputedStyle(element).transform;
     layer.current?.removeAttribute('data-dragging');
     backdrop.current?.style.removeProperty('--popup-drag-scrim');
-    animatePanel(from, 'none', 240, 'cubic-bezier(.18,.85,.25,1.15)');
+    animatePanel(from, translate(0), 240, 'cubic-bezier(.18,.85,.25,1.15)');
   };
   const closeRef = useRef<() => boolean>(() => false);
+  useImperativeHandle(dismissRef, () => () => closeRef.current(), []);
   closeRef.current = () => {
     if (dismissDisabled || closing.current || beforeDismiss?.() === false) return false;
     const element = panel.current;
     if (!element || reducedMotion() || !element.animate) { onCloseRef.current(); return true; }
     const from = getComputedStyle(element).transform;
-    const destination = translate(offscreen());
     closing.current = true;
     layer.current?.removeAttribute('data-dragging');
     layer.current?.setAttribute('data-closing', '');
@@ -158,7 +161,7 @@ export function Sheet({
       closeTimer.current = null;
       onCloseRef.current();
     };
-    animatePanel(from, destination, 220, 'cubic-bezier(.4,0,.6,1)', complete);
+    animatePanel(from, offscreen, 220, 'cubic-bezier(.4,0,.6,1)', complete);
     closeTimer.current = setTimeout(complete, 280);
     return true;
   };
@@ -170,11 +173,25 @@ export function Sheet({
     sheetStack.push(titleId);
     updateSheetInteraction();
     const isTopmost = () => sheetStack[sheetStack.length - 1] === titleId;
-    if (!panel.current?.contains(document.activeElement)) panel.current?.focus({ preventScroll: true });
     const element = panel.current;
+    let focusFrame = 0;
     let unbindDrag: (() => void) | undefined;
     if (element) {
-      animatePanel(translate(offscreen()), 'none', 270, 'cubic-bezier(.2,.8,.2,1)');
+      // A gentler initial slope keeps a tall receipt from jumping through the first frames.
+      animatePanel(offscreen, translate(0), 270, 'cubic-bezier(.25,.45,.28,1)');
+      const focusPanel = () => {
+        if (isTopmost() && !closing.current && !element.contains(document.activeElement)) {
+          element.focus({ preventScroll: true });
+        }
+      };
+      // Focusing a freshly mounted receipt forces WebView to synchronously lay
+      // out the entire sheet. Let it paint once, without delaying keyboard use.
+      if (element.matches('.awards-sheet') && motion.current && !trigger?.matches(':focus-visible')) {
+        // Reserve the slide for the compositor. Ignore an interrupted animation.
+        void motion.current.finished.then(focusPanel, () => {});
+      } else if (element.classList.contains('ledger-detail') && motion.current && !trigger?.matches(':focus-visible')) {
+        focusFrame = requestAnimationFrame(() => { focusFrame = requestAnimationFrame(focusPanel); });
+      } else focusPanel();
       unbindDrag = bindPopupDrag(element, {
         direction: 1,
         canStart: () => isTopmost() && dragEnabled.current && !closing.current,
@@ -225,13 +242,14 @@ export function Sheet({
       }
     };
     const onNativeBack = (event: Event) => {
-      if (!isTopmost()) return;
+      if (!isTopmost() || document.querySelector('.help-layer')) return;
       event.preventDefault();
       closeRef.current();
     };
     window.addEventListener('keydown', onKey);
     window.addEventListener('jianzhang:back', onNativeBack);
     return () => {
+      if (focusFrame) cancelAnimationFrame(focusFrame);
       unbindDrag?.();
       stopMotion();
       if (closeTimer.current !== null) clearTimeout(closeTimer.current);
@@ -256,6 +274,7 @@ export function Sheet({
         <div className="sheet-handle" aria-hidden />
         <div className="sheet-heading">
           <h2 id={titleId}>{title}</h2>
+          {headingAction}
         </div>
         <div className="sheet-body">{children}</div>
         {footer && <div className="sheet-footer">{footer}</div>}
@@ -265,12 +284,12 @@ export function Sheet({
   );
 }
 
-export function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: ReactNode }) {
+export function Field({ label, error, children }: { label: string; error?: string; children: ReactNode }) {
   return (
     <label className="field">
       <span className="field-label">{label}</span>
       {children}
-      {error ? <span className="field-error">{error}</span> : hint ? <span className="field-hint">{hint}</span> : null}
+      {error && <span className="field-error">{error}</span>}
     </label>
   );
 }
@@ -308,12 +327,11 @@ export function InlineNotice({ tone = 'neutral', children }: { tone?: 'neutral' 
   return <div className={`inline-notice notice-${tone}`}>{children}</div>;
 }
 
-export function EmptyState({ icon, title, action, children }: { icon?: ReactNode; title: string; action?: ReactNode; children?: ReactNode }) {
+export function EmptyState({ icon, title, action }: { icon?: ReactNode; title: string; action?: ReactNode }) {
   return (
     <div className="empty-state">
       {icon && <div className="empty-icon">{icon}</div>}
       <strong>{title}</strong>
-      {children && <p>{children}</p>}
       {action}
     </div>
   );
@@ -325,9 +343,9 @@ export function ToastViewport() {
   const Icon = toast.tone === 'success' ? CheckCircle2 : toast.tone === 'error' ? AlertCircle : Info;
   return (
     <div className={`toast toast-${toast.tone}`} role={toast.tone === 'error' ? 'alert' : 'status'} aria-atomic="true" key={toast.id}>
-      <Icon size={24} aria-hidden />
+      <Icon size={20} strokeWidth={2.2} aria-hidden />
       <span className="toast-message">{toast.text}</span>
-      <IconButton label="关闭消息" onClick={dismissToast}><X size={21} /></IconButton>
+      <IconButton label="关闭消息" onClick={dismissToast}><X size={17} /></IconButton>
     </div>
   );
 }

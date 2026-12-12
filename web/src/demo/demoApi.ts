@@ -1,7 +1,11 @@
+import { isLoan } from '../utils/advanceSummary';
+import { flowTitle } from '../utils/recordForm';
 import type { BusinessApi } from '../api/client';
 import type {
   Account,
   AccountRecord,
+  AdvanceInput,
+  RepaymentInput,
   Book,
   BookCreate,
   BookPatch,
@@ -205,6 +209,7 @@ export class DemoApi implements BusinessApi {
       id: `demo-${newId()}`,
       book_id: bookId,
       name: input.name || '新账户',
+      icon: input.icon || '',
       type: input.type || 'cash',
       currency: input.currency || 'CNY',
       opening_balance: input.opening_balance || '0',
@@ -247,7 +252,7 @@ export class DemoApi implements BusinessApi {
     if (!data.books.some((item) => item.id === bookId)) throw new Error('账本不存在');
     const created: AccountRecord[] = [];
     for (const input of records) {
-      if (!input.title.trim()) throw new Error('请填写名称');
+      if (!flowTitle(input)) throw new Error('请填写名称');
       if (compareAmounts(input.amount || '0', '0') <= 0) throw new Error('请填写有效金额');
       if (input.type === 'transfer' && (!input.account_id || !input.to_account_id || input.account_id === input.to_account_id)) {
         throw new Error('转账需要两个不同账户');
@@ -260,6 +265,30 @@ export class DemoApi implements BusinessApi {
         }
       }
       const record: AccountRecord = { ...clone(input), id: input.id || `demo-${newId()}`, book_id: bookId };
+      if (input.fund_flow) {
+        const loan = isLoan(input);
+        const kind = loan ? 'payable' : 'receivable';
+        const paid = input.fund_flow === 'borrow_spend';
+        if (!paid && !data.accounts.some(a => a.id === input.account_id && a.book_id === bookId &&
+          a.currency === input.currency && a.type !== 'receivable' && a.type !== 'payable')) throw new Error('请选择收付款账户');
+        let system = data.accounts.find(a => a.book_id === bookId && a.type === kind && a.currency === input.currency);
+        if (!system) {
+          system = { id: newId(), type:kind, name: loan ? '借款' : '垫付', book_id: bookId, currency: input.currency,
+            opening_balance:'0', balance:'0', credit_limit:'0', available_credit:'0' };
+          data.accounts.push(system);
+        }
+        record.title = flowTitle(input);
+        record.advance_party = input.advance_party?.trim() || '';
+        if (!paid) {
+          record.type = 'transfer';
+          record.meal_kcal = null;
+          record.to_account_id = loan ? input.account_id : system.id;
+          record.to_amount = input.amount;
+          record.advance_original_items = record.items;
+          record.items = [];
+        }
+        if (loan) record.account_id = system.id;
+      }
       data.records.push(record);
       created.push(record);
     }
@@ -274,8 +303,61 @@ export class DemoApi implements BusinessApi {
     this.save(data);
     return clone(record);
   }
+  async createAdvance(bookId: string, input: AdvanceInput) {
+    const data = this.read();
+    const account = data.accounts.find(a => a.book_id === bookId && a.id === input.account_id && a.type !== 'receivable' && a.type !== 'payable');
+    const original = data.records.find(r => r.id === input.record_id && r.book_id === bookId);
+    const duplicate = data.records.find(r => r.id === input.id && r.book_id === bookId && r.advance_party != null);
+    if (duplicate) return clone(duplicate);
+    if (!account || (input.record_id && original?.type !== 'expense')) throw new Error('请核对垫付信息');
+    if (original && data.records.some(r => r.refund_of === original.id)) throw new Error('请先处理关联退款');
+    const own = input.personal_amount || '0';
+    const amount = subtractAmounts(input.amount, own);
+    if (compareAmounts(own, '0') < 0 || compareAmounts(amount, '0') <= 0) throw new Error('请核对金额');
+    let target = data.accounts.find(a => a.book_id === bookId && a.type === 'receivable' && a.currency === account.currency);
+    if (!target) {
+      target = { ...account, id: newId(), type: 'receivable', name: '垫付待收', balance: '0', opening_balance: '0', credit_limit: '0' };
+      data.accounts.push(target);
+    }
+    const record: AccountRecord = { id: original?.id || input.id, book_id: bookId, type: 'transfer',
+      title: input.title, amount, currency: account.currency, date: original?.date || input.date, tags: original?.tags || [], merchant: original?.merchant,
+      account_id: account.id, to_account_id: target.id, advance_party: input.party, images: original?.images || input.images || [],
+      note: original?.note || input.note, source_id: original?.source_id };
+    if (original) data.records.splice(data.records.indexOf(original), 1);
+    data.records.push(record);
+    if (compareAmounts(own, '0') > 0) data.records.push({ ...record, type: 'expense', id: newId(), amount: own,
+      category_id: input.category_id || original?.category_id, to_account_id: null, advance_party: null, source_id: null });
+    if (original?.items?.length) record.advance_original_items = original.items;
+    this.save(data);
+    return clone(record);
+  }
+  async repayAdvance(bookId: string, advanceId: string, input: RepaymentInput) {
+    const data = this.read();
+    const advance = data.records.find(r => r.id === advanceId && r.book_id === bookId && r.advance_party != null);
+    const existing = data.records.find(r => r.id === input.id && r.advance_id === advanceId && r.book_id === bookId);
+    if (existing) return clone(existing);
+    if (!advance || !data.accounts.some(a => a.book_id === bookId && a.id === input.account_id &&
+        a.type !== 'receivable' && a.type !== 'payable' && a.currency === advance.currency)) throw new Error('请核对收款账户');
+    const paid = sumAmounts(data.records.filter(r => r.advance_id === advanceId).map(r => r.amount));
+    if (compareAmounts(input.amount, '0') <= 0 || compareAmounts(input.amount, subtractAmounts(advance.amount, paid)) > 0) throw new Error('请核对收回金额');
+    const record: AccountRecord = { ...input, type: 'transfer', book_id: bookId, title: (isLoan(advance) ? '还款 · ' : '收回 · ') + advance.title, tags: [],
+      fund_flow: isLoan(advance) ? 'repay' : undefined,
+      account_id: isLoan(advance) ? input.account_id : advance.to_account_id,
+      to_account_id: isLoan(advance) ? advance.account_id : input.account_id, advance_id: advance.id,
+      images: input.images || [], currency: advance.currency };
+    data.records.push(record);
+    this.save(data);
+    return clone(record);
+  }
   async deleteRecord(bookId: string, recordId: string) {
     const data = this.read();
+    if (data.records.some(r => r.book_id === bookId && r.advance_id === recordId)) throw new Error('请先删除关联收回记录');
+    const source = data.records.find(row => row.id === recordId && row.book_id === bookId)?.source_id;
+    if (source) {
+      for (const task of data.tasks) {
+        if (task.book_id === bookId) task.result = task.result.filter(row => row.source_id !== source);
+      }
+    }
     data.records = data.records.filter((item) => !(item.id === recordId && item.book_id === bookId));
     this.save(data);
     return { ok: true as const };

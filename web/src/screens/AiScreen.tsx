@@ -1,3 +1,4 @@
+import { ChoiceField } from '../components/ChoiceField';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { ChevronDown, ExternalLink, Eye, EyeOff, ListRestart, Route, ServerCog } from 'lucide-react';
@@ -201,23 +202,27 @@ function AiSettingsForm({ embedded, api }: { embedded: boolean; api: RealApi }) 
       {settings.ai_provider === 'direct' ? (
         <Field label="兼容接口地址" ><input value={settings.ai_base_url} onChange={(event) => update('ai_base_url', event.target.value)} placeholder="https://api.example.com/v1" inputMode="url" autoCapitalize="none" /></Field>
       ) : !bundled && (
-        <Field label="Magpie 地址" hint="填写简账服务器能访问的网关地址。"><input value={settings.magpie_url} onChange={(event) => update('magpie_url', event.target.value)} placeholder="http://服务器地址:3425" inputMode="url" autoCapitalize="none" /></Field>
+        <Field label="Magpie 地址"><input value={settings.magpie_url} onChange={(event) => update('magpie_url', event.target.value)} placeholder="http://服务器地址:3425" inputMode="url" autoCapitalize="none" /></Field>
       )}
-      {!bundled && <Field label={settings.ai_key_set ? '模型密钥 · 已配置' : '模型密钥'} hint="可选，留空保留现有密钥"><div className="password-input"><input type={showKey ? 'text' : 'password'} value={settings.ai_api_key} onChange={(event) => update('ai_api_key', event.target.value)} placeholder={settings.ai_key_set ? '留空保持不变' : '输入 API Key'} autoComplete="off" /><IconButton label={showKey ? '隐藏密钥' : '显示密钥'} onClick={() => setShowKey((value) => !value)}>{showKey ? <EyeOff size={20} /> : <Eye size={20} />}</IconButton></div></Field>}
+      {!bundled && <Field label={settings.ai_key_set ? '模型密钥 · 已配置' : '模型密钥'}><div className="password-input"><input type={showKey ? 'text' : 'password'} value={settings.ai_api_key} onChange={(event) => update('ai_api_key', event.target.value)} placeholder={settings.ai_key_set ? '留空保持不变' : '输入 API Key'} autoComplete="off" /><IconButton label={showKey ? '隐藏密钥' : '显示密钥'} onClick={() => setShowKey((value) => !value)}>{showKey ? <EyeOff size={20} /> : <Eye size={20} />}</IconButton></div></Field>}
       {!bundled && settings.ai_key_set && <label className="check-line"><input type="checkbox" checked={clearKey} onChange={(event) => setClearKey(event.target.checked)} />保存时清除已配置密钥</label>}
-      <Field label="识别模型"><select name="ai_model" value={customModel ? customOption : settings.ai_model ? 'model:' + settings.ai_model : ''} onChange={event => {
-        const value = event.target.value;
-        setCustomModel(value === customOption);
-        if (value !== customOption) update('ai_model', value.slice(6));
-      }}>
-        <option value="" disabled>选择模型</option>
-        {missingModel && <option value={'model:' + settings.ai_model}>{settings.ai_model}</option>}
-        {modelList.map(model => <option key={model} value={'model:' + model}>{model}</option>)}
-        <option value={customOption}>手动输入型号…</option>
-      </select></Field>
+      <Field label="识别模型">
+        <ChoiceField label="识别模型" name="ai_model"
+          value={customModel ? customOption : settings.ai_model ? 'model:' + settings.ai_model : ''}
+          onChange={value => {
+            setCustomModel(value === customOption);
+            if (value !== customOption) update('ai_model', value.slice(6));
+          }}
+          options={[
+            { value: '', label: '选择模型', disabled: true },
+            ...(missingModel && settings.ai_model ? [{ value: 'model:' + settings.ai_model, label: settings.ai_model }] : []),
+            ...modelList.map(model => ({ value: 'model:' + model, label: model })),
+            { value: customOption, label: '手动输入型号…' },
+          ]} />
+      </Field>
       {customModel && <Field label="自定义型号"><input name="custom_model" value={settings.ai_model} onChange={event => update('ai_model', event.target.value)} autoCapitalize="none" spellCheck={false} placeholder="输入模型 ID" /></Field>}
       {modelError ? <InlineNotice tone="error"><span role="alert">{modelError}</span></InlineNotice>
-        : !customModel && models !== null && !readingModels && (missingModel || models.length === 0) && <InlineNotice tone="warning"><span role="status">{missingModel ? '当前型号未出现在可用模型中，已保留选择。' : '暂无可用模型。'}</span></InlineNotice>}
+        : !customModel && models !== null && !readingModels && (missingModel || models.length === 0) && <InlineNotice tone="warning"><span role="status">{missingModel ? '当前型号不在列表中' : '暂无可用模型'}</span></InlineNotice>}
       <Button className={embedded ? 'ro-model-list-button' : undefined} variant="secondary" icon={<ListRestart size={19} />} loading={readingModels} onClick={loadModels}>
         {readingModels ? '正在读取模型' : connectionChanged ? '保存连接并读取模型' : models === null && !modelError ? '读取模型列表' : '刷新模型列表'}
       </Button>
@@ -235,8 +240,8 @@ function AiSettingsForm({ embedded, api }: { embedded: boolean; api: RealApi }) 
     <section className={embedded ? 'ro-card ro-advanced-card' : 'card advanced-card'}>
       <button type="button" className="advanced-heading" aria-expanded={advanced} onClick={() => setAdvanced((value) => !value)}><span><ServerCog size={22} /><strong>Magpie 高级管理</strong></span><ChevronDown size={21} className={advanced ? 'rotate' : ''} /></button>
       {advanced && <fieldset className="entry-fieldset advanced-body" disabled={saving}>
-        {!bundled && <Field label={settings.magpie_admin_key_set ? '管理密钥（已配置）' : '管理密钥'} hint="用于管理路由，留空保留现有密钥"><div className="password-input"><input type={showAdminKey ? 'text' : 'password'} value={settings.magpie_admin_key || ''} onChange={(event) => update('magpie_admin_key', event.target.value)} autoComplete="off" /><IconButton label={showAdminKey ? '隐藏管理密钥' : '显示管理密钥'} onClick={() => setShowAdminKey((value) => !value)}>{showAdminKey ? <EyeOff size={20} /> : <Eye size={20} />}</IconButton></div></Field>}
-        <Field label="WorkBuddy Agent ID" hint="可选，留空时自动检测"><input value={settings.magpie_workbuddy_agent || ''} onChange={(event) => update('magpie_workbuddy_agent', event.target.value)} autoCapitalize="none" /></Field>
+        {!bundled && <Field label={settings.magpie_admin_key_set ? '管理密钥（已配置）' : '管理密钥'}><div className="password-input"><input type={showAdminKey ? 'text' : 'password'} value={settings.magpie_admin_key || ''} onChange={(event) => update('magpie_admin_key', event.target.value)} autoComplete="off" /><IconButton label={showAdminKey ? '隐藏管理密钥' : '显示管理密钥'} onClick={() => setShowAdminKey((value) => !value)}>{showAdminKey ? <EyeOff size={20} /> : <Eye size={20} />}</IconButton></div></Field>}
+        <Field label="WorkBuddy Agent ID"><input value={settings.magpie_workbuddy_agent || ''} onChange={(event) => update('magpie_workbuddy_agent', event.target.value)} autoCapitalize="none" /></Field>
         <Button variant="secondary" icon={<Route size={20} />} onClick={() => navigate('magpie')}>状态、路由与 WorkBuddy 授权</Button>
       </fieldset>}
     </section>

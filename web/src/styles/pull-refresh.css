@@ -1,0 +1,29 @@
+.pull-refresh {
+  position: absolute;
+  z-index: 4;
+  top: env(safe-area-inset-top);
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--muted);
+  background: var(--card);
+  box-shadow: 0 2px 8px rgb(0 0 0 / .12);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate3d(-50%, calc(var(--pull-distance, 0px) - 42px), 0);
+  transition: transform 180ms ease-out, opacity 150ms ease-out;
+}
+.pull-refresh[data-pulling] { transition: none; opacity: .8; }
+.pull-refresh[data-pulling] svg { transform: rotate(var(--pull-angle, 0deg)); }
+.pull-refresh:is([data-ready], [data-busy]) { opacity: 1; color: var(--accent); }
+.pull-refresh[data-busy] svg { animation: pull-spin .8s linear infinite; }
+@keyframes pull-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .pull-refresh { transition: none; }
+  .pull-refresh[data-busy] svg { animation: none; }
+  .pull-refresh[data-pulling] svg { transform: none; }
+}

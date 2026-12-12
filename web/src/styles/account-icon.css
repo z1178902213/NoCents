@@ -1,0 +1,13 @@
+.account-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  vertical-align: middle;
+  border-radius: 50%;
+  line-height: 0;
+}
+
+.account-icon > svg {
+  display: block;
+  flex: none;
+}

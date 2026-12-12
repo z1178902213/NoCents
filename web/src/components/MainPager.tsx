@@ -1,14 +1,21 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { RouteView, useApp } from '../AppContext';
 import type { MainPage } from '../types';
-import { mainPages, swipeDestination, motionMilliseconds, highlightWeights, blendHighlightWeights } from '../utils/mainNavigation';
+import { mainPages, swipeDestination, motionMilliseconds } from '../utils/mainNavigation';
+import { draggedDrop, movingDrop, restingDrop, type Droplet } from '../utils/navDroplet';
 import { HomeScreen } from '../screens/HomeScreen';
 import { ReportScreen } from '../screens/ReportScreen';
 import { AccountsScreen } from '../screens/AccountsScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
 import { BottomNav, type BottomNavHandle } from './BottomNav';
+import { PullToRefresh } from './PullToRefresh';
 
-const screens = { report: <ReportScreen />, accounts: <AccountsScreen />, settings: <SettingsScreen /> };
+const screens = { report: <ReportScreen />, accounts: <AccountsScreen /> };
+const PageContent = memo(function PageContent({ page, active }: { page: MainPage; active: boolean }) {
+  return <RouteView route={{ name: page }}>
+    {page === 'home' ? <HomeScreen active={active} /> : page === 'settings' ? <SettingsScreen active={active} /> : screens[page]}
+  </RouteView>;
+});
 const clamp = (n: number) => Math.max(0, Math.min(3, n));
 type Gesture = { id: number; x: number; y: number; lastX: number; lastTime: number; velocity: number; index: number; axis: 'pending' | 'x' | 'y' };
 
@@ -18,51 +25,59 @@ export function MainPager({ current, hidden, enabled }: { current: MainPage; hid
   const [visited, setVisited] = useState(() => new Set([index]));
   const root = useRef<HTMLDivElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
+  const panels = useRef<(HTMLDivElement | null)[]>([]);
   const nav = useRef<BottomNavHandle>(null);
   const position = useRef(index);
-  const tail = useRef(index);
-  const weights = useRef(highlightWeights(index));
+  const drop = useRef(restingDrop(index));
   const frame = useRef(0);
-  const followFrame = useRef(0);
   const gesture = useRef<Gesture | null>(null);
   const mode = useRef<'click' | 'swipe'>('click');
   const blockClickUntil = useRef(0);
   const latest = useRef({ index, enabled, hidden, navigate });
   latest.current = { index, enabled, hidden, navigate };
 
-  const paint = (head: number, trailing: number, selection = highlightWeights(head)) => {
-    position.current = head;
-    tail.current = trailing;
-    weights.current = selection;
-    root.current?.style.setProperty('--main-position', String(head));
-    nav.current?.setProgress(head, trailing, selection);
+  const paint = (page: number, shape: Droplet) => {
+    // Keep per-frame changes on the four transforms, off the shared CSS
+    // variables inherited by every row of every mounted page.
+    if (position.current !== page) panels.current.forEach((panel, i) => {
+      if (panel) panel.style.transform = `translate3d(${(i - page) * 100}%, 0, 0)`;
+    });
+    position.current = page;
+    drop.current = shape;
+    nav.current?.setProgress(shape);
   };
   const stop = () => {
     cancelAnimationFrame(frame.current); frame.current = 0;
-    cancelAnimationFrame(followFrame.current); followFrame.current = 0;
   };
   const animateTo = (target: number, kind: 'click' | 'swipe') => {
     stop();
     const element = root.current;
     if (!element) return;
-    const duration = motionMilliseconds(getComputedStyle(element).getPropertyValue(kind === 'click' ? '--main-click-duration' : '--main-swipe-duration'), kind === 'click' ? 220 : 380);
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches || Math.abs(position.current - target) < .001 || duration === 0) {
-      paint(target, target);
+    const style = getComputedStyle(element);
+    const click = kind === 'click';
+    const duration = motionMilliseconds(style.getPropertyValue(click ? '--main-click-duration' : '--main-swipe-duration'), click ? 220 : 380);
+    const start = position.current;
+    const initialDrop = drop.current;
+    const distance = Math.abs(start - target);
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || distance < .001 || duration === 0) {
+      paint(target, restingDrop(target));
       element.removeAttribute('data-moving');
       return;
     }
-    const start = position.current;
-    const startWeights = weights.current.slice();
-    const started = performance.now();
+    // Page motion stays unchanged. Let the droplet finish settling independently.
+    const dropDuration = click
+      ? motionMilliseconds(style.getPropertyValue('--nav-drop-motion'), 360) * (1 + .08 * Math.max(0, distance - 1))
+      : duration * (.65 + .35 * distance);
+    let started: number | undefined;
     element.dataset.moving = kind;
     const tick = (now: number) => {
-      const t = Math.max(0, Math.min(1, (now - started) / duration));
-      // Damped arrival; the trailing lobe catches up after the leading lobe.
-      const ease = 1 - Math.pow(1 - t, 3);
-      const head = clamp(start + (target - start) * ease);
-      const trailing = t === 1 ? target : tail.current + (head - tail.current) * (kind === 'click' ? .34 : .24);
-      paint(head, trailing, kind === 'click' ? blendHighlightWeights(startWeights, target, ease) : highlightWeights(head));
-      if (t < 1) frame.current = requestAnimationFrame(tick);
+      // Mounting a chart on a first visit must not consume the first stretch.
+      started ??= now;
+      const elapsed = now - started;
+      const t = Math.min(1, elapsed / duration);
+      const page = target + (start - target) * (1 - t) ** 3;
+      paint(page, movingDrop(initialDrop, target, dropDuration ? elapsed / dropDuration : 1));
+      if (elapsed < Math.max(duration, dropDuration)) frame.current = requestAnimationFrame(tick);
       else { frame.current = 0; element.removeAttribute('data-moving'); }
     };
     frame.current = requestAnimationFrame(tick);
@@ -75,7 +90,7 @@ export function MainPager({ current, hidden, enabled }: { current: MainPage; hid
       return next.size === previous.size ? previous : next;
     });
     gesture.current = null;
-    if (hidden) { stop(); paint(index, index); }
+    if (hidden) { stop(); paint(index, restingDrop(index)); }
     else animateTo(index, mode.current);
     mode.current = 'click';
   }, [index, hidden]);
@@ -95,11 +110,11 @@ export function MainPager({ current, hidden, enabled }: { current: MainPage; hid
     };
     const start = (event: TouchEvent) => {
       const state = latest.current;
-      if (!state.enabled || state.hidden || event.touches.length !== 1 || frame.current || blocked(event.target)) return;
+      if (!state.enabled || state.hidden || event.touches.length !== 1 ||
+        (frame.current && position.current !== state.index) || blocked(event.target)) return;
       blockClickUntil.current = 0;
       const touch = event.touches[0];
       gesture.current = { id: touch.identifier, x: touch.clientX, y: touch.clientY, lastX: touch.clientX, lastTime: performance.now(), velocity: 0, index: state.index, axis: 'pending' };
-      setVisited(previous => new Set([...previous, Math.max(0, state.index - 1), Math.min(3, state.index + 1)]));
     };
     const move = (event: TouchEvent) => {
       const g = gesture.current;
@@ -108,7 +123,17 @@ export function MainPager({ current, hidden, enabled }: { current: MainPage; hid
       const touch = event.touches[0];
       if (touch.identifier !== g.id) return;
       const dx = touch.clientX - g.x, dy = touch.clientY - g.y;
-      if (g.axis === 'pending' && Math.max(Math.abs(dx), Math.abs(dy)) > 9) g.axis = Math.abs(dx) > Math.abs(dy) * 1.25 ? 'x' : 'y';
+      if (g.axis === 'pending' && Math.max(Math.abs(dx), Math.abs(dy)) > 9) {
+        g.axis = Math.abs(dx) > Math.abs(dy) * 1.25 ? 'x' : 'y';
+        // A tap on a receipt should not mount the analytics screen or fetch its summary.
+        if (g.axis === 'x') {
+          stop();
+          setVisited(previous => {
+            const neighbors = [clamp(g.index - 1), clamp(g.index + 1)];
+            return neighbors.every(i => previous.has(i)) ? previous : new Set([...previous, ...neighbors]);
+          });
+        }
+      }
       if (g.axis !== 'x') return;
       if (event.cancelable) event.preventDefault();
       const now = performance.now();
@@ -119,17 +144,8 @@ export function MainPager({ current, hidden, enabled }: { current: MainPage; hid
       const head = clamp(g.index - dx / element.clientWidth);
       // Never move more than one page within a single gesture.
       const limited = Math.max(g.index - 1, Math.min(g.index + 1, head));
-      paint(limited, tail.current + (limited - tail.current) * .32);
-      if (!followFrame.current) {
-        const follow = () => {
-          followFrame.current = 0;
-          if (gesture.current?.axis !== 'x') return;
-          const lag = position.current - tail.current;
-          paint(position.current, Math.abs(lag) < .001 ? position.current : tail.current + lag * .22);
-          if (Math.abs(lag) >= .001) followFrame.current = requestAnimationFrame(follow);
-        };
-        followFrame.current = requestAnimationFrame(follow);
-      }
+      paint(limited, matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? restingDrop(limited) : draggedDrop(g.index, limited));
     };
     const finish = (event: TouchEvent) => {
       const g = gesture.current;
@@ -163,9 +179,11 @@ export function MainPager({ current, hidden, enabled }: { current: MainPage; hid
   return <div ref={root} className="main-navigation" hidden={hidden}>
     <div ref={viewport} className="main-page-viewport">
       {mainPages.map((page, i) => <div key={page} className="main-page-panel" data-main-page={page}
-        inert={i !== index} aria-hidden={i !== index} style={{ '--page-index': i } as CSSProperties}>
-        {visited.has(i) && <RouteView route={{ name: page }}>{page === 'home' ? <HomeScreen active={enabled && !hidden && i === index} /> : screens[page]}</RouteView>}
+        ref={node => { panels.current[i] = node; }} inert={i !== index} aria-hidden={i !== index}
+        style={{ transform: `translate3d(${(i - position.current) * 100}%, 0, 0)` }}>
+        {visited.has(i) && <PageContent page={page} active={!hidden && i === index} />}
       </div>)}
+      <PullToRefresh viewport={viewport} current={current} enabled={enabled && !hidden} />
     </div>
     <BottomNav ref={nav} current={current} />
   </div>;

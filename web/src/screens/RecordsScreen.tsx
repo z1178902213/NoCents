@@ -1,3 +1,6 @@
+import { ChoiceField } from '../components/ChoiceField';
+import { DatePicker } from '../components/DatePicker';
+import { resolveAccountIcon } from '../utils/accountIcons';
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, ChevronLeft, Search, SearchX, X } from 'lucide-react';
 import { useApp } from '../AppContext';
@@ -73,9 +76,25 @@ export function RecordsScreen() {
         </label>
         <div className="ro-type-filters" role="group" aria-label="记录类型">{recordTypes.map(item => <button type="button" key={item.value} aria-pressed={(query.type || '') === item.value} className={(query.type || '') === item.value ? 'selected' : ''} onClick={() => setQuery(previous => ({ ...previous, type: item.value ? item.value as RecordType : undefined }))}>{item.label}</button>)}</div>
         <div className="ro-inline-filters">
-          <select aria-label="账户筛选" value={query.account_id || ''} onChange={event => setQuery(previous => ({ ...previous, account_id: event.target.value || undefined }))}><option value="">全部账户</option>{accounts.map(account => <option value={account.id} key={account.id}>{account.name}</option>)}<option value="unassigned">未指定账户</option></select>
-          <select aria-label="分类筛选" value={query.category_id || ''} onChange={event => setQuery(previous => ({ ...previous, category_id: event.target.value || undefined }))}><option value="">全部分类</option>{book?.categories.map(category => <option value={category.id} key={category.id}>{category.name}</option>)}<option value="other">其他</option>{query.category_id && query.category_id !== 'other' && !book?.categories.some(category => category.id === query.category_id) && <option value={query.category_id}>历史分类</option>}</select>
-          <select aria-label="标签筛选" value={query.tag || ''} onChange={event => setQuery(previous => ({ ...previous, tag: event.target.value || undefined }))}><option value="">全部标签</option>{tagOptions.map(tag => <option value={tag} key={tag}>{tag}</option>)}</select>
+          <ChoiceField label="账户" value={query.account_id || ''}
+            onChange={value => setQuery(previous => ({ ...previous, account_id: value || undefined }))}
+            options={[
+              { value: '', label: '全部账户' },
+              ...accounts.map(account => ({ value: account.id, label: account.name, icon: resolveAccountIcon(account) })),
+              { value: 'unassigned', label: '未指定账户' },
+            ]} />
+          <ChoiceField label="分类" value={query.category_id || ''}
+            onChange={value => setQuery(previous => ({ ...previous, category_id: value || undefined }))}
+            options={[
+              { value: '', label: '全部分类' },
+              ...(book?.categories || []).map(category => ({ value: category.id, label: category.name })),
+              ...(!book?.categories.some(category => category.id === 'other') ? [{ value: 'other', label: '其他' }] : []),
+              ...(query.category_id && query.category_id !== 'other' && !book?.categories.some(category => category.id === query.category_id)
+                ? [{ value: query.category_id, label: '历史分类' }] : []),
+            ]} />
+          <ChoiceField label="标签" value={query.tag || ''}
+            onChange={value => setQuery(previous => ({ ...previous, tag: value || undefined }))}
+            options={[{ value: '', label: '全部标签' }, ...tagOptions.map(tag => ({ value: tag, label: tag }))]} />
         </div>
       </section>
       <div className="ro-records-content">
@@ -87,8 +106,8 @@ export function RecordsScreen() {
         </section>)}</div> : loading ? <LoadingBlock /> : connection !== 'offline' && <div className="ro-card"><EmptyState icon={<SearchX size={24} />} title={records.length ? '暂无符合筛选条件的流水' : '还没有入账记录'} action={records.length ? <Button size="small" variant="secondary" onClick={clear}>重置筛选</Button> : <Button size="small" onClick={() => navigate('home')}>去记一笔</Button>} /></div>}
       </div>
       <Sheet open={draftRange !== null} onClose={() => setDraftRange(null)} title="选择日期范围" footer={<Button size="large" disabled={datesInvalid} onClick={applyDates}>查看 {previewCount} 笔记录</Button>}>
-        <Field label="开始日期"><input type="date" value={draftRange?.start || ''} onChange={event => setDraftRange({ ...draftRange, start: event.target.value || undefined })} /></Field>
-        <Field label="结束日期"><input type="date" value={draftRange?.end || ''} onChange={event => setDraftRange({ ...draftRange, end: event.target.value || undefined })} /></Field>
+        <Field label="开始日期"><DatePicker clearable label="开始日期" value={draftRange?.start || ''} onChange={date => setDraftRange({ ...draftRange, start: date || undefined })} /></Field>
+        <Field label="结束日期"><DatePicker clearable label="结束日期" value={draftRange?.end || ''} onChange={date => setDraftRange({ ...draftRange, end: date || undefined })} /></Field>
         {datesInvalid && <InlineNotice tone="error">开始日期不能晚于结束日期</InlineNotice>}
         <Button variant="ghost" onClick={() => setDraftRange({})}>清除日期范围</Button>
       </Sheet>

@@ -1,7 +1,7 @@
 import type { DisplaySize } from './theme/displaySize';
 
 export type RecordType = 'expense' | 'income' | 'transfer' | 'refund';
-export type AccountType = 'cash' | 'bank' | 'wallet' | 'credit' | 'asset';
+export type AccountType = 'cash' | 'bank' | 'wallet' | 'credit' | 'asset' | 'receivable' | 'payable';
 
 export interface Category {
   id: string;
@@ -32,7 +32,35 @@ export interface Book extends BookAppearance {
   appearance_local?: boolean;
 }
 
+export interface GoldInput {
+  name: string;
+  icon: string;
+  grams: string;
+}
+
+export interface GoldDay {
+  date: string;
+  grams: string;
+  price: string | null;
+  balance: string | null;
+  profit: string | null;
+  stale: boolean;
+}
+
+export interface GoldAccount extends GoldInput {
+  id: string;
+  book_id: string;
+  balance: string | null;
+  price: string | null;
+  source_day: string | null;
+  fetched_at: string | null;
+  stale: boolean;
+  today_profit: string | null;
+  history: GoldDay[];
+}
+
 export interface Account {
+  icon?: string;
   id: string;
   book_id: string;
   name: string;
@@ -52,6 +80,8 @@ export interface RecordItem {
 }
 
 export interface RecordInput {
+  fund_flow?: 'advance' | 'borrow' | 'borrow_spend' | 'repay' | null;
+  advance_party?: string | null;
   id?: string;
   type: RecordType;
   title: string;
@@ -69,9 +99,29 @@ export interface RecordInput {
   note?: string;
   refund_of?: string | null;
   source_id?: string | null;
+  meal_kcal?: number | null;
+}
+
+export interface RepaymentInput {
+  id: string;
+  account_id: string;
+  amount: string;
+  date: string;
+  note?: string;
+  images?: string[];
+}
+
+export interface AdvanceInput extends RepaymentInput {
+  title: string;
+  party: string;
+  personal_amount?: string;
+  category_id?: string | null;
+  record_id?: string;
 }
 
 export interface AccountRecord extends RecordInput {
+  advance_original_items?: RecordItem[];
+  advance_id?: string | null;
   id: string;
   book_id: string;
 }

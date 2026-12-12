@@ -15,20 +15,6 @@ export function navSlot(position: number) {
   return position <= 1 ? position : position < 2 ? 1 + (position - 1) * 2 : position + 1;
 }
 
-export function highlightWeights(position: number) {
-  const value = Math.max(0, Math.min(3, position));
-  const left = Math.floor(value), right = Math.min(3, left + 1), fraction = value - left;
-  const weights = [0, 0, 0, 0];
-  weights[left] += 1 - fraction;
-  weights[right] += fraction;
-  return weights;
-}
-
-export function blendHighlightWeights(start: number[], target: number, progress: number) {
-  const t = Math.max(0, Math.min(1, progress));
-  return start.map((weight, i) => weight * (1 - t) + (i === target ? t : 0));
-}
-
 // CSS minifiers can rewrite 220ms as .22s, including custom properties.
 export function motionMilliseconds(value: string, fallback: number) {
   const time = value.trim();

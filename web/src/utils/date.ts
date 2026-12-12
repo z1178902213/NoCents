@@ -39,7 +39,18 @@ export function shiftMonth(month: string, delta: number): string {
   return `${shifted.getFullYear()}-${pad(shifted.getMonth() + 1)}`;
 }
 
-export function periodRange(period: PeriodKey, anchor = todayISO(), custom?: Required<DateRange>): DateRange {
+/** Include every currency and record type. Empty and future-only books start today. */
+export function bookStartDate(records: readonly { book_id: string; date: string }[], bookId: string, today = todayISO()): string {
+  let first = today;
+  for (const record of records) {
+    if (record.book_id !== bookId) continue;
+    const day = record.date.slice(0, 10);
+    if (day && day < first) first = day;
+  }
+  return first;
+}
+
+export function periodRange(period: PeriodKey, anchor = todayISO(), custom?: Required<DateRange>, bookStart = anchor): Required<DateRange> {
   const date = fromISODate(anchor);
   const year = date.getFullYear();
   const month = date.getMonth();
@@ -71,9 +82,9 @@ export function periodRange(period: PeriodKey, anchor = todayISO(), custom?: Req
     case 'year':
       return { start: `${year}-01-01`, end: `${year}-12-31` };
     case 'custom':
-      return custom || {};
+      return custom ?? { start: anchor, end: anchor };
     case 'all':
-      return {};
+      return { start: bookStart, end: anchor };
   }
 }
 

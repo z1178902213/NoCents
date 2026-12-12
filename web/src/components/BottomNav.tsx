@@ -2,7 +2,7 @@ import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState } fr
 import { ChartNoAxesColumnIncreasing, CreditCard, House, Plus, UserRound } from 'lucide-react';
 import { useApp } from '../AppContext';
 import type { MainPage } from '../types';
-import { navSlot, highlightWeights } from '../utils/mainNavigation';
+import { dropletPath, restingDrop, type Droplet } from '../utils/navDroplet';
 
 const items = [
   { id: 'home' as const, label: '概览', icon: House },
@@ -11,39 +11,21 @@ const items = [
   { id: 'settings' as const, label: '我的', icon: UserRound },
 ];
 
-export interface BottomNavHandle { setProgress: (head: number, tail: number, weights?: number[]) => void }
+export interface BottomNavHandle { setProgress: (drop: Droplet) => void }
 
 export const BottomNav = forwardRef<BottomNavHandle, { current: MainPage }>(function BottomNav({ current }, ref) {
   const { navigate, book, loading, startRecognition } = useApp();
   const images = useRef<HTMLInputElement>(null);
   const element = useRef<HTMLElement>(null);
   const surface = useRef<HTMLSpanElement>(null);
-  const highlights = useRef<(SVGRectElement | null)[]>([]);
+  const highlight = useRef<SVGPathElement>(null);
   const activeSize = useRef<HTMLSpanElement>(null);
-  const lastPaint = useRef('');
-  const progress = useRef({ head: items.findIndex(item => item.id === current), tail: items.findIndex(item => item.id === current), weights: highlightWeights(items.findIndex(item => item.id === current)) });
+  const progress = useRef(restingDrop(items.findIndex(item => item.id === current)));
   const dimensions = useRef({ width: 360, height: 64, inset: 8, activeRadius: 16, activeWidth: 66.8, activeHeight: 46 });
   const [outline, setOutline] = useState({ path: '', width: 360, height: 76 });
-  const paint = (head: number, tail: number, weights = highlightWeights(head)) => {
-    progress.current = { head, tail, weights };
-    const { width, height, inset, activeRadius, activeWidth, activeHeight } = dimensions.current;
-    const geometryKey = [head, width, height, inset, activeRadius, activeWidth, activeHeight, ...weights].join(':');
-    if (geometryKey === lastPaint.current) return;
-    lastPaint.current = geometryKey;
-    const slot = (width - inset * 2) / 5;
-    const radius = Math.min(activeRadius, activeWidth / 2, activeHeight / 2);
-    highlights.current.forEach((rect, i) => {
-      if (!rect) return;
-      const scale = Math.max(0, Math.min(1, weights[i] || 0));
-      const center = inset + (navSlot(i) + .5) * slot;
-      rect.setAttribute('x', String(-activeWidth / 2)); rect.setAttribute('y', String(-activeHeight / 2));
-      rect.setAttribute('width', String(activeWidth)); rect.setAttribute('height', String(activeHeight));
-      rect.setAttribute('rx', String(radius)); rect.setAttribute('ry', String(radius));
-      rect.setAttribute('transform', `translate(${center} ${height / 2}) scale(${scale})`);
-      rect.setAttribute('data-scale', String(scale));
-      rect.setAttribute('visibility', scale > .0001 ? 'visible' : 'hidden');
-    });
-    element.current?.style.setProperty('--nav-progress', String(head));
+  const paint = (drop: Droplet) => {
+    progress.current = drop;
+    highlight.current?.setAttribute('d', dropletPath(drop, dimensions.current));
   };
   useImperativeHandle(ref, () => ({ setProgress: paint }), []);
   useLayoutEffect(() => {
@@ -72,7 +54,7 @@ export const BottomNav = forwardRef<BottomNavHandle, { current: MainPage }>(func
         A ${r} ${r} 0 0 1 ${r + 1} ${top} Z`;
       surface.current!.style.clipPath = `path('${path.replace(/\s+/g, ' ')}')`;
       setOutline({ path, width, height: height + rise });
-      paint(progress.current.head, progress.current.tail, progress.current.weights);
+      paint(progress.current);
     };
     const observer = new ResizeObserver(measure);
     observer.observe(nav); observer.observe(surface.current);
@@ -88,9 +70,9 @@ export const BottomNav = forwardRef<BottomNavHandle, { current: MainPage }>(func
         <svg className="nav-glass-outline" viewBox={`0 0 ${outline.width} ${outline.height}`} preserveAspectRatio="none" aria-hidden="true" focusable="false">
           <path d={outline.path} />
         </svg>
-        <svg className="nav-liquid" aria-hidden="true" focusable="false">{items.map((item, i) =>
-          <rect key={item.id} ref={node => { highlights.current[i] = node; }} visibility="hidden" data-highlight={item.id} />
-        )}</svg>
+        <svg className="nav-liquid" aria-hidden="true" focusable="false">
+          <path ref={highlight} />
+        </svg>
         {items.map((item, index) => {
           const Icon = item.icon;
           return (

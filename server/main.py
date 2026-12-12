@@ -17,7 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import ai, backup, excel
+from . import advances, ai, backup, companion, excel, gold
 from .ai import AIWorker
 from .config import get_data_dir, get_settings, update_settings
 from .db import get_connection, init_db, utc_now
@@ -46,7 +46,7 @@ from .models import (
 )
 from .money import ZERO, decimal_value, money_text, normalize_date
 
-VERSION = "1.0.8"
+VERSION = "1.1.0"
 DEFAULT_CATEGORIES = [
     {"id": "food", "name": "餐饮", "icon": "utensils", "color": "#F59E0B", "parent_id": None},
     {"id": "transport", "name": "交通", "icon": "bus", "color": "#3B82F6", "parent_id": None},
@@ -224,8 +224,8 @@ def create_account(book_id: str, payload: AccountCreate):
         book = require_book(connection, book_id)
         currency = normalize_currency(payload.currency or book["currency"])
         connection.execute(
-            "INSERT INTO accounts (id,book_id,name,type,currency,opening_balance,credit_limit,created_at) VALUES (?,?,?,?,?,?,?,?)",
-            (account_id, book_id, name, payload.type, currency, money_text(opening), money_text(limit), utc_now()),
+            "INSERT INTO accounts (id,book_id,name,type,currency,opening_balance,credit_limit,created_at,icon) VALUES (?,?,?,?,?,?,?,?,?)",
+            (account_id, book_id, name, payload.type, currency, money_text(opening), money_text(limit), utc_now(), payload.icon),
         )
         connection.commit()
         return next(row for row in accounts_with_balances(connection, book_id) if row["id"] == account_id)
@@ -235,11 +235,14 @@ def create_account(book_id: str, payload: AccountCreate):
 def patch_account(book_id: str, account_id: str, payload: AccountPatch):
     changes = payload.model_dump(exclude_unset=True)
     with get_connection() as connection:
+        connection.execute("BEGIN IMMEDIATE")
         require_book(connection, book_id)
         row = connection.execute("SELECT * FROM accounts WHERE id=? AND book_id=?", (account_id, book_id)).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="账户不存在")
-        values = {key: row[key] for key in ("name", "type", "currency", "opening_balance", "credit_limit")}
+        if row["type"] in ("receivable", "payable"):
+            raise bad_request("往来账户不能编辑")
+        values = {key: row[key] for key in ("name", "type", "currency", "opening_balance", "credit_limit", "icon")}
         values.update({key: value for key, value in changes.items() if value is not None})
         values["name"] = values["name"].strip()
         if not values["name"]:
@@ -257,8 +260,8 @@ def patch_account(book_id: str, account_id: str, payload: AccountPatch):
         if limit < ZERO:
             raise bad_request("信用额度不能为负数")
         connection.execute(
-            "UPDATE accounts SET name=?,type=?,currency=?,opening_balance=?,credit_limit=? WHERE id=? AND book_id=?",
-            (values["name"], values["type"], values["currency"], money_text(opening), money_text(limit), account_id, book_id),
+            "UPDATE accounts SET name=?,type=?,currency=?,opening_balance=?,credit_limit=?,icon=? WHERE id=? AND book_id=?",
+            (values["name"], values["type"], values["currency"], money_text(opening), money_text(limit), values["icon"], account_id, book_id),
         )
         connection.commit()
         return next(item for item in accounts_with_balances(connection, book_id) if item["id"] == account_id)
@@ -267,10 +270,13 @@ def patch_account(book_id: str, account_id: str, payload: AccountPatch):
 @router.delete("/books/{book_id}/accounts/{account_id}")
 def delete_account(book_id: str, account_id: str):
     with get_connection() as connection:
+        connection.execute("BEGIN IMMEDIATE")
         require_book(connection, book_id)
-        row = connection.execute("SELECT 1 FROM accounts WHERE id=? AND book_id=?", (account_id, book_id)).fetchone()
+        row = connection.execute("SELECT type FROM accounts WHERE id=? AND book_id=?", (account_id, book_id)).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="账户不存在")
+        if row["type"] in ("receivable", "payable"):
+            raise bad_request("往来账户不能删除")
         used = connection.execute(
             "SELECT COUNT(*) AS count FROM records WHERE book_id=? AND (account_id=? OR to_account_id=?)",
             (book_id, account_id, account_id),
@@ -312,6 +318,7 @@ def get_records(
         )
 
 
+@router.post("/books/{book_id}/fund-records")
 @router.post("/books/{book_id}/records")
 def create_record(book_id: str, payload: RecordInput):
     with get_connection() as connection:
@@ -319,6 +326,7 @@ def create_record(book_id: str, payload: RecordInput):
         return results[0]
 
 
+@router.post("/books/{book_id}/fund-records/batch")
 @router.post("/books/{book_id}/records/batch")
 def create_record_batch(book_id: str, payload: BatchInput):
     with get_connection() as connection:
@@ -364,9 +372,12 @@ async def lifespan(app: FastAPI):
     init_db()
     app.state.ai_worker = AIWorker()
     app.state.ai_worker.recover()
+    app.state.gold_worker = gold.GoldWorker()
+    app.state.gold_worker.start()
     try:
         yield
     finally:
+        app.state.gold_worker.shutdown()
         app.state.ai_worker.shutdown()
 
 
@@ -396,10 +407,15 @@ def create_app() -> FastAPI:
 
     @application.exception_handler(RequestValidationError)
     async def validation_error(request: Request, error: RequestValidationError):
+        if request.url.path == "/api/ai/companion":
+            return JSONResponse(status_code=422, content={"detail": "请检查对话内容、长度和角色设置"})
         return JSONResponse(status_code=422, content={"detail": "请求参数无效，请检查必填字段和十进制金额字符串"})
 
     application.include_router(router, prefix="/api")
+    application.include_router(advances.router, prefix="/api")
+    application.include_router(gold.router, prefix="/api")
     application.include_router(ai.router, prefix="/api")
+    application.include_router(companion.router, prefix="/api")
     application.include_router(excel.router, prefix="/api")
     application.include_router(backup.router, prefix="/api")
     from .magpie_web import router as magpie_web_router

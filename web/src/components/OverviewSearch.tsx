@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, Search, X } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import { useApp } from '../AppContext';
 import type { RecordType } from '../types';
 import { searchOverviewRecords } from '../utils/records';
@@ -119,7 +119,7 @@ export function OverviewSearch({ active }: { active: boolean }) {
     panel.setAttribute('data-morphing', '');
     const morph = panel.animate([
       { transform: start },
-      { transform: 'none' },
+      { transform: 'translate3d(0, 0, 0)' },
     ], { duration: 280, easing: 'cubic-bezier(.2, .8, .2, 1)' });
     const reveal = body.animate([
       { opacity: 0 },
@@ -176,7 +176,7 @@ export function OverviewSearch({ active }: { active: boolean }) {
         const shape = getComputedStyle(panel).transform;
         panel.style.removeProperty('transform');
         if (!panel.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { panel.removeAttribute('data-dragging'); return; }
-        const bounce = panel.animate([{ transform: shape }, { transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.18,.85,.25,1.15)' });
+        const bounce = panel.animate([{ transform: shape }, { transform: 'translate3d(0, 0, 0)' }], { duration: 240, easing: 'cubic-bezier(.18,.85,.25,1.15)' });
         animations.current = [bounce];
         bounce.onfinish = () => {
           if (!animations.current.includes(bounce)) return;
@@ -208,7 +208,7 @@ export function OverviewSearch({ active }: { active: boolean }) {
     navigate('record', id);
   };
 
-  const unavailable = connection === 'offline' ? '连接服务器后搜索账目' : !book ? '请先选择账本' : '';
+  const unavailable = connection === 'offline' ? '服务器未连接' : !book ? '未选择账本' : '';
 
   return <>
     <IconButton label="搜索账目" data-no-page-swipe aria-haspopup="dialog" aria-expanded={open} aria-controls={dialogId} onClick={event => show(event.currentTarget)}>
@@ -224,26 +224,26 @@ export function OverviewSearch({ active }: { active: boolean }) {
       }}>
       <span ref={circle} className="overview-search-morph-surface overview-search-morph-circle" aria-hidden="true" />
       <span ref={rectangle} className="overview-search-morph-surface overview-search-morph-rectangle" aria-hidden="true" />
-      <div ref={ghost} className="overview-search-morph-ghost" aria-hidden="true"><Search size={19} /><span>搜索名称、商家、备注或标签</span></div>
+      <div ref={ghost} className="overview-search-morph-ghost" aria-hidden="true"><Search size={19} /><span>搜索账目</span></div>
       <div className="overview-search-content" ref={content}>
       <div className="overview-search-controls">
         <div className="overview-search-field">
           <Search size={19} aria-hidden />
           <input ref={input} type="search" value={query} onChange={event => setQuery(event.target.value)}
-            placeholder="搜索名称、商家、备注或标签" aria-label="搜索关键词" autoComplete="off" enterKeyHint="search"
+            placeholder="搜索账目" aria-label="搜索关键词" autoComplete="off" enterKeyHint="search"
             onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.blur(); } }} />
           {query && <button type="button" className="overview-search-clear" aria-label="清空关键词" onClick={() => { setQuery(''); input.current?.focus(); }}><X size={17} aria-hidden /></button>}
         </div>
-        <div className="overview-search-filter">
-          <select aria-label="筛选账目类型" value={type} onChange={event => setType(event.target.value as RecordType | '')}>
-            {types.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-          </select>
-          <ChevronDown size={14} aria-hidden />
+        <div className="overview-search-filter" role="group" aria-label="筛选账目类型">
+          {types.map(option => <button key={option.value} type="button" aria-label={option.label}
+            aria-pressed={option.value === type} onClick={() => setType(option.value)}>
+            {option.value === 'transfer' ? '转账' : option.value ? option.label : '全部'}
+          </button>)}
         </div>
         <span className="overview-search-count" role="status" aria-live="polite">{searching && !loading && !unavailable ? `${results.length} 笔` : ''}</span>
       </div>
       {unavailable || loading || searching ? <div className="overview-search-results" aria-label="搜索结果">
-        {unavailable || loading || !results.length ? <p className="overview-search-message">{unavailable || (loading ? '正在读取账目…' : '没有匹配的账目，试试其他关键词')}</p>
+        {unavailable || loading || !results.length ? <p className="overview-search-message">{unavailable || (loading ? '搜索中…' : '无匹配账目')}</p>
           : results.map(record => <RecordRow key={record.id} record={record} compact onOpen={() => openRecord(record.id)} />)}
       </div> : null}
       </div>

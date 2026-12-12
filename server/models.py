@@ -1,8 +1,11 @@
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+
+MAX_MEAL_KCAL = 10_000
+MealKcal = Annotated[int, Field(strict=True, gt=0, le=MAX_MEAL_KCAL)]
 
 
 class InputModel(BaseModel):
@@ -37,6 +40,7 @@ class BookPatch(InputModel):
 
 
 class AccountCreate(InputModel):
+    icon: str = Field(default="", pattern=r"^[a-zA-Z0-9_-]{0,64}$")
     name: str
     type: Literal["cash", "bank", "wallet", "credit", "asset"] = "cash"
     currency: str | None = None
@@ -45,6 +49,7 @@ class AccountCreate(InputModel):
 
 
 class AccountPatch(InputModel):
+    icon: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_-]{0,64}$")
     name: str | None = None
     type: Literal["cash", "bank", "wallet", "credit", "asset"] | None = None
     currency: str | None = None
@@ -60,6 +65,9 @@ class Item(InputModel):
 
 
 class RecordInput(InputModel):
+    fund_flow: Literal["advance", "borrow", "borrow_spend"] | None = None
+    advance_party: str | None = Field(default=None, max_length=128)
+    meal_kcal: MealKcal | None = None
     id: str | None = None
     type: Literal["expense", "income", "transfer", "refund"] = "expense"
     title: str
@@ -77,9 +85,11 @@ class RecordInput(InputModel):
     note: str = ""
     refund_of: str | None = None
     source_id: str | None = None
+    merged_source_ids: list[str] = Field(default_factory=list)
 
 
 class RecordPatch(InputModel):
+    meal_kcal: MealKcal | None = None
     type: Literal["expense", "income", "transfer", "refund"] | None = None
     title: str | None = None
     amount: str | None = None

@@ -1,6 +1,11 @@
+import { acquireImage, imageCacheGeneration, type ImageHandle } from './imageCache';
 import type {
   Account,
   AccountRecord,
+  AdvanceInput,
+  RepaymentInput,
+  GoldAccount,
+  GoldInput,
   AiSettings,
   Book,
   BookAppearance,
@@ -20,23 +25,28 @@ import type {
 } from '../types';
 
 export interface BusinessApi {
-  listBooks(): Promise<Book[]>;
+  createAdvance(bookId: string, input: AdvanceInput): Promise<AccountRecord>;
+  repayAdvance(bookId: string, advanceId: string, input: RepaymentInput): Promise<AccountRecord>;
+  listBooks(signal?: AbortSignal): Promise<Book[]>;
   createBook(input: BookCreate): Promise<Book>;
   updateBook(id: string, input: BookPatch): Promise<Book>;
   deleteBook(id: string): Promise<{ ok: true }>;
-  listAccounts(bookId: string): Promise<Account[]>;
+  listGold?(bookId: string, signal?: AbortSignal): Promise<GoldAccount[]>;
+  saveGold?(bookId: string, input: GoldInput, id?: string): Promise<{ id: string }>;
+  deleteGold?(bookId: string, id: string): Promise<{ ok: true }>;
+  listAccounts(bookId: string, signal?: AbortSignal): Promise<Account[]>;
   createAccount(bookId: string, input: Partial<Account>): Promise<Account>;
   updateAccount(bookId: string, accountId: string, input: Partial<Account>): Promise<Account>;
   deleteAccount(bookId: string, accountId: string): Promise<{ ok: true }>;
-  listRecords(bookId: string, query?: RecordQuery): Promise<AccountRecord[]>;
+  listRecords(bookId: string, query?: RecordQuery, signal?: AbortSignal): Promise<AccountRecord[]>;
   createRecord(bookId: string, input: RecordInput): Promise<AccountRecord>;
   batchRecords(bookId: string, records: RecordInput[]): Promise<AccountRecord[]>;
   updateRecord(bookId: string, recordId: string, input: Partial<RecordInput>): Promise<AccountRecord>;
   deleteRecord(bookId: string, recordId: string): Promise<{ ok: true }>;
-  getSummary(bookId: string, start?: string, end?: string): Promise<Summary>;
+  getSummary(bookId: string, start?: string, end?: string, signal?: AbortSignal): Promise<Summary>;
   upload(bookId: string, files: File[]): Promise<{ images: string[] }>;
   recognize(bookId: string, files: File[], note: string, images?: string[]): Promise<RecognitionTask>;
-  listTasks(bookId: string): Promise<RecognitionTask[]>;
+  listTasks(bookId: string, signal?: AbortSignal): Promise<RecognitionTask[]>;
   getTask(bookId: string, taskId: string): Promise<RecognitionTask>;
   retryTask(bookId: string, taskId: string): Promise<RecognitionTask>;
 }
@@ -94,21 +104,35 @@ export class RealApi implements BusinessApi {
       } catch {
         // Keep the HTTP fallback message.
       }
+      if (path.includes('/fund-records') && [404,405].includes(response.status)) message = '请更新记账服务后再记垫付或借款';
       throw new ApiError(message, response.status);
     }
     if (response.status === 204) return undefined as T;
     const contentType = response.headers.get('content-type') || '';
     if (binaryResponse && !contentType.includes('text/html')) return response.blob() as Promise<T>;
-    if (!contentType.includes('application/json')) throw new ApiError('请先连接正确的简账服务器');
+    if (!contentType.includes('application/json')) throw new ApiError('请先连接正确的智账服务器');
     return response.json() as Promise<T>;
   }
 
+  companion(input: {
+    message: string; tone: string; role: 'female' | 'male'; nickname: string; instructions: string;
+    context: string; history: { role: 'user' | 'assistant'; content: string }[];
+  }, signal: AbortSignal) {
+    return this.request<{ reply: string }>('/ai/companion', { method: 'POST', body: JSON.stringify(input), signal });
+  }
+
+  createAdvance(bookId: string, input: AdvanceInput) {
+    return this.request<AccountRecord>(`/books/${bookId}/advances`, { method: 'POST', body: JSON.stringify(input) });
+  }
+  repayAdvance(bookId: string, advanceId: string, input: RepaymentInput) {
+    return this.request<AccountRecord>(`/books/${bookId}/advances/${advanceId}/repayments`, { method: 'POST', body: JSON.stringify(input) });
+  }
   health() {
     return this.request<{ status: string; version: string }>('/health');
   }
-  async listBooks() {
+  async listBooks(signal?: AbortSignal) {
     const server = this.server;
-    const books = await this.request<Book[]>('/books');
+    const books = await this.request<Book[]>('/books', { signal });
     if (!Array.isArray(books)) throw new ApiError('服务器未返回账本列表，请检查地址');
     return books.map(book => this.mergeBookAppearance(server, book));
   }
@@ -135,7 +159,7 @@ export class RealApi implements BusinessApi {
       }
       if (saved && (!supported || (!book.description && book.icon === 'book' && !book.cover_image))) return { ...book, ...saved, appearance_local: true };
     } catch {
-      if (!supported && changed) throw new ApiError('账本名称已保存，但本机空间不足，无法保存外观与描述');
+      if (!supported && changed) throw new ApiError('账本名称已保存，但本机空间不足，无法保存账本外观');
     }
     return book;
   }
@@ -153,28 +177,78 @@ export class RealApi implements BusinessApi {
     try { localStorage.removeItem(this.appearanceKey(server, id)); } catch { /* Storage may be disabled. */ }
     return result;
   }
-  listAccounts(bookId: string) {
-    return this.request<Account[]>(`/books/${bookId}/accounts`);
+  async listGold(bookId: string, signal?: AbortSignal) {
+    try {
+      return await this.request<GoldAccount[]>(`/books/${bookId}/gold`, { signal });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return [];
+      throw error;
+    }
   }
-  createAccount(bookId: string, input: Partial<Account>) {
-    return this.request<Account>(`/books/${bookId}/accounts`, { method: 'POST', body: JSON.stringify(input) });
+  async saveGold(bookId: string, input: GoldInput, id?: string) {
+    try {
+      return await this.request<{ id: string }>(`/books/${bookId}/gold${id ? '/' + id : ''}`, {
+        method: id ? 'PUT' : 'POST', body: JSON.stringify(input),
+      });
+    } catch (error) {
+      if (!id && error instanceof ApiError && error.status === 404) throw new ApiError('请先更新智账服务以使用黄金账户');
+      throw error;
+    }
   }
-  updateAccount(bookId: string, accountId: string, input: Partial<Account>) {
-    return this.request<Account>(`/books/${bookId}/accounts/${accountId}`, { method: 'PATCH', body: JSON.stringify(input) });
+  deleteGold(bookId: string, id: string) {
+    return this.request<{ ok: true }>(`/books/${bookId}/gold/${id}`, { method: 'DELETE' });
   }
-  deleteAccount(bookId: string, accountId: string) {
-    return this.request<{ ok: true }>(`/books/${bookId}/accounts/${accountId}`, { method: 'DELETE' });
+  private iconKey(server: string, bookId: string, id: string) {
+    return `jianzhang:account-icon:${encodeURIComponent(server)}:${bookId}:${id}`;
   }
-  listRecords(bookId: string, query: RecordQuery = {}) {
+  private mergeIcon(server: string, account: Account, icon?: string) {
+    const key = this.iconKey(server, account.book_id, account.id);
+    try {
+      if (icon !== undefined) {
+        if ('icon' in account || !icon) localStorage.removeItem(key);
+        else localStorage.setItem(key, icon);
+      }
+      const saved = !account.icon && localStorage.getItem(key);
+      if (saved) return { ...account, icon: saved };
+    } catch {
+      if (!('icon' in account) && icon) throw new ApiError('账户已保存，本机无法保存图标');
+    }
+    return account;
+  }
+  async listAccounts(bookId: string, signal?: AbortSignal) {
+    const server = this.server;
+    const accounts = await this.request<Account[]>(`/books/${bookId}/accounts`, { signal });
+    return accounts.map(account => this.mergeIcon(server, account));
+  }
+  async createAccount(bookId: string, input: Partial<Account>) {
+    const server = this.server;
+    const account = await this.request<Account>(`/books/${bookId}/accounts`, { method: 'POST', body: JSON.stringify(input) });
+    return this.mergeIcon(server, account, input.icon);
+  }
+  async updateAccount(bookId: string, accountId: string, input: Partial<Account>) {
+    const server = this.server;
+    const account = await this.request<Account>(`/books/${bookId}/accounts/${accountId}`, { method: 'PATCH', body: JSON.stringify(input) });
+    return this.mergeIcon(server, account, input.icon);
+  }
+  async deleteAccount(bookId: string, accountId: string) {
+    const key = this.iconKey(this.server, bookId, accountId);
+    const result = await this.request<{ ok: true }>(`/books/${bookId}/accounts/${accountId}`, { method: 'DELETE' });
+    try { localStorage.removeItem(key); } catch { /* Storage may be disabled. */ }
+    return result;
+  }
+  listRecords(bookId: string, query: RecordQuery = {}, signal?: AbortSignal) {
     const params = new URLSearchParams();
     Object.entries(query).forEach(([key, value]) => value && params.set(key, value));
-    return this.request<AccountRecord[]>(`/books/${bookId}/records${params.toString() ? `?${params}` : ''}`);
+    return this.request<AccountRecord[]>(`/books/${bookId}/records${params.toString() ? `?${params}` : ''}`, { signal });
   }
   createRecord(bookId: string, input: RecordInput) {
-    return this.request<AccountRecord>(`/books/${bookId}/records`, { method: 'POST', body: JSON.stringify(input) });
+    // Older servers silently ignore unrecognized fields. Never send these as ordinary expenses.
+    const route = input.fund_flow ? 'fund-records' : 'records';
+    return this.request<AccountRecord>(`/books/${bookId}/${route}`, { method: 'POST', body: JSON.stringify(input) });
   }
   batchRecords(bookId: string, records: RecordInput[]) {
-    return this.request<AccountRecord[]>(`/books/${bookId}/records/batch`, {
+    const route = records.some(row => row.fund_flow) ? 'fund-records' : 'records';
+    return this.request<AccountRecord[]>(`/books/${bookId}/${route}/batch`, {
       method: 'POST',
       body: JSON.stringify({ records }),
     });
@@ -188,26 +262,41 @@ export class RealApi implements BusinessApi {
   deleteRecord(bookId: string, recordId: string) {
     return this.request<{ ok: true }>(`/books/${bookId}/records/${recordId}`, { method: 'DELETE' });
   }
-  getSummary(bookId: string, start?: string, end?: string) {
+  getSummary(bookId: string, start?: string, end?: string, signal?: AbortSignal) {
     const params = new URLSearchParams();
     if (start) params.set('start', start);
     if (end) params.set('end', end);
-    return this.request<Summary>(`/books/${bookId}/summary${params.toString() ? `?${params}` : ''}`);
+    return this.request<Summary>(`/books/${bookId}/summary${params.toString() ? `?${params}` : ''}`, { signal });
+  }
+  private async sendImages<T extends { images: string[] }>(path: string, data: FormData, files: File[], existing: string[] = []) {
+    const server = this.server;
+    const key = this.accessKey;
+    const cacheGeneration = imageCacheGeneration();
+    const result = await this.request<T>(path, { method: 'POST', body: data }, false);
+    // The server stores files verbatim in multipart order, after any reused sources.
+    if (files.length && cacheGeneration === imageCacheGeneration() && server === this.server && key === this.accessKey &&
+        result.images.length === existing.length + files.length && existing.every((src, i) => result.images[i] === src)) {
+      files.forEach((file, i) => {
+        void this.openImage(result.images[existing.length + i], false, file)
+          .then(handle => handle.release()).catch(() => undefined);
+      });
+    }
+    return result;
   }
   upload(bookId: string, files: File[]) {
     const data = new FormData();
     files.forEach((file) => data.append('files', file));
-    return this.request<{ images: string[] }>(`/books/${bookId}/uploads`, { method: 'POST', body: data }, false);
+    return this.sendImages(`/books/${bookId}/uploads`, data, files);
   }
   recognize(bookId: string, files: File[], note: string, images: string[] = []) {
     const data = new FormData();
     files.forEach((file) => data.append('files', file));
     data.append('note', note);
     data.append('images', JSON.stringify(images));
-    return this.request<RecognitionTask>(`/books/${bookId}/recognize`, { method: 'POST', body: data }, false);
+    return this.sendImages<RecognitionTask>(`/books/${bookId}/recognize`, data, files, images);
   }
-  listTasks(bookId: string) {
-    return this.request<RecognitionTask[]>(`/books/${bookId}/tasks`);
+  listTasks(bookId: string, signal?: AbortSignal) {
+    return this.request<RecognitionTask[]>(`/books/${bookId}/tasks`, { signal });
   }
   getTask(bookId: string, taskId: string) {
     return this.request<RecognitionTask>(`/books/${bookId}/tasks/${taskId}`);
@@ -278,13 +367,20 @@ export class RealApi implements BusinessApi {
     return `${this.server}${image.startsWith('/') ? image : `/${image}`}`;
   }
 
-  async imageBlob(image: string): Promise<string> {
-    if (this.accessKey && image.startsWith('/api/files/')) {
-      const response = await fetch(this.imageUrl(image), { headers: this.headers(false) });
-      if (!response.ok) throw new ApiError('图片加载失败', response.status);
-      return URL.createObjectURL(await response.blob());
+  async openImage(image: string, fullSize = false, uploaded?: File): Promise<ImageHandle> {
+    const url = this.imageUrl(image);
+    if (!image.startsWith('/api/files/')) {
+      // Local draft URLs are owned by their creator. Never forward credentials to external images.
+      return { url, release() {}, invalidate() {} };
     }
-    return this.imageUrl(image);
+    const headers = this.headers(false);
+    return acquireImage(JSON.stringify([url, this.accessKey]), fullSize, async () => {
+      if (uploaded) return uploaded;
+      const response = await fetch(url, { headers, cache: 'no-store' });
+      const type = response.headers.get('content-type') || '';
+      if (!response.ok || /text\/html|application\/json/i.test(type)) throw new ApiError('图片加载失败', response.status);
+      return response.blob();
+    });
   }
 
   restoreBackup(file: File) {

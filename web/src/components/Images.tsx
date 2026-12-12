@@ -2,35 +2,58 @@ import { useCallback, useEffect, useRef, useState, type TouchEvent } from 'react
 import { ChevronLeft, ChevronRight, Expand, ImageOff, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { useApp } from '../AppContext';
 import { realApi } from '../api/client';
+import { onImageCacheCleared, type ImageHandle } from '../api/imageCache';
 import { IconButton, Sheet } from './ui';
 
-export function SmartImage({ src, alt, className = '', readablePortrait = false, onFailure }: { src: string; alt: string; className?: string; readablePortrait?: boolean; onFailure?: () => void }) {
+export function SmartImage({ src, alt, className = '', readablePortrait = false, fullSize = false, lazy = false, onFailure }: {
+  src: string; alt: string; className?: string; readablePortrait?: boolean; fullSize?: boolean; lazy?: boolean; onFailure?: () => void;
+}) {
   const { preferences } = useApp();
-  const [url, setUrl] = useState('');
+  const placeholder = useRef<HTMLSpanElement>(null);
+  const [image, setImage] = useState<ImageHandle>();
   const [failed, setFailed] = useState(false);
-  const [longImageUrl, setLongImageUrl] = useState('');
+  const [cleared, setCleared] = useState(0);
+  useEffect(() => {
+    if (src.startsWith('/api/files/')) return onImageCacheCleared(() => {
+      // Release mounted thumbnails, but only fetch again when the page is visible.
+      setImage(undefined);
+      setFailed(false);
+      setCleared(value => value + 1);
+    });
+  }, [src]);
   useEffect(() => {
     let active = true;
-    let generated = '';
+    let handle: ImageHandle | undefined;
     setFailed(false);
-    setUrl('');
-    realApi
-      .imageBlob(src)
-      .then((result) => {
-        // Local draft URLs belong to the draft; only revoke URLs created by this request.
-        generated = result.startsWith('blob:') && result !== src ? result : '';
-        if (!active) {
-          if (generated) URL.revokeObjectURL(generated);
-          return;
-        }
-        setUrl(result);
+    setImage(undefined);
+    const load = () => realApi.openImage(src, fullSize)
+      .then(result => {
+        if (!active) return result.release();
+        handle = result;
+        setImage(result);
       })
       .catch(() => { if (active) { setFailed(true); onFailure?.(); } });
+    let observer: IntersectionObserver | undefined;
+    const start = () => {
+      if (!active) return;
+      if ((!lazy && !cleared) || !placeholder.current || typeof IntersectionObserver === 'undefined') {
+        void load();
+        return;
+      }
+      observer = new IntersectionObserver(entries => {
+        if (!active || !entries.some(entry => entry.isIntersecting)) return;
+        observer?.disconnect();
+        void load();
+      }, { rootMargin: '150px' });
+      observer.observe(placeholder.current);
+    };
+    start();
     return () => {
       active = false;
-      if (generated) URL.revokeObjectURL(generated);
+      observer?.disconnect();
+      handle?.release();
     };
-  }, [preferences.accessKey, preferences.serverUrl, src, onFailure]);
+  }, [preferences.accessKey, preferences.serverUrl, src, fullSize, lazy, cleared, onFailure]);
   if (failed) {
     return (
       <span className={`image-fallback ${className}`} role="img" aria-label={`${alt}加载失败`}>
@@ -38,13 +61,12 @@ export function SmartImage({ src, alt, className = '', readablePortrait = false,
       </span>
     );
   }
-  return url ? <img className={className} src={url} alt={alt} loading="lazy"
-    data-long-portrait={readablePortrait && longImageUrl === url || undefined}
+  return image ? <img className={className} src={image.url} alt={alt} decoding="async"
     onLoad={readablePortrait ? event => {
-      const image = event.currentTarget;
-      setLongImageUrl(image.naturalWidth && image.naturalHeight / image.naturalWidth > 2.5 ? url : '');
+      const { naturalWidth, naturalHeight } = event.currentTarget;
+      event.currentTarget.toggleAttribute('data-long-portrait', naturalWidth > 0 && naturalHeight / naturalWidth > 2.5);
     } : undefined}
-    onError={() => { setFailed(true); onFailure?.(); }} /> : <span className={`image-placeholder ${className}`} />;
+    onError={() => { image.invalidate(); setFailed(true); onFailure?.(); }} /> : <span ref={placeholder} className={`image-placeholder ${className}`} />;
 }
 
 export function ImageGrid({ images, title = '账目图片', className = '', compact = false, featured = false, onRemove }: { images: string[]; title?: string; className?: string; compact?: boolean; featured?: boolean; onRemove?: (index: number) => void }) {
@@ -53,6 +75,19 @@ export function ImageGrid({ images, title = '账目图片', className = '', comp
   const [pageZoomed, setPageZoomed] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
   const [retry, setRetry] = useState(0);
+  const strip = useRef<HTMLDivElement>(null);
+  const [stripReady, setStripReady] = useState(false);
+  useEffect(() => {
+    if (!featured || images.length < 2 || stripReady) return;
+    // Keep the strip's height stable, but wait for the sheet to arrive before
+    // mounting observers, downloading images or decoding additional previews.
+    let active = true;
+    const show = () => { if (active) setStripReady(true); };
+    const slide = strip.current?.closest('.sheet')?.getAnimations?.()[0];
+    if (slide) void slide.finished.then(show, show);
+    else show();
+    return () => { active = false; };
+  }, [featured, images.length, stripReady]);
   const imageFailed = useCallback(() => { setUnavailable(true); setZoomed(false); }, []);
   const touchStart = useRef<{ x: number; y: number; id: number } | null>(null);
   useEffect(() => { setSelected(value => value !== null && value >= images.length ? null : value); }, [images.length]);
@@ -94,16 +129,16 @@ export function ImageGrid({ images, title = '账目图片', className = '', comp
           <SmartImage src={images[0]} alt={`${title} 1`} readablePortrait />
           <span className="ledger-evidence-expand"><Expand size={14} />查看原图</span>
         </button>
-        {images.length > 1 && <div className="ledger-evidence-strip">
-          {images.slice(1).map((src, i) => <button type="button" key={`${src}-${i}`} onClick={() => view(i + 1)} aria-label={`查看${title} ${i + 2}`}>
-            <SmartImage src={src} alt={`${title} ${i + 2}`} />
+        {images.length > 1 && <div ref={strip} className="ledger-evidence-strip">
+          {stripReady && images.slice(1).map((src, i) => <button type="button" key={`${src}-${i}`} onClick={() => view(i + 1)} aria-label={`查看${title} ${i + 2}`}>
+            <SmartImage lazy src={src} alt={`${title} ${i + 2}`} />
           </button>)}
         </div>}
       </div> : <div className={compact ? `ro-attachment-chips ledger-attachment-thumbs ${className}` : `image-grid ${images.length === 1 ? 'single' : ''} ${className}`}>
         {images.map((image, index) => compact ? (
           <span className="ro-attachment-chip" key={`${image}-${index}`}>
             <button type="button" className="ledger-thumb-open" onClick={() => view(index)} aria-label={`查看${title} ${index + 1}`}>
-              <SmartImage src={image} alt={`${title} ${index + 1}`} />
+              <SmartImage lazy src={image} alt={`${title} ${index + 1}`} />
             </button>
             {onRemove && <button type="button" className="ro-attachment-remove" onClick={() => onRemove(index)} aria-label={`移除${title} ${index + 1}`}><X size={13} /></button>}
           </span>
@@ -119,7 +154,7 @@ export function ImageGrid({ images, title = '账目图片', className = '', comp
             <div key={selected} className={`ledger-image-stage ${zoomed ? 'is-zoomed' : ''}`} tabIndex={zoomed ? 0 : undefined}
               style={{ touchAction: zoomed || pageZoomed ? 'auto' : 'pan-y pinch-zoom' }}
               onTouchStart={startSwipe} onTouchCancel={() => { touchStart.current = null; }} onTouchEnd={finishSwipe}>
-              <SmartImage key={retry} src={images[selected]} alt={`${title} ${selected + 1}`} readablePortrait onFailure={imageFailed} />
+              <SmartImage key={retry} src={images[selected]} alt={`${title} ${selected + 1}`} fullSize readablePortrait onFailure={imageFailed} />
               {unavailable && <span className="ledger-image-error" role="status">原图加载失败</span>}
             </div>
               <div className="viewer-actions">

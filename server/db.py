@@ -29,7 +29,36 @@ CREATE TABLE IF NOT EXISTS accounts (
     currency TEXT NOT NULL,
     opening_balance TEXT NOT NULL,
     credit_limit TEXT NOT NULL,
+    icon TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS gold_accounts (
+    id TEXT PRIMARY KEY,
+    book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    icon TEXT NOT NULL DEFAULT '',
+    grams TEXT NOT NULL,
+    day TEXT NOT NULL,
+    profit TEXT NOT NULL DEFAULT '0',
+    incomplete INTEGER NOT NULL DEFAULT 0,
+    awaiting_basis INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_gold_book ON gold_accounts(book_id);
+CREATE TABLE IF NOT EXISTS gold_daily (
+    account_id TEXT NOT NULL REFERENCES gold_accounts(id) ON DELETE CASCADE,
+    date TEXT NOT NULL,
+    grams TEXT NOT NULL,
+    price TEXT,
+    balance TEXT,
+    profit TEXT,
+    stale INTEGER NOT NULL,
+    PRIMARY KEY(account_id,date)
+);
+CREATE TABLE IF NOT EXISTS gold_quote (
+    id INTEGER PRIMARY KEY CHECK(id=1),
+    price TEXT NOT NULL,
+    fetched_at TEXT NOT NULL,
+    source_day TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS records (
     id TEXT PRIMARY KEY,
@@ -50,7 +79,13 @@ CREATE TABLE IF NOT EXISTS records (
     note TEXT NOT NULL DEFAULT '',
     refund_of TEXT,
     source_id TEXT,
+    fund_flow TEXT,
+    advance_party TEXT,
+    advance_id TEXT,
+    advance_request_id TEXT,
+    advance_request_hash TEXT,
     created_at TEXT NOT NULL,
+    meal_kcal INTEGER,
     UNIQUE(book_id, source_id)
 );
 CREATE TABLE IF NOT EXISTS recognition_tasks (
@@ -103,6 +138,30 @@ def init_db() -> None:
         connection.executescript(SCHEMA)
         # Additive migration for existing databases and older backup archives.
         connection.execute("BEGIN IMMEDIATE")
+        if "icon" not in {row["name"] for row in connection.execute("PRAGMA table_info(accounts)")}:
+            connection.execute("ALTER TABLE accounts ADD COLUMN icon TEXT NOT NULL DEFAULT ''")
+        record_columns = {row["name"] for row in connection.execute("PRAGMA table_info(records)")}
+        if "meal_kcal" not in record_columns:
+            connection.execute("ALTER TABLE records ADD COLUMN meal_kcal INTEGER")
+        for name in ("fund_flow", "advance_party", "advance_id", "advance_request_id", "advance_request_hash"):
+            if name not in record_columns:
+                connection.execute(f"ALTER TABLE records ADD COLUMN {name} TEXT")
+        connection.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_receivable_account ON accounts(book_id,currency) "
+            "WHERE type='receivable'"
+        )
+        connection.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_payable_account ON accounts(book_id,currency) "
+            "WHERE type='payable'"
+        )
+        connection.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_advance_request ON records(book_id,advance_request_id) "
+            "WHERE advance_request_id IS NOT NULL"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_advance_repayments ON records(book_id,advance_id) "
+            "WHERE advance_id IS NOT NULL"
+        )
         columns = {row["name"] for row in connection.execute("PRAGMA table_info(books)")}
         for name, definition in (
             ("description", "TEXT NOT NULL DEFAULT ''"),

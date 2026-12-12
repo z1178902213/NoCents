@@ -1,3 +1,4 @@
+import { ChoiceField } from '../components/ChoiceField';
 import { useEffect, useMemo, useState } from 'react';
 import { Check, ChevronRight, Plus, Tag, Trash2 } from 'lucide-react';
 import { useApp } from '../AppContext';
@@ -106,11 +107,15 @@ export function TaxonomyScreen() {
       <Sheet open={categoryOpen} dismissDisabled={busy} onClose={() => setCategoryOpen(false)} title={editingCategory ? '编辑分类' : '添加分类'} footer={<Button size="large" loading={busy} disabled={!categoryForm.name.trim()} onClick={saveCategory}>保存分类</Button>}>
         <fieldset className="entry-fieldset" disabled={busy}>
           <Field label="分类名称"><input value={categoryForm.name} onChange={(event) => setCategoryForm((previous) => ({ ...previous, name: event.target.value }))} /></Field>
-          <Field label="上级分类"><select value={categoryForm.parent_id} onChange={(event) => setCategoryForm((previous) => ({ ...previous, parent_id: event.target.value }))}>
-            <option value="">无，作为一级分类</option>
-            {unavailableParent && <option disabled value={originalParent}>原上级不可用</option>}
-            {parents.map(({category, depth}) => <option key={category.id} value={category.id}>{'　'.repeat(Math.min(depth, 4))}{category.name}</option>)}
-          </select></Field>
+          <Field label="上级分类">
+            <ChoiceField label="上级分类" value={categoryForm.parent_id}
+              onChange={parent_id => setCategoryForm(previous => ({ ...previous, parent_id }))}
+              options={[
+                { value: '', label: '无，作为一级分类' },
+                ...(unavailableParent && originalParent ? [{ value: originalParent, label: '原上级不可用', disabled: true }] : []),
+                ...parents.map(({ category, depth }) => ({ value: category.id, label: '　'.repeat(Math.min(depth, 4)) + category.name })),
+              ]} />
+          </Field>
           <div className="field"><span className="field-label">分类颜色</span><div className="color-picker">{colors.map((color) => <button type="button" key={color} aria-label={`选择颜色${color}`} aria-pressed={categoryForm.color === color} className={categoryForm.color === color ? 'selected' : ''} style={{ backgroundColor: color }} onClick={() => setCategoryForm((previous) => ({ ...previous, color }))}>{categoryForm.color === color && <Check size={17} />}</button>)}</div></div>
           {editingCategory && <Button variant="danger" icon={<Trash2 size={16} />} onClick={() => { setCategoryOpen(false); setRemoveTarget(editingCategory); }}>删除分类</Button>}
         </fieldset>
@@ -118,7 +123,6 @@ export function TaxonomyScreen() {
       <Sheet open={tagOpen} dismissDisabled={busy} onClose={() => setTagOpen(false)} title={editingTag ? '编辑标签' : '添加标签'} footer={<Button size="large" loading={busy} disabled={!tagName.trim()} onClick={saveTag}>保存标签</Button>}>
         <fieldset className="entry-fieldset" disabled={busy}>
           <Field label="标签名称"><input value={tagName} onChange={(event) => setTagName(event.target.value)} /></Field>
-          {editingTag && <p className="form-help"><ChevronRight size={17} />仅修改以后可选的预设，不批量修改历史记录。</p>}
           {editingTag && <Button variant="danger" icon={<Trash2 size={16} />} onClick={() => { setTagOpen(false); setRemoveTarget(editingTag); }}>删除标签</Button>}
         </fieldset>
       </Sheet>
@@ -127,7 +131,7 @@ export function TaxonomyScreen() {
           if (await persist(categories, tags.filter(tag => tag !== removeTarget), '标签预设已删除')) setRemoveTarget(null);
         } else if (removeTarget) await deleteCategory(removeTarget);
       }}>确认删除</Button>}>
-        <p className="confirm-copy">{typeof removeTarget === 'string' ? `“${removeTarget}”将从可选标签中移除，已有流水保留原标签。` : `移除“${removeTarget?.name || ''}”。已用于流水或仍有子分类的项目会保留。`}</p>
+        <p className="confirm-copy">{typeof removeTarget === 'string' ? `“${removeTarget}”将从可选标签中移除，已有流水保留原标签。` : `移除“${removeTarget?.name || ''}”？`}</p>
       </Sheet>
     </main>
   );

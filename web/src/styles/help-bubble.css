@@ -1,0 +1,44 @@
+.help-trigger {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  vertical-align: middle;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+}
+.sheet-heading > .help-trigger { margin-right: auto; }
+.help-layer { position: fixed; z-index: 2000; inset: 0; overscroll-behavior: contain; touch-action: pan-y; }
+.help-popover {
+  position: absolute;
+  width: max-content;
+  max-width: min(290px, calc(100% - 28px));
+  padding: 12px 15px;
+  border-radius: 14px;
+  background: #262623;
+  color: white;
+  font-size: max(14px, 1rem);
+  font-weight: 400;
+  line-height: 1.6;
+  box-shadow: 0 5px 18px #0002;
+  overflow-wrap: anywhere;
+}
+.help-popover > div { max-height: 65vh; overflow-y: auto; overscroll-behavior: contain; }
+.help-popover::after {
+  content: "";
+  width: 12px;
+  height: 12px;
+  background: inherit;
+  position: absolute;
+  left: var(--tip);
+  transform: translateX(-50%) rotate(45deg);
+  bottom: -5px;
+  border-radius: 2px;
+}
+.help-popover[data-side=below]::after { top: -5px; }
+.help-popover[data-side=center]::after { display: none; }
+.help-popover dl { display: grid; grid-template-columns: auto auto; gap: 3px 15px; margin: 10px 0 0; }
+.help-popover dd { margin: 0; text-align: right; }
