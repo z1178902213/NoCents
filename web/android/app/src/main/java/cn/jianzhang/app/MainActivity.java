@@ -24,6 +24,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ReceiptSharePlugin.class);
         registerPlugin(DailyReminderPlugin.class);
         registerPlugin(LauncherIconPlugin.class);
+        registerPlugin(AvatarPhotoPlugin.class);
         super.onCreate(savedInstanceState);
         getWindow().setStatusBarColor(Color.rgb(245, 246, 248));
         getWindow().setNavigationBarColor(Color.WHITE);

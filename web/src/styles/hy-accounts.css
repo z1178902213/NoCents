@@ -1,3 +1,7 @@
+.credit-inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.credit-inputs > * { min-width: 0; }
+.credit-remaining { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; color: var(--muted); font-size: 14px; }
+.credit-remaining strong { color: var(--text); font-size: 18px; overflow-wrap: anywhere; }
 .page.hy-accounts {
   --asset-divider: #f2f2f0;
   --asset-caption: #78787e;

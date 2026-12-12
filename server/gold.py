@@ -20,6 +20,7 @@ from .ledger import require_book
 router = APIRouter(prefix="/books/{book_id}/gold")
 BEIJING = timezone(timedelta(hours=8))
 SOURCE = "https://www.sge.com.cn/sjzx/yshqbg"
+DAILY = "https://www.sge.com.cn/sjzx/quotation_daily_new"
 INTERVAL = timedelta(minutes=10)
 log = logging.getLogger(__name__)
 
@@ -51,10 +52,49 @@ def parse_quote(html: str, today: date) -> tuple[Decimal, date]:
     raise ValueError("未找到有效的 Au99.99 最新价")
 
 
-def fetch_quote() -> tuple[Decimal, date]:
-    response = httpx.get(SOURCE, timeout=6, headers={"Accept": "text/html", "User-Agent": "Mozilla/5.0 (compatible; JianZhang/1.1)"})
+def parse_close(html: str, today: date) -> tuple[Decimal, date]:
+    """Use the last published close, independently of weekends and holidays."""
+    candidates = []
+    html = re.sub(r"<!--.*?-->", "", html, flags=re.S)
+    for table in re.findall(r"<table\b[^>]*>(.*?)</table>", html, re.S | re.I):
+        columns = None
+        for row in re.findall(r"<tr\b[^>]*>(.*?)</tr>", table, re.S | re.I):
+            cells = [re.sub(r"<[^>]*>", "", c).strip() for c in
+                     re.findall(r"<t[dh]\b[^>]*>(.*?)</t[dh]>", row, re.S | re.I)]
+            if all(k in cells for k in ("日期", "合约", "收盘价")):
+                columns = [cells.index(k) for k in ("日期", "合约", "收盘价")]
+                continue
+            if not columns or len(cells) <= max(columns):
+                continue
+            stamp, contract, value = (cells[i] for i in columns)
+            if contract != "Au99.99" or not re.fullmatch(r"\d{1,6}(?:\.\d{1,2})?", value):
+                continue
+            try:
+                day = date.fromisoformat(stamp)
+            except ValueError:
+                continue
+            if 0 <= (today - day).days <= 15 and Decimal(value) > 0:
+                candidates.append((day, Decimal(value)))
+    if not candidates:
+        raise ValueError("未找到有效的 Au99.99 收盘价")
+    day, price = max(candidates)
+    return price, day
+
+
+def _page(url: str) -> str:
+    response = httpx.get(url, timeout=6, headers={"Accept": "text/html", "User-Agent": "ZhiZhang/1.1 (personal gold valuation)"})
     response.raise_for_status()
-    return parse_quote(response.content.decode("utf-8"), now_bj().date())
+    return response.content.decode("utf-8")
+
+
+def fetch_quote() -> tuple[Decimal, date]:
+    today = now_bj().date()
+    try:
+        return parse_quote(_page(SOURCE), today)
+    except (httpx.HTTPError, ValueError):
+        # The delayed table often shows zeros outside trading hours.
+        start = today - timedelta(days=15)
+        return parse_close(_page(f"{DAILY}?start_date={start}&end_date={today}"), today)
 
 
 def cents(value: Decimal) -> str:
@@ -68,9 +108,10 @@ def stale(quote, at: datetime) -> bool:
 
 def valuation(row, quote) -> tuple[str | None, str | None]:
     grams = Decimal(row["grams"])
-    if not quote or row["awaiting_basis"]:
+    if not quote:
         return (None if grams else "0.00"), None
-    return cents(grams * Decimal(quote["price"])), None if row["incomplete"] else cents(Decimal(row["profit"]))
+    profit = None if row["incomplete"] or row["awaiting_basis"] else cents(Decimal(row["profit"]))
+    return cents(grams * Decimal(quote["price"])), profit
 
 
 def settle(db: sqlite3.Connection, at: datetime):
@@ -178,7 +219,7 @@ def list_gold(book_id: str):
             )
             result.append({
                 **{k: row[k] for k in ("id", "book_id", "name", "icon", "grams")},
-                **{k: quote[k] if quote and not row["awaiting_basis"] else None for k in ("price", "fetched_at", "source_day")},
+                **{k: quote[k] if quote else None for k in ("price", "fetched_at", "source_day")},
                 "balance": balance, "today_profit": profit, "stale": stale(quote, at),
                 "history": [dict(h, stale=bool(h["stale"])) for h in history],
             })

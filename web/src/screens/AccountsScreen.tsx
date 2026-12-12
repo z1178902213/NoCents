@@ -6,6 +6,7 @@ import { useApp } from '../AppContext';
 import type { Account, AccountType, GoldAccount, RecordInput } from '../types';
 import { compareAmounts, formatMoney, numericAmount, subtractAmounts } from '../utils/money';
 import { accountTotal } from '../utils/overview';
+import { creditFigures } from '../utils/credit';
 import { resolveAccountIcon } from '../utils/accountIcons';
 import { AccountIcon } from '../components/AccountIcon';
 import { GoldCard, GoldFields, validGoldGrams } from '../components/GoldAccount';
@@ -33,15 +34,21 @@ export function AccountsScreen() {
   const [form, setForm] = useState({ name: '', icon: '', type: 'cash' as EditorType, currency: 'CNY', opening_balance: '', credit_limit: '' });
   const [grams, setGrams] = useState('');
   const isGold = form.type === 'gold';
+  const [used, setUsed] = useState('');
+  const card = editing && 'opening_balance' in editing ? editing : undefined;
+  const surplus = card && compareAmounts(card.balance, '0') > 0;
   const [busy, setBusy] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
   const [repayOpen, setRepayOpen] = useState(false);
   const [transferPreset, setTransferPreset] = useState<Partial<RecordInput>>({ type: 'transfer' });
   const currencies = [...new Set(['CNY', form.currency, book?.currency, ...accounts.map(account => account.currency)].filter((unit): unit is string => Boolean(unit)))];
-  const validOpening = !form.opening_balance || /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(form.opening_balance);
+  const validOpening = form.type === 'credit' ? !used || /^\+?(?:\d+(?:\.\d*)?|\.\d+)$/.test(used)
+    : !form.opening_balance || /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(form.opening_balance);
   const validLimit = form.type !== 'credit' || !form.credit_limit || /^\+?(?:\d+(?:\.\d*)?|\.\d+)$/.test(form.credit_limit);
   const canSave = isGold ? validGoldGrams(grams) && form.name.trim().length <= 100 : Boolean(form.name.trim()) && validOpening && validLimit;
   const creditAccounts = accounts.filter((account) => account.type === 'credit');
+  const figures = form.type === 'credit' && validLimit && validOpening
+    ? creditFigures(form.credit_limit, used, card) : null;
   const groups = useMemo(() => {
     const groups = new Map<string, Account[]>();
     const used = new Set(records.flatMap(r => [r.account_id, r.to_account_id]));
@@ -61,6 +68,7 @@ export function AccountsScreen() {
   const openEditor = (account?: Account | GoldAccount) => {
     if (!book) return navigate('books', 'new');
     setEditing(account || null);
+    setUsed(account && 'balance' in account && 'opening_balance' in account ? account.balance.replace(/^[+-]/, '') : '');
     setGrams(account && 'grams' in account ? account.grams : '');
     setForm(account && 'grams' in account ? {
       name: account.name, icon: account.icon, type: 'gold', currency: 'CNY', opening_balance: '', credit_limit: '',
@@ -83,7 +91,7 @@ export function AccountsScreen() {
         await api.saveGold(book.id, { name: form.name.trim() || '黄金', icon: form.icon, grams }, editing?.id);
       } else {
         const limit = form.type === 'credit' ? form.credit_limit : editing && 'credit_limit' in editing ? editing.credit_limit : '';
-        const payload = { ...form, type: form.type, name: form.name.trim(), opening_balance: form.opening_balance || '0', credit_limit: limit || '0' };
+        const payload = { ...form, type: form.type, name: form.name.trim(), opening_balance: figures?.opening ?? (form.opening_balance || '0'), credit_limit: limit || '0' };
         if (editing) await api.updateAccount(book.id, editing.id, payload);
         else await api.createAccount(book.id, payload);
       }
@@ -183,8 +191,16 @@ export function AccountsScreen() {
               <ChoiceField label="币种" value={form.currency} onChange={currency => setForm({ ...form, currency })}
                 options={currencies.map(unit => ({ value: unit, label: unit === 'CNY' ? '人民币' : unit }))} />
             </Field>}
-            <Field label="期初余额" error={validOpening ? undefined : '请输入有效的十进制金额，可为负数'}><input inputMode="decimal" aria-invalid={!validOpening} value={form.opening_balance} onChange={(event) => setForm((previous) => ({ ...previous, opening_balance: event.target.value }))} placeholder="0.00" /></Field>
-            {form.type === 'credit' && <Field label="信用总额度" error={validLimit ? undefined : '请输入非负十进制金额'}><input inputMode="decimal" aria-invalid={!validLimit} value={form.credit_limit} onChange={(event) => setForm((previous) => ({ ...previous, credit_limit: event.target.value }))} placeholder="0.00" /></Field>}
+            {form.type === 'credit' ? <>
+              <div className="credit-inputs">
+                <Field label="信用总额度" error={validLimit ? undefined : '请输入非负金额'}><input inputMode="decimal" aria-invalid={!validLimit} value={form.credit_limit} onChange={event => setForm({ ...form, credit_limit: event.target.value })} placeholder="0.00" /></Field>
+                <Field label={surplus ? '溢缴款' : '已用额度'} error={validOpening ? undefined : '请输入非负金额'}><input inputMode="decimal" aria-invalid={!validOpening} value={used} onChange={event => setUsed(event.target.value)} placeholder="0.00" /></Field>
+              </div>
+              <output className="credit-remaining">
+                {figures && compareAmounts(figures.available, '0') < 0 ? '可用（超额）' : '可用额度'}
+                <strong>{figures && form.credit_limit ? formatMoney(figures.available, form.currency) : '—'}</strong>
+              </output>
+            </> : <Field label="期初余额" error={validOpening ? undefined : '请输入有效的十进制金额，可为负数'}><input inputMode="decimal" aria-invalid={!validOpening} value={form.opening_balance} onChange={(event) => setForm((previous) => ({ ...previous, opening_balance: event.target.value }))} placeholder="0.00" /></Field>}
           </>}
           {editing && <Button variant="danger" onClick={() => { setEditorOpen(false); setDeleting(editing); }}>删除账户</Button>}
         </fieldset>
@@ -246,7 +262,7 @@ function CreditAccountCard({ account, onEdit }: { account: Account; onEdit: () =
         </span>
         {usage !== null && <span className="asset-credit-track" aria-hidden="true"><span style={{ width: `${usage}%` }} /></span>}
         <span className="asset-credit-details">
-          <span>{surplus ? '溢缴款' : '欠款'} <strong>{money(surplus ? balance : debt)}</strong></span>
+          <span>{surplus ? '溢缴款' : '已用额度'} <strong>{money(surplus ? balance : debt)}</strong></span>
           <span>额度 <strong>{money(account.credit_limit)}</strong></span>
         </span>
       </button>

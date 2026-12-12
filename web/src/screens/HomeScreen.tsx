@@ -26,7 +26,7 @@ export function HomeScreen({ active = true }: { active?: boolean }) {
   const { launcher, book, accounts, receivables, gold, records, tasks, loading, connection, connectionMessage, navigate, startRecognition, dismissedSources, preferences, exitDemo } = useApp();
   const [month, setMonth] = useState(currentMonth());
   useEffect(() => { setMonth(currentMonth()); }, [book?.id]);
-  const [draftMonth, setDraftMonth] = useState<string | null>(null);
+  const [monthOpen, setMonthOpen] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const range = monthRange(month);
@@ -72,7 +72,7 @@ export function HomeScreen({ active = true }: { active?: boolean }) {
       </header>
       <div className="ro-home-content">
         {!firstBook && <>
-          <button type="button" className="overview-month" aria-label="选择账单月份" onClick={() => setDraftMonth(month)}>
+          <button type="button" className="overview-month" aria-label="选择账单月份" onClick={() => setMonthOpen(true)}>
             {monthLabel}<ChevronDown size={13} aria-hidden />
           </button>
           <section className="overview-summary" aria-label={monthLabel + '收支'}>
@@ -95,6 +95,15 @@ export function HomeScreen({ active = true }: { active?: boolean }) {
             </div>
           </section>
         </>}
+        {budgetSet && <button className="overview-budget" type="button" onClick={() => navigate('budget')}>
+          <span className="overview-budget-top">
+            <strong>月预算</strong><span>{money(summary.budget)}</span>
+            <span>已用{(usage * 100).toFixed(2)}%</span>
+          </span>
+          <span className="overview-track"><span style={{ transform: `scaleX(${Math.min(usage, 1)})` }} /></span>
+          <span>{overBudget ? '超出' : '剩余'} <strong>{money(remaining.replace(/^-/, ''))}</strong></span>
+        </button>}
+
         {preferences.demoMode && <InlineNotice><Button size="small" variant="ghost" onClick={exitDemo}>返回我的账本</Button></InlineNotice>}
         {connection === 'offline' && !preferences.demoMode && <InlineNotice tone="warning"><CloudOff size={20} /><span>{connectionMessage || '暂时连不上服务器'}，账目尚未加载。</span><Button size="small" variant="ghost" onClick={() => navigate('server')}>去连接</Button></InlineNotice>}
         {error && <InlineNotice tone="error"><span>{error}</span><Button size="small" variant="ghost" onClick={reload}>重试</Button></InlineNotice>}
@@ -111,15 +120,6 @@ export function HomeScreen({ active = true }: { active?: boolean }) {
           {book && <button type="button" className="ledger-manual" onClick={openManual}><PenLine size={15} />手动记账</button>}
         </section>}
 
-        {budgetSet && <button className="overview-budget" type="button" onClick={() => navigate('budget')}>
-          <span className="overview-budget-top">
-            <strong>月预算</strong><span>{money(summary.budget)}</span>
-            <span>已用{(usage * 100).toFixed(2)}%</span>
-          </span>
-          <span className="overview-track"><span style={{ transform: `scaleX(${Math.min(usage, 1)})` }} /></span>
-          <span>{overBudget ? '超出' : '剩余'} <strong>{money(remaining.replace(/^-/, ''))}</strong></span>
-        </button>}
-
         {foreignCurrencies.map(unit => <button type="button" className="ro-card ro-foreign-balance" key={unit} onClick={() => navigate('accounts')}>
           <span className="ro-pill">{unit === 'CNY' ? '人民币' : unit}</span><span>账户余额</span><strong>{formatMoney(accountTotal(accounts, unit, gold), unit, { symbol: false })}</strong><ChevronRight size={14} />
         </button>)}
@@ -131,12 +131,8 @@ export function HomeScreen({ active = true }: { active?: boolean }) {
       </div>
 
       <input ref={fileInput} className="visually-hidden" tabIndex={-1} aria-hidden="true" type="file" accept="image/*" multiple onChange={event => { const files = Array.from(event.target.files || []); event.target.value = ''; if (files.length) void startRecognition(files).catch(() => undefined); }} />
-      <Sheet open={draftMonth !== null} onClose={() => setDraftMonth(null)} title="选择账单月份"
-        footer={<Button disabled={!draftMonth} onClick={() => {
-          if (draftMonth) setMonth(draftMonth);
-          setDraftMonth(null);
-        }}>完成</Button>}>
-        {draftMonth && <MonthGrid value={draftMonth} onChange={setDraftMonth} />}
+      <Sheet open={monthOpen} onClose={() => setMonthOpen(false)} title="选择账单月份">
+        <MonthGrid value={month} onChange={value => { setMonth(value); setMonthOpen(false); }} />
       </Sheet>
       <RecordFormSheet open={manualOpen} onClose={() => setManualOpen(false)} allowCameraRecognition />
     </main>

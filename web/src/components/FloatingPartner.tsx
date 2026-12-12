@@ -28,13 +28,11 @@ export function FloatingPartner({ role, height, bubble, onOpen, onDismiss, posit
   useEffect(() => {
     if (!temporary || folded) return;
     function onPageClick(event: MouseEvent) {
-      if (event.defaultPrevented || drag.current || !(event.target instanceof Element)) return;
-      if (event.target.closest('.partner-zone, .sheet-layer, .help-layer, .bottom-nav, [role="dialog"], button, a, label, input, textarea, select, [contenteditable], [role="button"], [role="switch"]')) return;
-      if (document.querySelector('[role="dialog"], .help-layer')) return;
+      if (drag.current || !(event.target instanceof Element) || event.target.closest('.partner-handle')) return;
       onMove({ ...position, folded: true });
     }
-    document.addEventListener('click', onPageClick, true);
-    return () => document.removeEventListener('click', onPageClick, true);
+    window.addEventListener('click', onPageClick, true);
+    return () => window.removeEventListener('click', onPageClick, true);
   }, [temporary, folded, position, onMove]);
   const h = folded ? 82 : Math.min(height, bounds.height);
   const w = folded ? 48 : Math.max(48, h / 2);

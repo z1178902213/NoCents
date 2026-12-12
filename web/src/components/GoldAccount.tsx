@@ -26,8 +26,8 @@ function money(value: string | null) {
   return value == null ? '—' : formatMoney(value);
 }
 
-function quote(price: string | null, stale: boolean) {
-  return price == null ? '暂无报价' : `${money(price)}/克${stale ? '（旧价）' : ''}`;
+function quote(price: string | null, stale: boolean, day?: string | null) {
+  return price == null ? '暂无报价' : `${money(price)}/克${stale ? ' · ' + (day?.slice(5) || '旧价') : ''}`;
 }
 
 function Profit({ value }: { value: string | null }) {
@@ -40,8 +40,8 @@ function GoldSummary({ account }: { account: GoldAccount }) {
   const { balance, price, grams, fetched_at, source_day, stale, today_profit } = account;
   // The server sends Beijing local time with a +08:00 offset, independent of the phone's time zone.
   const stamp = fetched_at?.slice(0, 16).replace('T', ' ');
-  const unitPrice = quote(price, stale);
-  const priceLabel = [unitPrice, '上金所 Au99.99 延时行情', source_day, stamp && `北京时间 ${stamp} 采集`].filter(Boolean).join('，');
+  const unitPrice = quote(price, stale, source_day);
+  const priceLabel = [unitPrice, '上金所 Au99.99', source_day, stamp && `北京时间 ${stamp} 采集`].filter(Boolean).join('，');
   return (
     <span className="gold-summary">
       <span className="gold-figures">
@@ -63,7 +63,7 @@ function GoldHistory({ account }: { account: GoldAccount }) {
   return (
     <section className="gold-history">
       <h3>每日盈亏<HelpBubble label="黄金盈亏怎么算">
-        按上金所 Au99.99 延时报价估算。北京时间零点结算前一天，增减持本身不计盈亏，也不计入日常收支。
+        按上金所 Au99.99 延时报价估算，休市时沿用最近收盘价。北京时间零点结算前一天，增减持本身不计盈亏，也不计入日常收支。
         {account.fetched_at && <div>采集于 {account.fetched_at.slice(0, 16).replace('T', ' ')}</div>}
       </HelpBubble></h3>
       {history.slice(0, limit).map(day => (

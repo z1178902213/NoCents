@@ -1,9 +1,13 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Check, ImagePlus } from 'lucide-react';
 import { useApp } from '../AppContext';
 import { icons } from '../api/launcherIcon';
-import { squarePhoto } from '../utils/squarePhoto';
+import { photoPreview } from '../utils/squarePhoto';
+import { AvatarCrop } from './AvatarCrop';
 import { Button, Field, Sheet } from './ui';
+
+const picker = registerPlugin<{ pick(): Promise<{ photo?: string; useFile?: boolean }> }>('AvatarPhoto');
 
 export function avatarSrc(value: string, fallback: string) {
   if (value.startsWith('data:image/jpeg;base64,')) return value;
@@ -17,11 +21,20 @@ export function ProfileEditor({ name, avatar, onSave, onClose }: {
   const [draft, setDraft] = useState(name);
   const [choice, setChoice] = useState(avatar);
   const [busy, setBusy] = useState(false);
-  async function upload(file?: File) {
-    if (!file) return;
+  const input = useRef<HTMLInputElement>(null);
+  const [crop, setCrop] = useState<HTMLCanvasElement | null>(null);
+  async function select(file?: File) {
+    if (busy) return;
     setBusy(true);
-    try { setChoice(await squarePhoto(file)); }
-    catch { notify('无法读取头像，请选择 20 MB 以内的图片', 'error'); }
+    try {
+      if (file) setCrop(await photoPreview(file));
+      else if (Capacitor.isPluginAvailable('AvatarPhoto')) {
+        const result = await picker.pick();
+        if (result.useFile) input.current?.click();
+        else if (result.photo) setCrop(await photoPreview(result.photo));
+      } else input.current?.click();
+    }
+    catch (error) { notify(error instanceof Error ? error.message : '无法读取头像，请重新选择', 'error'); }
     finally { setBusy(false); }
   }
   function save() {
@@ -41,11 +54,11 @@ export function ProfileEditor({ name, avatar, onSave, onClose }: {
         {choice === key && <Check size={16} />}
         {key === 'auto' ? '跟随应用' : icons[key].title}
       </button>)}
-      <label><span><ImagePlus size={22} /></span>相册
-        <input className="visually-hidden" type="file" accept="image/*" aria-label="相册选头像" disabled={busy}
-          onChange={e => { void upload(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} />
-      </label>
+      <button type="button" disabled={busy} onClick={() => void select()}><span><ImagePlus size={22} /></span>{busy ? '读取中' : '相册'}</button>
+      <input ref={input} hidden type="file" accept="image/*" aria-label="相册选头像"
+        onChange={e => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (file) void select(file); }} />
     </div>
     <Field label="昵称"><input maxLength={20} placeholder="记账人" value={draft} onChange={e => setDraft(e.target.value)} /></Field>
+    {crop && <AvatarCrop source={crop} close={() => setCrop(null)} done={photo => { setChoice(photo); setCrop(null); }} />}
   </Sheet>;
 }

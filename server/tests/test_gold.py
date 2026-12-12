@@ -112,9 +112,42 @@ def test_inactive_then_new_holding(client, market):
     clock["price"] = "880"
     gold.tick()
     client.put(path + "/" + account, json=payload)
-    assert client.get(path).json()[0]["balance"] is None
+    cached = client.get(path).json()[0]
+    assert cached["balance"] == "3950.00" and cached["stale"]
+    assert cached["price"] == "790.00" and cached["today_profit"] is None
     gold.tick()
     assert client.get(path).json()[0]["today_profit"] == "0.00"
+
+
+@pytest.mark.parametrize("failure", ["zero", "network"])
+def test_weekend_close(monkeypatch, client, failure):
+    client.app.state.gold_worker.shutdown()
+    path = "/api/books/" + make_book(client)["id"] + "/gold"
+    now = datetime(2026, 12, 12, 12, tzinfo=gold.BEIJING)
+    monkeypatch.setattr(gold, "now_bj", lambda: now)
+
+    def page(url):
+        if url == gold.SOURCE:
+            if failure == "network":
+                raise gold.httpx.ConnectError("offline")
+            return """上海黄金交易所2026年12月12日延时行情<table><tr><th>合约</th><th>最新价</th></tr>
+            <tr><td>Au99.99</td><td>0.0</td></tr></table>"""
+        assert url.startswith(gold.DAILY + "?start_date=") and url.endswith("end_date=2026-12-12")
+        return """<table><tr><!--<th>序号</th>--><th>日期</th><th>合约</th><th>收盘价</th></tr>
+        <tr><td>2026-12-11</td><td>iAu99.99</td><td>800</td></tr>
+        <tr><td>2026-12-13</td><td>Au99.99</td><td>801</td></tr>
+        <tr><td>2026-12-12</td><td>Au99.99</td><td>0</td></tr>
+        <tr><td>2026-12-11</td><td>Au99.99</td><td>789.99</td></tr>
+        <tr><td>2026-12-10</td><td>Au99.99</td><td>811</td></tr></table>"""
+
+    monkeypatch.setattr(gold, "_page", page)
+    client.post(path, json={"name": "黄金", "grams": "2"})
+    gold.tick()
+    item = client.get(path).json()[0]
+    assert item["source_day"] == "2026-12-11" and item["stale"]
+    assert item["balance"] == "1579.98" and item["today_profit"] == "0.00"
+    with pytest.raises(ValueError):
+        gold.parse_close("<table></table>", now.date())
 
 
 def test_input_and_account_icon(client, market):
