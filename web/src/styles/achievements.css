@@ -14,7 +14,7 @@
 .profile-face { position: absolute; top: 16px; left: 16px; border: none; padding: 0; background: transparent; }
 .profile-face img { display: block; width: var(--face-size, 52px); height: var(--face-size, 52px); border-radius: 50%; object-fit: cover; }
 .profile-preview { display: block; margin: 2px auto 18px; border-radius: 50%; width: 86px; height: 86px; object-fit: cover; }
-.profile-choices { display: grid; grid-template-columns: repeat(5,1fr); margin-bottom: 20px; }
+.profile-choices { display: grid; grid-template-columns: repeat(4,1fr); margin-bottom: 20px; }
 .profile-choices button, .profile-choices label { position: relative; display: grid; justify-items: center; align-content: start; gap: 5px; font-size: min(3.7vw,13px); color: var(--text); padding: 3px 0; border: 0; background: none; }
 .profile-choices img, .profile-choices button span { width: min(11vw,44px); height: min(11vw,44px); border-radius: 50%; object-fit: cover; }
 .profile-choices button span { display: grid; place-items: center; background: var(--page); }

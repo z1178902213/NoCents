@@ -76,6 +76,8 @@ POST `/ai/companion` uses the same access policy and configured AI provider as i
 
 Only `message` is required (1–1000 characters). The optional fields are `instructions` (1500), `nickname` (40), `context` (2000), `tone` (`gentle` by default, `strict`, `tease` or `warm`), `role` (`female` by default or `male`) and `history` (at most eight messages in chronological order, each with role `user` or `assistant` and 1–1000 characters of content). Unknown fields are rejected.
 
+Tapping the companion, opening the conversation, and using local shortcuts never call this endpoint. The six client personalities use the existing wire values and express additional style preferences through `instructions` for opt-in chat. User-written instructions take priority if the combined text would exceed the limit.
+
 Success returns `{"reply":"我们先看看这个月还剩多少预算吧。"}` with at most 1000 characters. Invalid requests return 422. Unconfigured AI returns 503, upstream failure 502, and a 20-second timeout 504. Clients may fall back to local responses.
 
 ## Upload and AI

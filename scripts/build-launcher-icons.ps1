@@ -1,12 +1,44 @@
-$ErrorActionPreference='Stop'
+$ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
-$maps=@{'mdpi'=48;'hdpi'=72;'xhdpi'=96;'xxhdpi'=144;'xxxhdpi'=192}
+Add-Type -AssemblyName System.Drawing
+$maps = @{'mdpi'=48;'hdpi'=72;'xhdpi'=96;'xxhdpi'=144;'xxxhdpi'=192}
+
 function Write-LauncherDensity([string]$source,[int]$pixels,[string]$target) {
     & ffmpeg -loglevel error -y -i $source -vf "scale=$pixels`:$pixels`:flags=lanczos,format=rgb24" -frames:v 1 $target
     if ($LASTEXITCODE -ne 0) { throw "Launcher image build failed: $target" }
 }
-function Write-LauncherSet([string]$image,[string]$variant) {
-    $src="docs/brand/$image.png"
+
+function Write-Portrait([int]$index,[string]$role) {
+    $source = [Drawing.Bitmap]::new("$pwd/docs/brand/clean.png")
+    $n = $source.Height
+    if ($source.Width -ne 2 * $n) { throw 'Expected two square portraits' }
+    $face = $source.Clone([Drawing.Rectangle]::new(($index * $n), 0, $n, $n), [Drawing.Imaging.PixelFormat]::Format24bppRgb)
+    $source.Dispose()
+    $file = "$pwd/docs/brand/launcher-$role.png"
+    $face.Save($file, [Drawing.Imaging.ImageFormat]::Png)
+    Write-LauncherDensity $file 256 "web/public/face-$role.png"
+
+    # Keep the lettering inside circular launcher masks, independent of the portrait.
+    $canvas = [Drawing.Graphics]::FromImage($face)
+    $canvas.SmoothingMode = 'AntiAlias'
+    $strip = [Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(193, 59, 61, 66))
+    # The approved Smiley Sans wordmark is a transparent layer shared by both roles.
+    $wordmark = [Drawing.Bitmap]::new("$pwd/docs/brand/wordmark.png")
+    try {
+        $top = [int]($n * .82)
+        if ($wordmark.Width -ne $n -or $wordmark.Height -ne ($n - $top)) {
+            throw 'The wordmark must fit the bottom 18% of the portrait.'
+        }
+        $canvas.FillRectangle($strip, 0, $top, $n, $wordmark.Height)
+        $canvas.DrawImageUnscaled($wordmark, 0, $top)
+        $face.Save($file, [Drawing.Imaging.ImageFormat]::Png)
+    } finally {
+        $canvas.Dispose(); $strip.Dispose(); $wordmark.Dispose(); $face.Dispose()
+    }
+}
+
+function Write-LauncherSet([string]$role,[string]$variant) {
+    $src="docs/brand/launcher-$role.png"
     $stem="ic_launcher"
     $web="zhizhang"
     if ($variant) { $stem+="_$variant"; $web+="-$variant" }
@@ -18,12 +50,9 @@ function Write-LauncherSet([string]$image,[string]$variant) {
         Write-LauncherDensity $src ($maps[$name]*1.5) "$res/${stem}_foreground.png"
     }
 }
-Write-LauncherSet 'steppen' ''
-Write-LauncherSet 'step-male' 'male'
-Write-LauncherSet 'keeper-female-original' 'classic'
 
-foreach ($role in @('female','male')) {
-    $source = if ($role -eq 'male') { 'companion-male-clean' } else { 'companion-female' }
-    & ffmpeg -loglevel error -y -i "docs/brand/$source.png" -vf "scale=300:600:flags=lanczos,format=bgra" -c:v libwebp -quality 92 -frames:v 1 "web/public/partner-$role.webp"
-    if ($LASTEXITCODE -ne 0) { throw "Partner image build failed: $role" }
-}
+Write-Portrait 0 female
+Write-Portrait 1 male
+Write-LauncherSet female ''
+Write-LauncherSet male 'male'
+& "$PSScriptRoot/build-companion-poses.ps1"

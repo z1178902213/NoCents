@@ -1,6 +1,6 @@
 import { MonthGrid } from '../components/DatePicker';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, ChevronDown, ChevronRight, CloudOff, ImagePlus, PenLine, Plus } from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronRight, CloudOff, ImagePlus, LoaderCircle, PenLine, Plus } from 'lucide-react';
 import { useApp } from '../AppContext';
 import { useSummary } from '../api/useSummary';
 import { BookSwitcher } from '../components/BookSwitcher';
@@ -110,7 +110,9 @@ export function HomeScreen({ active = true }: { active?: boolean }) {
         {pendingTask && <button className={`home-pending ro-pending ${resultTask ? '' : 'ro-task-state'}`} type="button" onClick={() => navigate('recognition', pendingTask.id)}>
           <span className="ro-pending-copy">
             <strong>{resultTask ? `${taskCount} 笔待核对` : activeTasks.length ? '正在识别图片' : '识别未完成'}</strong>
-          </span><span aria-hidden="true" className="ro-pending-action ledger-task-arrow"><ChevronRight size={18} /></span>
+          </span><span aria-hidden="true" className="ro-pending-action ledger-task-arrow">
+            {!resultTask && activeTasks.length > 0 ? <LoaderCircle className="spin" size={20} /> : <ChevronRight size={18} />}
+          </span>
         </button>}
 
         {emptyLedger && <section className="ro-card home-empty ledger-empty">

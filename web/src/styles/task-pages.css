@@ -40,7 +40,7 @@
 .file-task-card p, .restore-panel p { color: var(--muted); font-size: max(14px,1rem); line-height: 1.65; }
 .file-task-card .button { width: 100%; margin-top: .35rem; }
 .appearance-title { font-size: 1.04rem; margin: 1rem 0 .6rem; }
-.launcher-options { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; background: var(--card); border-radius: 18px; padding: 12px; }
+.launcher-options { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; background: var(--card); border-radius: 18px; padding: 12px; }
 .launcher-options button { display: grid; justify-items: center; gap: 6px; padding: 4px 0; background: transparent; border: none; color: var(--text); font-size: max(.94rem,14px); }
 .launcher-options span { position: relative; display: block; border: 1px solid var(--line); border-radius: 18px; padding: 3px; background: #fff; }
 .launcher-options img { display: block; max-width: 100%; height: auto; border-radius: 14px; }

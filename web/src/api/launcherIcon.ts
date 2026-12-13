@@ -2,9 +2,8 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 export const icons = {
-  female: { title: '女生', src: '/zhizhang.png' },
-  male: { title: '男生', src: '/zhizhang-male.png' },
-  classic: { title: '经典', src: '/zhizhang-classic.png' },
+  female: { title: '女生', src: '/zhizhang.png', avatar: '/face-female.png' },
+  male: { title: '男生', src: '/zhizhang-male.png', avatar: '/face-male.png' },
 } as const;
 export type IconId = keyof typeof icons;
 type Selection = { icon: IconId };
@@ -16,9 +15,8 @@ const key = 'zhizhang:launcher';
 const android = () => Capacitor.getPlatform() === 'android';
 
 export async function readIcon(): Promise<IconId> {
-  if (android()) return (await launcher.getIcon()).icon;
-  const stored = localStorage.getItem(key);
-  return stored === 'male' || stored === 'classic' ? stored : 'female';
+  const stored = android() ? (await launcher.getIcon()).icon : localStorage.getItem(key);
+  return stored === 'male' ? 'male' : 'female';
 }
 
 export async function writeIcon(icon: IconId): Promise<void> {
@@ -64,5 +62,5 @@ export function useLauncherIcon(notify: (message: string, tone: 'error') => void
       setBusy(false);
     }
   }, [icon, busy, notify]);
-  return useMemo(() => ({ icon, src: icons[icon].src, busy, select }), [icon, busy, select]);
+  return useMemo(() => ({ icon, src: icons[icon].src, avatar: icons[icon].avatar, busy, select }), [icon, busy, select]);
 }

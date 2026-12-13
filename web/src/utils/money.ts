@@ -7,10 +7,14 @@ const currencySymbols: Record<string, string> = {
   JPY: '¥',
 };
 
+// Accept a trailing decimal separator while a user edits the fraction.
+// The lookahead still requires at least one digit, so '.' and signs alone are invalid.
+const decimalPattern = /^([+-])?(?=\d|\.\d)(\d+)?(?:\.(\d*))?$/;
+
 function decimalParts(value: string): { sign: bigint; units: bigint; scale: number } {
   const normalized = value.trim();
-  const match = normalized.match(/^([+-])?(\d+)?(?:\.(\d+))?$/);
-  if (!match || (!match[2] && !match[3])) throw new Error(`无效金额: ${value}`);
+  const match = normalized.match(decimalPattern);
+  if (!match) throw new Error(`无效金额: ${value}`);
   const fraction = match[3] || '';
   return {
     sign: match[1] === '-' ? -1n : 1n,
@@ -71,7 +75,7 @@ export function formatMoney(
   options: { symbol?: boolean; sign?: boolean; minimumFractionDigits?: number } = {},
 ): string {
   if (value == null || value.trim() === '') return '待补充';
-  const match = value.trim().match(/^([+-])?(\d+)?(?:\.(\d+))?$/);
+  const match = value.trim().match(decimalPattern);
   if (!match) return value;
   const whole = (match[2] || '0').replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   const minimum = options.minimumFractionDigits ?? 2;

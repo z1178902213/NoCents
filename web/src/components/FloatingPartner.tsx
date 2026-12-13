@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
 import { X } from 'lucide-react';
-import { movePartner, type Position } from '../utils/companionPrefs';
+import { companionPose, movePartner, type CompanionPrefs, type CompanionRole, type Position } from '../utils/companionPrefs';
 
 type Props = {
-  role: 'female' | 'male'; height: number; bubble: string; onOpen: () => void; onDismiss: () => void;
+  role: CompanionRole; tone: CompanionPrefs['tone']; height: number; bubble: string; onOpen: () => void; onDismiss: () => void;
   position: Position; temporary: boolean; onMove: (position: Position, preview?: boolean) => void;
 };
 
 
-export function FloatingPartner({ role, height, bubble, onOpen, onDismiss, position, temporary, onMove }: Props) {
+export function FloatingPartner({ role, tone, height, bubble, onOpen, onDismiss, position, temporary, onMove }: Props) {
   const [bounds, setBounds] = useState({ width: 0, height: 0 });
   const zone = useRef<HTMLDivElement>(null);
   const item = useRef<HTMLDivElement>(null);
@@ -17,6 +17,19 @@ export function FloatingPartner({ role, height, bubble, onOpen, onDismiss, posit
   const ignoreClick = useRef(false);
   const { folded, x, y } = position;
   const left = x < .5;
+  const pose = folded ? 'peek' : bubble ? 'talk' : 'idle';
+
+  // Decode only the active pair of role and personality before the next action.
+  useEffect(() => {
+    const images = (['idle', 'talk', 'peek'] as const).map(state => {
+      const image = new Image();
+      image.src = companionPose(role, tone, state);
+      void image.decode().catch(() => undefined);
+      return image;
+    });
+    return () => images.forEach(image => image.removeAttribute('src'));
+  }, [role, tone]);
+
   useEffect(() => {
     const element = zone.current!;
     const resize = () => setBounds({ width: element.clientWidth, height: element.clientHeight });
@@ -40,7 +53,7 @@ export function FloatingPartner({ role, height, bubble, onOpen, onDismiss, posit
   const dy = Math.max(0, bounds.height - h);
   const space = (left ? 1 - x : x) * dx;
   const above = y * dy > 92 && space < 168;
-  const bubbleWidth = above ? Math.min(210, bounds.width - 12) : Math.max(100, Math.min(214, space - 7));
+  const bubbleWidth = above ? Math.min(300, bounds.width - 12) : Math.max(100, Math.min(300, space - 7));
   function move(event: PointerEvent<HTMLButtonElement>, release = false) {
     const start = drag.current;
     if (!start || start.id !== event.pointerId) return;
@@ -88,8 +101,8 @@ export function FloatingPartner({ role, height, bubble, onOpen, onDismiss, posit
           if (folded) onMove({ ...position, folded: false }, true);
           else onOpen();
         }}>
-        {folded ? <img className={`partner-peek ${role}`} src={`/peek-${role}.webp`} draggable={false} alt="" />
-          : <img className={bubble ? 'speaking' : ''} src={`/partner-${role}.webp`} alt="" draggable={false} />}
+        <img className={folded ? 'partner-peek' : bubble ? 'speaking' : ''}
+          src={companionPose(role, tone, pose)} alt="" draggable={false} />
       </button>
     </div>
   </div>;

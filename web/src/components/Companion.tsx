@@ -3,7 +3,7 @@ import { ArrowUp, PanelRightClose, Settings2, Trash2 } from 'lucide-react';
 import { useApp } from '../AppContext';
 import { realApi } from '../api/client';
 import { companionNudge, companionReply, type CompanionInput } from '../utils/companionAdvice';
-import { canNudge, loadCompanion, loadPosition, saveCompanion, type CompanionPrefs, type Position } from '../utils/companionPrefs';
+import { canNudge, chatStyle, companionPose, loadCompanion, loadPosition, saveCompanion, type CompanionPrefs, type Position } from '../utils/companionPrefs';
 import { partnerStatus } from '../utils/partner';
 import { todayISO } from '../utils/date';
 import { partnerLine } from '../utils/partnerLine';
@@ -13,7 +13,7 @@ import { RecordFormSheet } from './RecordForm';
 import { IconButton, Sheet } from './ui';
 import '../styles/companion.css';
 
-type Turn = { role: 'user' | 'assistant'; content: string };
+type Turn = { role: 'user' | 'assistant'; content: string; opening?: boolean };
 const shortcuts = ['今天花了多少', '月预算', '餐饮', '本月收支', '最近一笔', '多久没记账', '想省钱', '夸夸我', '聊聊天'];
 
 export function Companion() {
@@ -128,7 +128,6 @@ function Session() {
     remoteTurns.current = [];
     setTurns([]);
     setDraft('');
-    setGreeting('想聊点什么？');
   }
   async function save(next: CompanionPrefs) {
     if (savingPrefs || launcher.busy) return;
@@ -145,17 +144,27 @@ function Session() {
       greeted.current = true;
       setBubble(partnerLine('unfold', next.tone));
     }
-    if (next.role !== prefs.role || next.ai !== prefs.ai || next.shareSummary !== prefs.shareSummary || !next.enabled) clear();
+    const reset = next.role !== prefs.role || next.ai !== prefs.ai || next.shareSummary !== prefs.shareSummary || !next.enabled;
+    if (reset) clear();
     if (next.enabled && !prefs.enabled) move({ ...position, folded: false });
     setPrefs(next);
-    if (!turns.length && chat) setGreeting(companionReply({ ...input(), nickname: next.nickname, tone: next.tone, role: next.role === 'auto' ? (launcher.icon === 'male' ? 'male' : 'female') : next.role }, '聊聊天'));
+    if (chat && next.enabled && (reset || !turns.length || next.tone !== prefs.tone)) {
+      setGreeting(companionReply({ ...input(), nickname: next.nickname, tone: next.tone }, '聊聊天'));
+    }
     setOptions(false);
     if (!next.enabled) setChat(false);
   }
   function openChat() {
-    const opening = bubble || companionNudge(input(), new Date().getDate())?.text || companionReply(input(), '聊聊天');
-    if (bubble && turns.length) setTurns(old => [...old.slice(-39), { role: 'assistant', content: bubble }]);
-    if (!turns.length) setGreeting(opening);
+    greeted.current = true;
+    // A tap is local. Carry a visible bubble into chat, or draw a fresh line.
+    if (!busy) {
+      const opening = bubble || companionReply(input(), '聊聊天');
+      if (!turns.length) setGreeting(opening);
+      else setTurns(old => [
+        ...old.slice(-39, old.at(-1)?.opening ? -1 : undefined),
+        { role: 'assistant', content: opening, opening: true },
+      ]);
+    }
     setBubble('');
     setChat(true);
   }
@@ -180,7 +189,7 @@ function Session() {
         ? ['今天花了多少', '本月收支', '月预算'].map(q => companionReply({ ...data, nickname: '' }, q)).join('\n')
         : '';
       const result = await realApi.companion({
-        message, history, context, instructions: prefs.instructions, tone: prefs.tone, nickname: prefs.nickname, role,
+        message, history, context, ...chatStyle(prefs), nickname: prefs.nickname, role,
       }, controller.signal);
       if (request.current !== controller) return;
       const answer = result.reply?.trim();
@@ -200,11 +209,11 @@ function Session() {
   const remoteTurns = useRef<Turn[]>([]);
 
   return <>
-    {visible && <FloatingPartner role={role} height={prefs.size} position={position} temporary={temporary} onMove={move}
+    {visible && <FloatingPartner role={role} tone={prefs.tone} height={prefs.size} position={position} temporary={temporary} onMove={move}
       onOpen={openChat} onDismiss={() => setBubble('')} bubble={bubble} />}
     {chat && <Sheet open title="记账搭档" className="partner-chat" onClose={() => setChat(false)}
       headingAction={<div className="partner-tools">
-        {turns.length > 0 && <IconButton label="清空对话" onClick={clear}><Trash2 size={18} /></IconButton>}
+        {turns.length > 0 && <IconButton label="清空对话" onClick={() => { clear(); setGreeting(companionReply(input(), '聊聊天')); }}><Trash2 size={18} /></IconButton>}
         <IconButton label="收起到屏幕边缘" onClick={() => {
           move({ ...position, x: position.x < .5 ? 0 : 1, folded: true }); setChat(false);
         }}><PanelRightClose size={20} /></IconButton>
@@ -222,7 +231,7 @@ function Session() {
         </form>
       </>}>
       <div className="partner-greeting">
-        <img src={`/partner-${role}.webp`} alt="" width="68" height="136" />
+        <img src={companionPose(role, prefs.tone, 'talk')} alt="" width="68" height="136" />
         <p>{greeting}</p>
       </div>
       <div role="log" className="partner-messages">
@@ -231,7 +240,7 @@ function Session() {
         <div ref={end} />
       </div>
     </Sheet>}
-    {options && <CompanionOptions busy={savingPrefs || launcher.busy} value={prefs} onClose={() => setOptions(false)} onSave={save} />}
+    {options && <CompanionOptions launcherRole={launcher.icon} busy={savingPrefs || launcher.busy} value={prefs} onClose={() => setOptions(false)} onSave={save} />}
     {entry && <RecordFormSheet open onClose={() => setEntry(false)} allowCameraRecognition />}
   </>;
 }

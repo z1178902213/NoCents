@@ -37,7 +37,7 @@ export function AchievementCard({ active }: { active: boolean }) {
   return <>
     <div className="profile-wrap">
     <button type="button" className="profile-face" aria-label="更换头像" onClick={() => setEditing(true)}>
-      <img src={avatarSrc(avatar, launcher.src)} width="52" height="52" alt="" />
+      <img src={avatarSrc(avatar, launcher.avatar)} width="52" height="52" alt="" />
     </button>
     <button type="button" className="achievement-card" onClick={() => setOpen(true)} aria-label="查看记账成就">
       <span className="achievement-who">

@@ -1,43 +1,29 @@
-# 智账角色设计档案
+# 智账的记账搭档
 
-2026 年 12 月 12 日。已选定 F 款水彩插画。默认使用女生原始 F 稿，配套男生换成浅薄荷绿折页。经典版一直保留。
+| 女生 | 男生 |
+| --- | --- |
+| <img src="launcher-female.png" width="128" alt="女生桌面图标"> | <img src="launcher-male.png" width="128" alt="男生桌面图标"> |
+| 栗色长发、琥珀眼、奶黄色背景 | 蓝黑短发、青灰眼、薄荷色背景 |
 
-## 角色原稿
+角色延续 MiniMax M4 的发型和配色，采用 Step 5 的正脸微笑构图，由 ImageGen 绘制。现代动漫风格，使用自然的椭圆脸、细线条、柔和明暗和日常便装。桌面图标底部的半透明灰条占图高 18%，白色「智账」采用[得意黑 Smiley Sans 2.0.1](https://github.com/atelier-anchor/smiley-sans/releases/tag/v2.0.1)，字高为图高的 14%，两字净间距为图宽的 5.8%。资料头像直接取无字原图。
 
-- 女生原图 [keeper-female-original.png](keeper-female-original.png) 作为后续表情、姿势和提醒插画的身份参考。原始文件 SHA-256 为 `56D7FBE9354B45A44A9A6355364A07B40F05F4BAED92F22291926396F4A4BE5C`。
-- [写实参考](keeper-female-realistic.png) 用于观察眼神与五官比例。[男生原稿](keeper-male-original.png) 保留了短发、细方框眼镜、深色衬衫领和白毛衣。角色均为年轻成年人。
-- [正面握笔稿](reference-pen.png) 确定桌面图标的构图。用细圆眼镜、薄刘海、深棕色长发和米白针织衫辨识女生，松弛下眼睑，保留轻轻的闭口微笑。深绿笔在画面左侧。人物从折角纸上方探出，背景四周留白。女生配奶黄纸，男生配雾蓝纸。
-- 细节取舍按桌面尺寸判断。眼镜和微笑可见，发丝按束绘制，皮肤弱化高光和纹理，避开浓眼妆与幼态大眼。右下角只用一枚薄封面，侧边竖直、上缘水平，印一个高对比的 ¥，加小书签。新稿中账本不使用深绿。
-- study-circle 是早期圆框探索，study-mint 和 study-flat 系列用于记录扁平化的取舍，study-thick 系列用于对照过厚书脊和写实质感。保留这些阶段用于说明设计演变。
+## 六种性格的动作
 
-## 桌面候选
+每栏从左到右依次为日常、说话、贴边。搭档显示气泡或打开聊天时使用说话图，气泡收起后恢复日常姿势。贴右侧时直接使用探头图，贴左侧时水平翻转。
 
-第一轮区分插画与照片感，第二轮比较封面配色，最后一轮统一使用女生原图和正面握笔稿。通过本机 Magpie 并行请求 20 个 WorkBuddy 模型及路由，使用文字方案归类，再以同一图像工具结合参考图绘制。路由可能指向相同底层模型。名称表示提案来源，颜色以成图为准。
+| 性格 | 女生 | 男生 |
+| --- | --- | --- |
+| 温柔 | <img src="../../web/public/companions/gentle/female-idle.webp" width="68" alt="温柔女生日常"> <img src="../../web/public/companions/gentle/female-talk.webp" width="68" alt="温柔女生说话"> <img src="../../web/public/companions/gentle/female-peek.webp" width="48" alt="温柔女生贴边"> | <img src="../../web/public/companions/gentle/male-idle.webp" width="68" alt="温柔男生日常"> <img src="../../web/public/companions/gentle/male-talk.webp" width="68" alt="温柔男生说话"> <img src="../../web/public/companions/gentle/male-peek.webp" width="48" alt="温柔男生贴边"> |
+| 严格 | <img src="../../web/public/companions/strict/female-idle.webp" width="68" alt="严格女生日常"> <img src="../../web/public/companions/strict/female-talk.webp" width="68" alt="严格女生说话"> <img src="../../web/public/companions/strict/female-peek.webp" width="48" alt="严格女生贴边"> | <img src="../../web/public/companions/strict/male-idle.webp" width="68" alt="严格男生日常"> <img src="../../web/public/companions/strict/male-talk.webp" width="68" alt="严格男生说话"> <img src="../../web/public/companions/strict/male-peek.webp" width="48" alt="严格男生贴边"> |
+| 傲娇 | <img src="../../web/public/companions/tease/female-idle.webp" width="68" alt="傲娇女生日常"> <img src="../../web/public/companions/tease/female-talk.webp" width="68" alt="傲娇女生说话"> <img src="../../web/public/companions/tease/female-peek.webp" width="48" alt="傲娇女生贴边"> | <img src="../../web/public/companions/tease/male-idle.webp" width="68" alt="傲娇男生日常"> <img src="../../web/public/companions/tease/male-talk.webp" width="68" alt="傲娇男生说话"> <img src="../../web/public/companions/tease/male-peek.webp" width="48" alt="傲娇男生贴边"> |
+| 腹黑 | <img src="../../web/public/companions/sly/female-idle.webp" width="68" alt="腹黑女生日常"> <img src="../../web/public/companions/sly/female-talk.webp" width="68" alt="腹黑女生说话"> <img src="../../web/public/companions/sly/female-peek.webp" width="48" alt="腹黑女生贴边"> | <img src="../../web/public/companions/sly/male-idle.webp" width="68" alt="腹黑男生日常"> <img src="../../web/public/companions/sly/male-talk.webp" width="68" alt="腹黑男生说话"> <img src="../../web/public/companions/sly/male-peek.webp" width="48" alt="腹黑男生贴边"> |
+| 元气 | <img src="../../web/public/companions/bright/female-idle.webp" width="68" alt="元气女生日常"> <img src="../../web/public/companions/bright/female-talk.webp" width="68" alt="元气女生说话"> <img src="../../web/public/companions/bright/female-peek.webp" width="48" alt="元气女生贴边"> | <img src="../../web/public/companions/bright/male-idle.webp" width="68" alt="元气男生日常"> <img src="../../web/public/companions/bright/male-talk.webp" width="68" alt="元气男生说话"> <img src="../../web/public/companions/bright/male-peek.webp" width="48" alt="元气男生贴边"> |
+| 高冷 | <img src="../../web/public/companions/cool/female-idle.webp" width="68" alt="高冷女生日常"> <img src="../../web/public/companions/cool/female-talk.webp" width="68" alt="高冷女生说话"> <img src="../../web/public/companions/cool/female-peek.webp" width="48" alt="高冷女生贴边"> | <img src="../../web/public/companions/cool/male-idle.webp" width="68" alt="高冷男生日常"> <img src="../../web/public/companions/cool/male-talk.webp" width="68" alt="高冷男生说话"> <img src="../../web/public/companions/cool/male-peek.webp" width="48" alt="高冷男生贴边"> |
 
-|编号|方案来源|封面和处理|原图|
-|---|---|---|---|
-|A|MiniMax M4|朱红 · 彩铅|[查看](m4pen.png)|
-|B|GLM-5.3|奶白 · 厚涂|[查看](glmpen.png)|
-|C|Hy4 Flash|酒红 · 薄涂|[查看](hypen.png)|
-|D|Kimi K3-1|藏青 · 淡彩|[查看](kimipen.png)|
-|E|DeepSeek V4 Pro × Hy4|砖红 · 柔边插画|[查看](dspen.png)|
-|F|Step 5|象牙白 · 水彩|[查看](steppen.png)|
+## 生成资源
 
-[男版定稿](step-male.png) 延续 [女生 F 稿](steppen.png) 的棕色细线、水彩纸纹、深绿笔、象牙白平面账本和焦糖色 ¥。boy.png 为早期酒红封面探索。完整的[生成指令与底图顺序](prompts.md)和[最后一轮独立提案](proposals.md)可用于继续设计。原稿独立保留，新迭代另存。桌面资源由 `scripts/build-launcher-icons.ps1` 缩放生成，归档的高清图不打进安装包。
+[字标图层](wordmark.png) 由得意黑原字体排版导出，尺寸为 887 × 160 像素，文字中心位于图标高度的 89.4%。项目不分发字体文件，构建时也无需安装字体。
 
-## 应用内角色
+在装有 FFmpeg 的 Windows 环境运行 `powershell -ExecutionPolicy Bypass -File scripts/build-launcher-icons.ps1`。该脚本从 [无字原图](clean.png) 排版并导出两套 Android 密度资源、网页图标和头像，随后调用 `scripts/build-companion-poses.ps1`。只更新搭档插画时可以单独运行后者。
 
-[女生立绘](companion-female.png)与[男生立绘](companion-male-clean.png)保留图标的眼镜、发型和神态，改用成人全身比例。半身稿 partner-female 和 partner-male 仅留档。男版选用干净透明轮廓，避免在深色背景上产生光晕。桌面和悬浮搭档的原图分开保存，改动一处不改变另一处。
-
-在「我的 → 记账搭档」设置角色、性格、称呼、大小、提醒间隔和 AI 偏好。默认跟随图标，也可单独选择。轻点聊天，拖动移位，拉出左右边缘收起。离开应用不显示，弹窗操作期间暂时让开。
-
-本机根据当前账本记录日期、币种、预算和上月同期数据生成提醒。主动提醒限应用前台 08:00 至 22:00，按设备本地时间计算，间隔是最短等待时间，同类提醒每天最多一次。原有每日系统通知独立管理。
-
-开启 AI 服务聊天后，手动输入会连同称呼、偏好和最多八条 AI 对话发送给已配置的服务。提供收支与预算汇总为独立开关，默认关闭。快捷查账和主动提醒在本机处理。切换账本或退出进程后不留聊天记录。角色不代替用户写入账目。
-
-### 提示词草稿
-
-你是我的记账搭档。用我选的称呼和语气，最多两句，温和地提醒我。仅根据提供的真实数据回答。若有上次记账时间，可以告诉我间隔。若我开启预算提醒，按真实余额给出一个具体可行的建议。不要假设没记账就一定漏记。没有数据就省略相关内容，不评价消费习惯。
-
-- 轻柔示例　「今天有想顺手记下的开销吗？拍张小票就好。」
-- 陪伴示例　「距离上次记账已经两天了。要不要一起看一眼这两天的账？」
+[动作原稿](poses/)中的六张全身图按性格命名，从左到右分别为女生日常、女生说话、男生日常、男生说话。三张贴边图每张两行两列，左女右男，按表格顺序每两种性格共用一张原稿。导出结果位于 `web/public/companions/<性格>/`，每组共六张透明 WebP，应用内离线使用。更换原稿时保持原画幅和站位，或同步调整裁切参数。

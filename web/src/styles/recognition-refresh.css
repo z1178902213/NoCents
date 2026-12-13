@@ -137,16 +137,20 @@
 .receipt-progress-panel { margin: 18px var(--receipt-gutter); padding: 16px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); }
 .receipt-steps { display: flex; list-style: none; margin: 0; padding: 0; }
 .receipt-steps li { display: flex; position: relative; align-items: center; flex-direction: column; flex: 1; gap: 6px; min-width: 0; color: var(--muted); font-size: max(14px,1rem); }
-.receipt-steps li:not(:last-child)::after { content: ''; position: absolute; height: 1px; top: 9px; left: calc(50% + 12px); width: calc(100% - 24px); background: var(--line); }
-.receipt-steps li > span { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--line); display: grid; place-items: center; }
+.receipt-steps li:not(:last-child)::after { content: ''; position: absolute; height: 1px; top: 12px; left: calc(50% + 17px); width: calc(100% - 34px); background: var(--line); }
+.receipt-steps li > span { width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--line); display: grid; place-items: center; }
 .receipt-steps li[aria-current="step"], .receipt-steps li.complete { color: var(--text); font-weight: 650; }
-.receipt-steps li[aria-current="step"] > span { border: 2px solid var(--accent); }
-.receipt-steps li[aria-current="step"] > span::after { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: receipt-pulse 1.2s ease-in-out infinite alternate; }
+.receipt-steps li[aria-current="step"] > span {
+  border: 3px solid var(--line);
+  border-top-color: var(--accent);
+  border-right-color: var(--accent);
+  border-bottom-color: var(--accent);
+  animation: spin .85s linear infinite;
+}
 .receipt-steps li.complete > span { background: var(--primary-bg); border-color: var(--accent); color: var(--primary-text); }
 .receipt-steps li.complete::after { background: var(--accent-border); }
 .receipt-progress-panel p { margin: 16px 0 0; padding-top: 11px; border-top: 1px solid var(--line); color: var(--muted); font-size: max(14px,1.03rem); }
-@keyframes receipt-pulse { to { opacity: .45; } }
-@media (prefers-reduced-motion: reduce) { .receipt-steps li[aria-current="step"] > span::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .receipt-steps li[aria-current="step"] > span { animation: none; } }
 .receipt-failure .receipt-status-icon { background: var(--warning-bg); color: var(--warning-text); }
 .receipt-recovery { display: flex; flex-wrap: wrap; gap: 8px; grid-column: 1 / -1; }
 .receipt-list-heading {

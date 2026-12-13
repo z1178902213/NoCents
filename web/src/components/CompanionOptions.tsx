@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { Check } from 'lucide-react';
 import { ChoiceField } from './ChoiceField';
 import { Button, Sheet } from './ui';
-import { tones, type CompanionPrefs } from '../utils/companionPrefs';
+import { companionPose, tones, type CompanionPrefs, type CompanionRole } from '../utils/companionPrefs';
 
-export function CompanionOptions({ value, onSave, onClose, busy }: {
+export function CompanionOptions({ value, onSave, onClose, busy, launcherRole }: {
+  launcherRole: CompanionRole;
   value: CompanionPrefs; busy: boolean; onSave: (next: CompanionPrefs) => void; onClose: () => void;
 }) {
   const [draft, set] = useState(value);
@@ -14,6 +15,7 @@ export function CompanionOptions({ value, onSave, onClose, busy }: {
   const toggle = (key: 'enabled' | 'speech' | 'ai' | 'shareSummary', label: string) =>
     <button type="button" className="partner-toggle" role="switch" aria-checked={draft[key]}
       onClick={() => update(key, !draft[key])}>{label}<i /></button>;
+  const previewRole = draft.role === 'auto' ? launcherRole : draft.role;
   const roles = { auto: '跟随图标', female: '女生', male: '男生' };
   return <Sheet open title="记账搭档" className="partner-options" dismissDisabled={busy} onClose={onClose}
     footer={<Button loading={busy} onClick={() => onSave(draft)}>保存</Button>}>
@@ -23,14 +25,21 @@ export function CompanionOptions({ value, onSave, onClose, busy }: {
       <div className="partner-options-grid" role="group" aria-label="形象">
         {(Object.keys(roles) as (keyof typeof roles)[]).map(role => (
           <button type="button" key={role} aria-pressed={draft.role === role} onClick={() => update('role', role)}>
-            {role === 'auto' ? <span className="partner-pair"><img src="/partner-female.webp" alt="" /><img src="/partner-male.webp" alt="" /></span>
-              : <img src={`/partner-${role}.webp`} alt="" />}
+            {role === 'auto' ? <span className="partner-pair">
+              <img src={companionPose('female', draft.tone, 'idle')} alt="" />
+              <img src={companionPose('male', draft.tone, 'idle')} alt="" />
+            </span>
+              : <img src={companionPose(role, draft.tone, 'idle')} alt="" />}
             {roles[role]}{draft.role === role && <Check size={16} aria-hidden />}
           </button>
         ))}
       </div>
       <div className="partner-prefs-line"><span>性格</span>
-        <ChoiceField label="性格" value={draft.tone} options={Object.entries(tones).map(([value, label]) => ({ value, label }))}
+        <ChoiceField label="性格" value={draft.tone} options={(Object.keys(tones) as CompanionPrefs['tone'][]).map(tone => ({
+            value: tone, label: tones[tone],
+            preview: <img width="36" height="36" className="partner-tone-preview" alt=""
+              src={companionPose(previewRole, tone, 'peek')} />,
+          }))}
           onChange={value => update('tone', value as CompanionPrefs['tone'])} />
       </div>
       <div className="partner-prefs-line"><span>形象大小</span>

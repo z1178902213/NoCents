@@ -1,6 +1,7 @@
 package cn.jianzhang.app;
 
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import com.getcapacitor.JSObject;
@@ -13,25 +14,32 @@ import java.util.List;
 
 @CapacitorPlugin(name = "LauncherIcon")
 public class LauncherIconPlugin extends Plugin {
-    private static final String[] ICONS = { "female", "male", "classic" };
+    private static final String[] ICONS = { "female", "male" };
     private static final int ON = PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
     private static final int OFF = PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
     private static final int KEEP_RUNNING = PackageManager.DONT_KILL_APP;
 
-    private ComponentName alias(String icon) {
+    private static ComponentName alias(Context context, String icon) {
         // The QA package has an applicationId suffix, but the alias names stay the same.
         String name = "cn.jianzhang.app.Launcher" + Character.toUpperCase(icon.charAt(0)) + icon.substring(1);
-        return new ComponentName(getContext(), name);
+        return new ComponentName(context, name);
     }
 
-    private String current(PackageManager pm) {
+    private ComponentName alias(String icon) {
+        return alias(getContext(), icon);
+    }
+
+    static String current(Context context) {
+        PackageManager pm = context.getPackageManager();
         for (String icon : ICONS) {
-            int state = pm.getComponentEnabledSetting(alias(icon));
+            int state = pm.getComponentEnabledSetting(alias(context, icon));
             if (state == ON || (state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && "female".equals(icon))) {
                 return icon;
             }
         }
-        throw new IllegalStateException("No enabled launcher icon");
+        // Upgrading from a retired launcher can leave both remaining aliases disabled.
+        pm.setComponentEnabledSetting(alias(context, "female"), ON, KEEP_RUNNING);
+        return "female";
     }
 
     private void resolve(PluginCall call, String icon) {
@@ -43,7 +51,7 @@ public class LauncherIconPlugin extends Plugin {
     @PluginMethod
     public void getIcon(PluginCall call) {
         try {
-            resolve(call, current(getContext().getPackageManager()));
+            resolve(call, current(getContext()));
         } catch (RuntimeException e) {
             call.reject("读取图标失败", e);
         }
@@ -67,7 +75,7 @@ public class LauncherIconPlugin extends Plugin {
                 pm.setComponentEnabledSettings(changes);
             } else {
                 // Enable first. Even if the old launcher can't be removed, a valid entry remains.
-                String previous = current(pm);
+                String previous = current(getContext());
                 pm.setComponentEnabledSetting(alias(next), ON, KEEP_RUNNING);
                 try {
                     for (String icon : ICONS) {
@@ -79,7 +87,7 @@ public class LauncherIconPlugin extends Plugin {
                     throw e;
                 }
             }
-            resolve(call, current(pm));
+            resolve(call, current(getContext()));
         } catch (RuntimeException e) {
             call.reject("切换图标失败", e);
         }

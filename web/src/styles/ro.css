@@ -58,6 +58,9 @@ input[type=checkbox], input[type=radio] { min-height: 0; }
 .ro-pending-eyeline > span:last-child { font-size: calc(11 * var(--ro-px)); line-height: 1.5; color: var(--ro-on-dark-muted); }
 .ro-home-page .ro-pending-action { display: inline-flex; flex-direction: row; align-items: center; flex: 0 0 auto; gap: 2px; padding: calc(8 * var(--ro-px)) calc(14 * var(--ro-px)); border-radius: 999px; background: var(--card); color: var(--text); font-size: calc(12 * var(--ro-px)); font-weight: 700; line-height: 1.5; }
 .ro-home-page .ro-task-state { box-shadow: none; }
+@media (prefers-reduced-motion: reduce) {
+  .ro-home-page .ro-task-state .spin { animation: none; }
+}
 .ro-budget-caption { color: var(--muted); font-size: calc(11 * var(--ro-px)); line-height: 1.5; }
 .ro-foreign-balance { display: flex; align-items: center; gap: calc(8 * var(--ro-px)); border-radius: calc(20 * var(--ro-px)); padding-block: calc(12 * var(--ro-px)); text-align: left; font-size: calc(13 * var(--ro-px)); font-weight: 600; }
 .ro-foreign-balance > span:nth-child(2) { flex: 1; min-width: 0; }

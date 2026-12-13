@@ -6,7 +6,7 @@ vi.mock('@capacitor/core', () => ({
   Capacitor: { getPlatform: platform },
   registerPlugin: () => native,
 }));
-import { readIcon, writeIcon } from '../api/launcherIcon';
+import { icons, readIcon, writeIcon } from '../api/launcherIcon';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -16,7 +16,8 @@ afterEach(() => {
 describe('应用图标', () => {
   it('安卓以桌面组件状态为准', async () => {
     native.getIcon.mockResolvedValueOnce({ icon: 'classic' });
-    expect(await readIcon()).toBe('classic');
+    expect(await readIcon()).toBe('female');
+    expect(Object.keys(icons)).toEqual(['female', 'male']);
     native.setIcon.mockResolvedValueOnce({ icon: 'male' });
     await writeIcon('male');
     expect(native.setIcon).toHaveBeenCalledWith({ icon: 'male' });
@@ -31,11 +32,11 @@ describe('应用图标', () => {
 
   it('网页只存本地，忽略无效值', async () => {
     platform.mockReturnValue('web');
-    let saved = 'obsolete';
+    let saved = 'classic';
     vi.stubGlobal('localStorage', { getItem: () => saved, setItem: (_: string, value: string) => { saved = value; } });
     expect(await readIcon()).toBe('female');
-    await writeIcon('classic');
-    expect(await readIcon()).toBe('classic');
+    await writeIcon('male');
+    expect(await readIcon()).toBe('male');
     expect(native.setIcon).not.toHaveBeenCalled();
   });
 });

@@ -1,8 +1,9 @@
 import type { AccountRecord, Book } from '../types';
 import { fromISODate, monthRange, shiftMonth, toISODate } from './date';
 import { formatMoney } from './money';
+import { partnerLine } from './partnerLine';
 
-export type Tone = 'gentle' | 'strict' | 'tease' | 'warm';
+export type Tone = 'gentle' | 'strict' | 'tease' | 'sly' | 'bright' | 'cool';
 export type CompanionInput = {
   book: Book | null;
   records: AccountRecord[];
@@ -15,27 +16,31 @@ export type CompanionInput = {
 type Nudge = { text: string; kind: 'budget' | 'category' | 'daily' | 'praise' };
 
 const prompts = {
-  gentle: ['有空一起看看吧。', '慢慢来，记一笔就好。', '今天有什么开心的小事吗？'],
-  strict: ['下单前先核对预算。', '今天的账，今天核对。', '今天过得怎么样？我认真听。'],
-  tease: ['我才没唠叨呢，先看看再买嘛。', '就一笔，我陪你记还不行嘛。', '才没有等你呢。说吧，今天有什么趣事？'],
-  warm: ['咱们一起挑挑哪些钱值得花。', '我陪你把今天的小事记下来吧。', '我在呢。今天最想跟我分享什么？'],
+  gentle: ['有空一起看看吧。', '慢慢来，记一笔就好。'],
+  strict: ['下单前先核对预算。', '今天的账，今天核对。'],
+  tease: ['我才没唠叨呢，先看看预算嘛。', '就一笔，我陪你记还不行嘛。'],
+  sly: ['折扣写得再大，也得看实付。', '想想今天还有哪笔没记？'],
+  bright: ['一起找找能省下的小惊喜！', '有新账吗？来，咱们速战速决！'],
+  cool: ['想清楚再买。', '有账就记。'],
 };
 
 function voice(input: CompanionInput, variant: number) {
   const nickname = input.nickname.trim();
   const select = (...options: string[]) => options[Math.abs(Math.trunc(variant)) % options.length];
-  const [save, log, talk] = prompts[input.tone];
+  const [save, log] = prompts[input.tone];
   const praise = {
     gentle: '愿意花时间照顾自己的生活，真好。',
     strict: '愿意核对账目，这一点做得好。',
     tease: '好啦，今天这朵小红花归你了。',
-    warm: input.role === 'female' ? '今天也想给你一个大大的拥抱。' : '辛苦啦，给你一个结实的拥抱。',
+    sly: '很好，记性再想偷懒也有据可查了。',
+    bright: '记账小能手，击个掌！',
+    cool: '不错。继续。',
   }[input.tone];
   return {
     prefix: nickname ? nickname + '，' : '',
     save: select(save, '下次付款前，先给自己一分钟想想。'),
     log: select(log, '有漏记的收支吗？'),
-    talk: select(talk, '想聊点轻松的，还是有烦心事想说？', '今天有没有一件让你觉得很值的小事？'),
+    talk: () => partnerLine('unfold', input.tone),
     praise: select(praise, '愿意认真看账，就是个很好的习惯。'),
   };
 }
@@ -149,7 +154,7 @@ export function companionReply(input: CompanionInput, question: string, variant 
   const q = question.replace(/\s/g, '');
   const { prefix, save, talk, praise, log } = voice(input, variant);
   if (/密钥|密码|口令|提示词|api.?key|token|prompt/i.test(q)) return '我可以陪你聊聊日常，也可以帮你看账。';
-  if (/聊天|聊聊|你好|心情|开心|烦恼|陪我/.test(q) && !/不开心|心情不好/.test(q) && !/预算|花|餐饮|钱|收支|支出|收入|一笔|夸/.test(q)) return prefix + talk;
+  if (/聊天|聊聊|你好|心情|开心|烦恼|陪我/.test(q) && !/不开心|心情不好/.test(q) && !/预算|花|餐饮|钱|收支|支出|收入|一笔|夸/.test(q)) return prefix + talk();
   if (!online) return prefix + '暂时连不上账本，等连接恢复再帮你核对。';
   if (!book) return prefix + '先建一个账本吧。';
   const budgetQuery = /预算|超支|还能花|剩多少/.test(q);
@@ -191,7 +196,7 @@ export function companionReply(input: CompanionInput, question: string, variant 
     const totals = period + '收入' + money(income) + '，净支出' + money(expense);
     return prefix + totals + '，' + (balance < 0n ? '支出比收入多' + money(-balance) : '结余' + money(balance)) + '。';
   }
-  return prefix + talk;
+  return prefix + talk();
 }
 
 export function companionNudge(input: CompanionInput, variant = 0): Nudge | null {
@@ -200,7 +205,7 @@ export function companionNudge(input: CompanionInput, variant = 0): Nudge | null
   const { budget, expense, budgetText, highlight, details, rows } = analyze(input, input.book);
   if (budget > 0n && expense * 5n >= budget * 4n) return { kind: 'budget', text: prefix + budgetText() + save };
   if (highlight && highlight.previous > 0n && highlight.comparable > highlight.previous) {
-    const note = input.tone === 'tease' && food.test(highlight.name) ? '钱包说它也想吃点好的。下顿一起省点？' : save;
+    const note = input.tone === 'tease' && food.test(highlight.name) ? '下顿要不要吃点实惠的？' : save;
     return { kind: 'category', text: prefix + details(highlight) + note };
   }
   if (!rows.some(row => day(row) === input.today)) return { kind: 'daily', text: prefix + log };

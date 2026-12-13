@@ -11,7 +11,7 @@ const picker = registerPlugin<{ pick(): Promise<{ photo?: string; useFile?: bool
 
 export function avatarSrc(value: string, fallback: string) {
   if (value.startsWith('data:image/jpeg;base64,')) return value;
-  return value === 'male' || value === 'classic' || value === 'female' ? icons[value].src : fallback;
+  return value === 'male' || value === 'female' ? icons[value].avatar : fallback;
 }
 
 export function ProfileEditor({ name, avatar, onSave, onClose }: {
@@ -19,7 +19,7 @@ export function ProfileEditor({ name, avatar, onSave, onClose }: {
 }) {
   const { launcher, notify } = useApp();
   const [draft, setDraft] = useState(name);
-  const [choice, setChoice] = useState(avatar);
+  const [choice, setChoice] = useState(avatar === 'classic' ? 'auto' : avatar);
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const [crop, setCrop] = useState<HTMLCanvasElement | null>(null);
@@ -46,11 +46,11 @@ export function ProfileEditor({ name, avatar, onSave, onClose }: {
   }
   return <Sheet open title="编辑资料" className="profile-editor" dismissDisabled={busy} onClose={onClose}
     footer={<Button disabled={busy} onClick={save}>保存</Button>}>
-    <img className="profile-preview" src={avatarSrc(choice, launcher.src)} alt="头像预览" />
+    <img className="profile-preview" src={avatarSrc(choice, launcher.avatar)} alt="头像预览" />
     <div className="profile-choices" role="group" aria-label="头像">
-      {(['auto','female','male','classic'] as const).map(key => <button key={key} type="button"
+      {(['auto','female','male'] as const).map(key => <button key={key} type="button"
         disabled={busy} aria-pressed={choice === key} onClick={() => setChoice(key)}>
-        <img src={avatarSrc(key, launcher.src)} alt="" />
+        <img src={avatarSrc(key, launcher.avatar)} alt="" />
         {choice === key && <Check size={16} />}
         {key === 'auto' ? '跟随应用' : icons[key].title}
       </button>)}

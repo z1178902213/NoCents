@@ -13,7 +13,32 @@ export type CompanionPrefs = {
   shareSummary: boolean;
 };
 
-export const tones = { gentle: '温柔', strict: '严格', tease: '嘴硬心软', warm: '恋人陪伴' };
+export type CompanionRole = Exclude<CompanionPrefs['role'], 'auto'>;
+export type CompanionPose = 'idle' | 'talk' | 'peek';
+
+export function companionPose(role: CompanionRole, tone: Tone, pose: CompanionPose) {
+  return `/companions/${tone}/${role}-${pose}.webp`;
+}
+
+export const tones = {
+  gentle: '温柔', strict: '严格', tease: '傲娇', sly: '腹黑', bright: '元气', cool: '高冷',
+} satisfies Record<Tone, string>;
+
+// Use the existing server's tone vocabulary for optional, user-initiated AI chat.
+const chatStyles = {
+  gentle: ['gentle', '温柔体贴，像成熟的亲密搭档，关心生活细节。'],
+  strict: ['strict', '严格、务实，简短地指出下一步。'],
+  tease: ['tease', '傲娇，嘴上不肯承认，实际很在意对方。'],
+  sly: ['tease', '腹黑，礼貌又机智，常用反问和反转，调侃消费套路而不挖苦人。'],
+  bright: ['gentle', '元气满满，活泼开朗，像一起闯关的朋友。'],
+  cool: ['strict', '高冷，惜字如金，语气淡定，偶尔来句冷幽默。'],
+} as const;
+
+export function chatStyle({ tone, instructions }: Pick<CompanionPrefs, 'tone' | 'instructions'>) {
+  const [base, style] = chatStyles[tone];
+  const combined = style + '\n' + instructions;
+  return { tone: base, instructions: combined.length <= 1500 ? combined : instructions };
+}
 export const defaults: CompanionPrefs = {
   enabled: true, speech: true, role: 'auto', tone: 'tease', nickname: '', instructions: '',
   size: 136, interval: 120, ai: false, shareSummary: false,
@@ -29,13 +54,13 @@ export function loadPosition(): Position {
 }
 
 export function loadCompanion(): CompanionPrefs {
-  let s: Partial<CompanionPrefs>;
+  let s: Partial<Omit<CompanionPrefs, 'tone'>> & { tone?: Tone | 'warm' };
   try { s = JSON.parse(localStorage.getItem('zz:companion:v1') || '{}') || {}; }
   catch { return defaults; }
   return {
     enabled: s.enabled !== false, speech: s.speech !== false,
     role: s.role === 'female' || s.role === 'male' ? s.role : 'auto',
-    tone: s.tone && Object.hasOwn(tones, s.tone) ? s.tone : defaults.tone,
+    tone: s.tone === 'warm' ? 'gentle' : s.tone && Object.hasOwn(tones, s.tone) ? s.tone : defaults.tone,
     nickname: typeof s.nickname === 'string' ? s.nickname.slice(0, 40) : '',
     instructions: typeof s.instructions === 'string' ? s.instructions.slice(0, 1500) : '',
     size: s.size && [104, 136, 174].includes(s.size) ? s.size : defaults.size,

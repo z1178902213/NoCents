@@ -8,6 +8,16 @@ describe('金额格式与精确计算', () => {
     expect(formatMoney('20', 'CNY', { sign: true })).toBe('+¥20.00');
   });
 
+  it('保留输入中的小数点，计算时按整数处理，拒绝只有标点的金额', () => {
+    expect(formatMoney('120.')).toBe('¥120.00');
+    expect(compareAmounts('120.', '120.00')).toBe(0);
+    expect(sumAmounts(['1.', '.02', '-0.'])).toBe('1.02');
+    for (const invalid of ['.', '+.', '-.', '+', '-', '3..4']) {
+      expect(isPositiveAmount(invalid)).toBe(false);
+      expect(() => compareAmounts(invalid, '0')).toThrow();
+    }
+  });
+
   it('十进制相加不经过浮点计算', () => {
     expect(sumAmounts(['0.1', '0.2', '500.00'])).toBe('500.3');
     expect(sumAmounts(['12800.00', '0.005'])).toBe('12800.005');

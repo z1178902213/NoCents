@@ -91,7 +91,11 @@ export function AccountsScreen() {
         await api.saveGold(book.id, { name: form.name.trim() || '黄金', icon: form.icon, grams }, editing?.id);
       } else {
         const limit = form.type === 'credit' ? form.credit_limit : editing && 'credit_limit' in editing ? editing.credit_limit : '';
-        const payload = { ...form, type: form.type, name: form.name.trim(), opening_balance: figures?.opening ?? (form.opening_balance || '0'), credit_limit: limit || '0' };
+        const payload = {
+          ...form, type: form.type, name: form.name.trim(),
+          opening_balance: figures?.opening ?? (form.opening_balance || '0').replace(/\.$/, ''),
+          credit_limit: (limit || '0').replace(/\.$/, ''),
+        };
         if (editing) await api.updateAccount(book.id, editing.id, payload);
         else await api.createAccount(book.id, payload);
       }

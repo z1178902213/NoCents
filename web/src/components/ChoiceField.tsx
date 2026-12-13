@@ -1,10 +1,10 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, ChevronDown, Search, X } from 'lucide-react';
 import { AccountIcon } from './AccountIcon';
 import { IconButton, Sheet } from './ui';
 import '../styles/choices.css';
 
-type Choice = { value: string; label: string; icon?: string; disabled?: boolean };
+type Choice = { value: string; label: string; icon?: string; preview?: ReactNode; disabled?: boolean };
 type ChoiceProps = {
   label: string;
   value: string;
@@ -63,6 +63,7 @@ export function ChoiceSheet({ label, value, options, onChange, onClose }: Choice
             if (dismiss.current?.()) onChange(item.value);
           }}>
           {item.icon && <AccountIcon id={item.icon} size={28} />}
+          {item.preview}
           <span>{item.label}</span>
           {item.value === value && <Check aria-hidden size={18} strokeWidth={2.2} />}
         </button>

@@ -90,10 +90,10 @@ describe('搭档的本地回话', () => {
     expect(companionNudge(input([bill('a', '12')]))?.kind).toBe('praise');
   });
 
-  it('四种语气和用户称呼生效，同一问题可换说法', () => {
-    const texts = (['strict', 'gentle', 'warm', 'tease'] as const).map(tone => companionReply(input([], { tone }), '聊聊天'));
+  it('六种语气和用户称呼生效，同一问题可换说法', () => {
+    const texts = (['strict', 'gentle', 'tease', 'sly', 'bright', 'cool'] as const).map(tone => companionReply(input([], { tone }), '聊聊天'));
     expect(texts.every(text => text.startsWith('小明，'))).toBe(true);
-    expect(new Set(texts).size).toBe(4);
+    expect(new Set(texts).size).toBe(6);
     expect(companionReply(input([]), '聊聊天', 1)).not.toBe(texts[1]);
   });
 });
