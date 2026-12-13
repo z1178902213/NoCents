@@ -299,7 +299,7 @@ function RecognitionReview() {
       await refreshBook();
       window.dispatchEvent(new Event('zz:recorded'));
       notify(`已记录 ${validSelected.length} 笔`, 'success');
-      navigate('records');
+      navigate('home');
     } catch (reason) {
       notify(reason instanceof Error ? reason.message : '提交失败，可安全重试', 'error');
     } finally {
@@ -480,7 +480,7 @@ function RecognitionReview() {
         onSaved={(_, keptAll) => {
           if (keptAll && manualImages?.length === photos.length) finishRecognitionTask(task);
           else notify('已入账，其余图片仍保留在原任务中', 'success');
-          navigate('records');
+          navigate('home');
         }} />
     </main>
   );

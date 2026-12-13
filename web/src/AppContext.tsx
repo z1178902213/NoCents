@@ -179,7 +179,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const navigate = useCallback((name: PageName, id?: string, recordPreset?: Partial<RecordQuery>) => {
     const previous = routeRef.current;
-    if (previous.name !== name || previous.id !== id) {
+    if (name === 'home') {
+      history.current = [];
+    } else if (previous.name !== name || previous.id !== id) {
       history.current.push({ route: previous, scrollY: window.scrollY });
     }
     restoreScroll.current = name === 'record' ? null : 0;
