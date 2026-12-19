@@ -1,4 +1,5 @@
 import type { DisplaySize } from './theme/displaySize';
+import type { Appearance } from './theme/appearance';
 
 export type RecordType = 'expense' | 'income' | 'transfer' | 'refund';
 export type AccountType = 'cash' | 'bank' | 'wallet' | 'credit' | 'asset' | 'receivable' | 'payable';
@@ -92,6 +93,7 @@ export interface RecordInput {
   to_account_id?: string | null;
   to_amount?: string | null;
   category_id?: string | null;
+  additional_category_ids?: string[];
   tags: string[];
   items?: RecordItem[];
   images: string[];
@@ -120,23 +122,55 @@ export interface AdvanceInput extends RepaymentInput {
 }
 
 export interface AccountRecord extends RecordInput {
+  created_at?: string;
   advance_original_items?: RecordItem[];
   advance_id?: string | null;
   id: string;
   book_id: string;
 }
 
+export interface ImageDay {
+  day: string;
+  source: 'exif' | 'media' | 'capture' | 'filename' | 'modified';
+}
+
+export interface DateContext {
+  local_day: string;
+  image_days: (ImageDay | null)[];
+}
+
+export interface AccountSuggestion {
+  name: string;
+  type: 'cash' | 'bank' | 'wallet' | 'credit';
+}
+
+export interface ReceiptPosting extends RecordInput {
+  merged_source_ids?: string[];
+  ensure_accounts?: Partial<Record<'account_id' | 'to_account_id', AccountSuggestion>>;
+}
+
 export interface Candidate extends RecordInput {
+  fusion_conflicts?: string[];
+  fusion_votes?: number;
+  fusion_amounts?: [string, string][];
+  fusion_dates?: string[];
+  skippedAccountSides?: ('account_id' | 'to_account_id')[];
+  account_suggestion?: AccountSuggestion;
+  to_account_suggestion?: AccountSuggestion;
   id: string;
   source_id: string;
+  date_source?: ImageDay['source'] | 'explicit' | 'relative' | 'local' | 'unknown' | 'manual';
   uncertain: string[];
   duplicate_id?: string | null;
   mergedSourceIds?: string[];
 }
 
 export interface RecognitionTask {
+  model_runs?: { model: string; status: 'running' | 'done' | 'failed'; count?: number; error?: string }[];
   id: string;
   book_id: string;
+  date_context?: DateContext | null;
+  no_candidates?: boolean;
   status: 'queued' | 'processing' | 'done' | 'failed';
   images: string[];
   note: string;
@@ -184,9 +218,11 @@ export interface AiSettings {
   ai_api_key: string;
   ai_key_set: boolean;
   ai_model: string;
+  ai_fusion_models?: string[];
   ai_provider: 'direct' | 'magpie';
   magpie_bundled?: boolean;
   magpie_web_available?: boolean;
+  magpie_network_available?: boolean;
   magpie_url: string;
   magpie_admin_key?: string;
   magpie_admin_key_set?: boolean;
@@ -194,6 +230,7 @@ export interface AiSettings {
 }
 
 export interface RecordQuery {
+  categoryReport?: { mode: 'primary' | 'inclusive'; currency: string; direct?: boolean };
   start?: string;
   end?: string;
   query?: string;
@@ -263,10 +300,19 @@ export interface MagpieRoute {
   affinity?: string;
 }
 
+/** Picker details stay on the device. Only DateContext goes into the recognition request. */
+export interface ReceiptMetadata {
+  exifDay?: string;
+  takenAt?: number;
+  modifiedAt?: number;
+  displayName?: string;
+}
+
 export interface SharedImage {
   name: string;
   mime: string;
   data: string;
+  metadata?: ReceiptMetadata;
 }
 
 export interface AppPreferences {
@@ -274,6 +320,7 @@ export interface AppPreferences {
   serverUrl: string;
   accessKey: string;
   theme: string;
+  appearance: Appearance;
   selectedBookId: string;
   demoMode: boolean;
 }

@@ -1,0 +1,168 @@
+/* Sheets are portals, outside .route-background. Keep their base opaque during drag.
+   Match the active page's contours and controls without filtering over another sheet. */
+:root:is([data-appearance="glacier"], [data-appearance="tide"], [data-appearance="paper"]) .sheet {
+  --text: var(--ink);
+  --muted: var(--caption);
+  --income: var(--income-tone);
+  --expense: var(--expense-tone);
+  --line: var(--divide);
+  --popup-gutter: clamp(14px, 4.6vw, 20px);
+  --popup-radius: calc(var(--curve) + 6px);
+  --popup-surface: #faf9f6;
+  --control-surface: var(--frost, var(--surface));
+  --control-shadow: var(--control-edge, var(--edge));
+  --summary-fill: var(--surface);
+  color: var(--ink);
+
+  .sheet-heading { gap: 10px; }
+  .sheet-heading h2 { min-width: 0; font-size: max(19px, 1.35rem); }
+  .sheet-heading > .icon-button, .book-manager-edit {
+    width: 44px; height: 44px; min-width: 44px; border-radius: 50%;
+  }
+  .book-list-back { order: -1; }
+  .book-manager-delete { margin-right: 0; }
+  .sheet-heading .to-advance, .choice-done {
+    min-height: 44px; flex-shrink: 0; padding-inline: 14px; color: var(--ink);
+  }
+  .sheet-footer {
+    border-top-color: var(--divide); padding-block: 11px 13px;
+    background: var(--popup-surface);
+  }
+  .sheet-footer .button { overflow-wrap: anywhere; }
+  .sheet-footer .button > span { min-width: 0; }
+  .confirm-copy, .ro-detail-tags .ro-pill { overflow-wrap: anywhere; }
+  .ro-detail-summary .amount-expense, .gold-loss { color: var(--expense-tone); }
+  .ro-detail-summary :is(.amount-income, .amount-refund), .gold-gain { color: var(--income-tone); }
+  .ro-detail-summary .record-amount { font-variant-numeric: tabular-nums; line-break: anywhere; }
+  .ro-detail-summary > div { flex-basis: 92px; }
+  .ro-detail-information > div { padding-block: 8px; }
+  .entry-save-actions { gap: 10px; }
+  .entry-save-actions .entry-file-button { padding-inline: 12px; }
+  .entry-fields { gap: 12px; }
+  .flow-toggle { min-height: 44px; }
+  .account-icon-trigger { padding: 10px 12px; }
+  .credit-remaining + .button-danger { margin-top: 14px; }
+  .gold-figures { color: var(--caption); }
+  .partner-tools .icon-button, .partner-compose button { min-width: 44px; width: 44px; height: 44px; }
+  .partner-quick button { min-height: 44px; }
+
+  :is(.sheet-heading > .icon-button, .button-secondary, .to-advance, .choice-done,
+      .entry-save-actions .entry-file-button, .book-manager-edit, .book-cover-upload,
+      .date-nav > button, .ro-period-nav > button, .medal-view button, .viewer-actions button) {
+    background: var(--control-surface); box-shadow: var(--control-shadow);
+    border-radius: 999px; border-color: transparent;
+  }
+  :is(.entry-amount, .advance-amount, .advance-summary, .gold-summary, .ro-detail-summary,
+      .rank-head, .medal-progress, .credit-remaining) {
+    background: var(--summary-fill); border-radius: var(--curve);
+    box-shadow: var(--summary-edge, var(--edge)); padding: 15px 16px; border: 0;
+  }
+}
+
+:root:is([data-appearance="glacier"], [data-appearance="tide"]) .sheet {
+  --popup-rim: #ffffffcb;
+  --popup-shadow: inset 0 1px 0 #fff, 0 12px 40px -8px #211e1d42, 0 2px 6px #17171912;
+  --field-edge: inset 0 1px 2px #211d1808;
+  --field-fill: #ffffffcf;
+  background: linear-gradient(155deg, #ffffff9c, transparent 52%), var(--popup-surface);
+  .sheet-handle { width: 36px; background: #aeada9; }
+  .sheet-footer { box-shadow: inset 0 1px 0 #fff; }
+  .button-primary {
+    box-shadow: inset 0 1px 0 #ffffff45, 0 3px 8px -2px #19171432;
+  }
+  .segmented {
+    gap: 2px; padding: 4px; background: #24221e0c; border: 0;
+    box-shadow: inset 0 1px 2px #19171410;
+  }
+  .segmented > button { min-height: 44px; }
+  .segmented > .selected {
+    border-color: transparent; color: var(--ink); background: var(--frost);
+    box-shadow: var(--control-edge);
+  }
+  .entry-amount:focus-within { outline: 1px solid var(--accent); outline-offset: -1px; }
+
+  /* Avoid the numeric editor, masked file pickers and bespoke controls. */
+  :is(.field > input, .field > textarea, .entry-fieldset > input, .more-fields textarea,
+      .choice-trigger, .flow-toggle, .flow-switches input,
+      .ro-search-input input, .account-icon-search input, .account-icon-trigger) {
+    background: var(--field-fill); border-radius: 15px; box-shadow: var(--field-edge);
+  }
+  .account-icon-trigger, .flow-toggle { border: 1px solid var(--divide); }
+  .account-icon-grid button[aria-pressed=true], .rank-rows .current, .choice-list > button[aria-pressed=true] {
+    background: var(--wall); border-radius: 14px;
+  }
+  .choice-list > button { padding-inline: 10px; }
+  .choice-list > button[aria-pressed=true], .choice-list > button[aria-pressed=true] + button {
+    border-color: transparent;
+  }
+  .book-icon-choice:not(.selected), .ro-period-options button:not([aria-pressed=true]),
+  .partner-options-grid button:not([aria-pressed=true]), .partner-quick button {
+    background: var(--surface); box-shadow: var(--edge);
+  }
+  .book-icon-choice.selected { background: var(--wall); box-shadow: var(--edge); }
+  .book-badge { background: var(--wall); }
+  .ro-detail-information, .book-manager-list, .action-list {
+    background: var(--surface); box-shadow: var(--edge);
+    border-radius: var(--curve); padding: 4px 14px;
+  }
+  .ro-detail-information > div + div { border-top: 1px solid var(--divide); }
+  .ro-detail-attachments { border: 0; }
+  .ro-detail-actions .button-ghost { color: var(--danger); padding: 0; }
+  .ro-detail-actions .button-ghost, .partner-quick button {
+    background: var(--control-surface); box-shadow: var(--control-shadow);
+  }
+  .rank-head > span:last-child, .credit-remaining { color: var(--caption); }
+  .rank-head > span:last-child { flex-wrap: wrap; }
+  .medal-view button { height: 44px; }
+  .partner-tools {
+    gap: 0; border-radius: 999px;
+    background: var(--control-surface); box-shadow: var(--control-shadow);
+  }
+}
+
+:root[data-appearance="glacier"] .sheet {
+  --summary-fill: var(--summary-surface), var(--wall);
+}
+:root[data-appearance="tide"] .sheet {
+  --popup-surface: #f6f4ef;
+  --summary-fill: linear-gradient(145deg, #fff, #fdfbf7);
+}
+:root[data-appearance="paper"] .sheet {
+  --popup-surface: #faf7f0;
+  --popup-shadow: 0 6px 18px #28221821;
+  .ro-detail-summary .record-amount, .amount-input { font-family: Georgia, 'Times New Roman', serif; }
+}
+@media (max-width: 355px) {
+  :root:is([data-appearance="glacier"], [data-appearance="tide"], [data-appearance="paper"]) .sheet {
+    .ro-detail-actions { gap: 6px; }
+    .ro-detail-actions .button, .entry-save-actions .button { padding-inline: 5px; }
+    .entry-date-account { grid-template-columns: minmax(0, 1fr); }
+    .book-icon-picker { gap: 6px; }
+    .entry-save-actions .entry-file-button { padding-inline: 8px; }
+    .date-nav > div { gap: 4px; }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:is([data-appearance="glacier"], [data-appearance="tide"]) .sheet
+  :is(.icon-button, .button, .to-advance, .choice-done, .choice-trigger, .entry-file-button,
+      .book-icon-choice, .date-nav > button, .medal-view button, .segmented > button, .rank-head) {
+    transition: transform .2s cubic-bezier(.2,.8,.26,1.3);
+    &:active:not(:disabled) { transform: scale(.969); }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-appearance]:not([data-appearance="classic"]) .sheet .button:active:not(:disabled) {
+    transform: none; transition: none;
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root:is([data-appearance="glacier"], [data-appearance="tide"], [data-appearance="paper"]) .sheet {
+    --field-fill: #fff;
+    --field-edge: inset 0 0 0 1px var(--line-strong);
+    --control-surface: #fff;
+    --control-shadow: var(--field-edge);
+    --summary-fill: #fff;
+    --summary-edge: var(--field-edge);
+    background: var(--popup-surface);
+  }
+}

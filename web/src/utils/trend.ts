@@ -1,6 +1,6 @@
 import type { AccountRecord } from '../types';
 import { fromISODate, toISODate } from './date';
-import { numericAmount, sumAmounts } from './money';
+import { compareAmounts, numericAmount, sumAmounts } from './money';
 
 export const trendPeriods = {
   week: '本周', month: '本月', days30: '最近30天', days180: '最近半年',
@@ -41,6 +41,12 @@ export function dayIndex(x: number, width: number, count: number) {
 }
 
 export const chartHeight = 90;
+
+export function peakExpenseIndex(days: readonly DailyPoint[]) {
+  return days.reduce((peak, day, i) =>
+    day.hasRecords && compareAmounts(day.expense, '0') > 0 &&
+    (peak < 0 || compareAmounts(day.expense, days[peak].expense) >= 0) ? i : peak, -1);
+}
 
 // Keep the SVG node count constant even for a six-month series. A drag moves
 // the cursor only, leaving all three paths and the domain untouched.

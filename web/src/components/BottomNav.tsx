@@ -1,6 +1,7 @@
 import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { ChartNoAxesColumnIncreasing, CreditCard, House, Plus, UserRound } from 'lucide-react';
 import { useApp } from '../AppContext';
+import { createReceiptPicker } from '../api/native';
 import type { MainPage } from '../types';
 import { dropletPath, restingDrop, type Droplet } from '../utils/navDroplet';
 
@@ -14,7 +15,10 @@ const items = [
 export interface BottomNavHandle { setProgress: (drop: Droplet) => void }
 
 export const BottomNav = forwardRef<BottomNavHandle, { current: MainPage }>(function BottomNav({ current }, ref) {
-  const { navigate, book, loading, startRecognition } = useApp();
+  const { navigate, book, loading, startRecognition, notify, route, preferences } = useApp();
+  const [picker] = useState(createReceiptPicker);
+  useLayoutEffect(() => picker.cancel, [picker, current, route.name, route.id, book?.id,
+    preferences.serverUrl, preferences.accessKey, preferences.demoMode]);
   const images = useRef<HTMLInputElement>(null);
   const element = useRef<HTMLElement>(null);
   const surface = useRef<HTMLSpanElement>(null);
@@ -85,7 +89,9 @@ export const BottomNav = forwardRef<BottomNavHandle, { current: MainPage }>(func
           );
         })}
         <button type="button" className="nav-add" disabled={loading} aria-label="记一笔"
-          onClick={() => book ? images.current?.click() : navigate('books', 'new')}>
+          onClick={() => book
+            ? void picker.pick(startRecognition, () => images.current?.click(), message => notify(message, 'error'))
+            : navigate('books', 'new')}>
           <Plus size={24} strokeWidth={2.5} aria-hidden />
         </button>
       </nav>
@@ -93,7 +99,7 @@ export const BottomNav = forwardRef<BottomNavHandle, { current: MainPage }>(func
         onChange={event => {
           const files = Array.from(event.target.files || []);
           event.target.value = '';
-          if (files.length) void startRecognition(files).catch(() => undefined);
+          picker.input(files);
         }} />
     </>
   );

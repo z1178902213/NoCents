@@ -1,12 +1,12 @@
 import { useId, useImperativeHandle, useLayoutEffect, useRef } from 'react';
 import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertCircle, ArrowLeft, Check, CheckCircle2, Info, LoaderCircle, X } from 'lucide-react';
+import { AlertCircle, ArrowLeft, ChevronLeft, Check, CheckCircle2, Info, LoaderCircle, X } from 'lucide-react';
 import { useApp } from '../AppContext';
 import { bindPopupDrag } from '../utils/popupGesture';
 
 const sheetStack: string[] = [];
-let previousBodyOverflow = '';
+let previousRootOverflow = '';
 
 function updateSheetInteraction() {
   const activeId = sheetStack[sheetStack.length - 1];
@@ -54,16 +54,22 @@ export function IconButton({ label, children, className = '', ...props }: Button
   );
 }
 
+export function BackButton({ journal = false }: { journal?: boolean }) {
+  const { goBack, preferences } = useApp();
+  const Icon = !journal && preferences.appearance === 'classic' ? ArrowLeft : ChevronLeft;
+  if (journal && preferences.appearance === 'classic') return <button type="button" aria-label="返回" className="journal-back" onClick={goBack}><Icon size={23} aria-hidden /></button>;
+  return (
+    <IconButton label="返回" onClick={goBack} className={journal ? 'journal-back' : 'back-button'}>
+      <Icon size={24} strokeWidth={2.25} aria-hidden />
+    </IconButton>
+  );
+}
+
 export function TopBar({ title, back = false, action, children }: { title: string; back?: boolean; action?: ReactNode; children?: ReactNode }) {
-  const { goBack } = useApp();
   return (
     <header className="top-bar">
       <div className="top-bar-main">
-        {back && (
-          <IconButton label="返回" onClick={goBack} className="back-button">
-            <ArrowLeft size={24} />
-          </IconButton>
-        )}
+        {back && <BackButton />}
         <h1>{title}</h1>
         {action && <div className="top-bar-action">{action}</div>}
       </div>
@@ -170,8 +176,9 @@ export function Sheet({
     const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const keyboard = trigger && trigger !== document.body && trigger.matches(':focus-visible');
     if (!sheetStack.length) {
-      previousBodyOverflow = document.body.style.overflow;
-      document.body.style.overflow = 'hidden';
+      // Lock the viewport. A scroll container on body would unpin sticky page headers.
+      previousRootOverflow = document.documentElement.style.overflow;
+      document.documentElement.style.overflow = 'hidden';
     }
     sheetStack.push(titleId);
     updateSheetInteraction();
@@ -262,7 +269,7 @@ export function Sheet({
       const index = sheetStack.lastIndexOf(titleId);
       if (index >= 0) sheetStack.splice(index, 1);
       updateSheetInteraction();
-      if (!sheetStack.length) document.body.style.overflow = previousBodyOverflow;
+      if (!sheetStack.length) document.documentElement.style.overflow = previousRootOverflow;
       if (wasTop && trigger?.isConnected) trigger.focus({ preventScroll: true });
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('jianzhang:back', onNativeBack);

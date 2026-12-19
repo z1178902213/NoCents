@@ -1,7 +1,20 @@
-import { describe, expect, it } from 'vitest';
-import { canNudge, movePartner } from '../utils/companionPrefs';
+import { describe, expect, it, vi } from 'vitest';
+import { canNudge, loadPosition, movePartner } from '../utils/companionPrefs';
 
 describe('悬浮搭档', () => {
+  it('新风格默认靠边，手动摆放过的位置优先', () => {
+    const custom = { x: .3, y: .6, folded: false };
+    const getItem = vi.fn().mockReturnValue(null);
+    vi.stubGlobal('localStorage', { getItem });
+    try {
+      expect(loadPosition(true)).toMatchObject({ x: 1, folded: true });
+      expect(loadPosition(false).folded).toBe(false);
+      getItem.mockReturnValue(JSON.stringify(custom));
+      expect(loadPosition(true)).toEqual(custom);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   it('拖动跟手，越过边缘后松手才收起', () => {
     expect(movePartner(-28, 500, 300, 400, false)).toEqual({ x: 0, y: 1, folded: false });
     expect(movePartner(315, 200, 300, 400, true)).toEqual({ x: 1, y: .5, folded: true });

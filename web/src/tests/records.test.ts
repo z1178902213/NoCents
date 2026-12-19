@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AccountRecord, Book } from '../types';
-import { categoryTotals, filterRecords, searchOverviewRecords, tagTotals } from '../utils/records';
+import { categoryTotals, filterRecords, recentRecords, searchOverviewRecords, tagTotals } from '../utils/records';
 
 const book: Book = {
   id: 'book-a',
@@ -63,6 +63,27 @@ describe('账本与分类隔离', () => {
     ];
     const matches = filterRecords(split, book.id, { category_id: 'other' }, book.categories);
     expect(matches.map(item => item.id).sort()).toEqual(['classified-parent', 'mixed', 'unsplit']);
+  });
+});
+
+describe('最近入账', () => {
+  it('以实际保存的时间排序，补记旧账也在最前，同毫秒内保留先后，不改变流水日期分组', () => {
+    const entries = [
+      record({ id: 'zz', created_at: '2026-12-19T14:00:00.000003' }),
+      record({ id: 'aa', created_at: '2026-12-19T14:00:00.000099' }),
+      record({ id: 'extra', date: '2026-12-16', created_at: '2026-12-18T19:00:00.000000' }),
+      record({ id: 'backfill', date: '2026-09-01', created_at: '2026-12-19T15:00:00.000001' }),
+      record({ id: 'old', created_at: '2026-12-01T18:30:00.000000' }),
+      record({ id: 'other', book_id: 'b', created_at: '2026-12-20T17:00:00.000000' }),
+    ];
+    expect(recentRecords(entries, book.id).map(r => r.id)).toEqual(['backfill', 'aa', 'zz', 'extra']);
+    expect(filterRecords(entries, book.id).map(r => r.id)).toEqual(['extra', 'aa', 'zz', 'old', 'backfill']);
+    expect(entries[0].id).toBe('zz');
+  });
+  it('旧服务没有创建时间，按交易日期并保留同日返回顺序，避免按随机 ID 重排', () => {
+    const entries = [record({ id:'a' }), record({ id:'z' }), record({ id:'later', date:'2026-11-19' })];
+    expect(recentRecords(entries, book.id).map(r => r.id)).toEqual(['later','a','z']);
+    expect(filterRecords(entries, book.id).map(r => r.id)).toEqual(['later','a','z']);
   });
 });
 

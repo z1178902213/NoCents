@@ -38,6 +38,37 @@ def test_same_currency_transfer_cannot_destroy_value(client):
     assert response.status_code == 400
 
 
+def test_record_creation_time_comes_from_server_and_survives_edits_and_retries(client, monkeypatch):
+    book = make_book(client)
+    url = f"/api/books/{book['id']}/records"
+    timestamp = "2026-12-19T10:30:00.123456"
+    monkeypatch.setattr("server.ledger.utc_now", lambda: timestamp)
+    payload = expense_payload(None, id="z-first", date="2026-11-01", created_at="2100-01-01")
+    first = client.post(url, json=payload).json()
+    assert first["created_at"] == timestamp
+    second = client.post(url + "/batch", json={"records": [{**payload, "id": "a-second"}]}).json()[0]
+    assert second["created_at"] == timestamp
+    assert [r["id"] for r in client.get(url).json()] == ["a-second", "z-first"]
+    monkeypatch.setattr("server.ledger.utc_now", lambda: "2026-12-20T10:30:00.000000")
+    assert client.post(url, json=payload).json()["created_at"] == timestamp
+    assert client.patch(url + "/z-first", json={"title": "补记修改", "created_at": "2100-01-02"}).json()["created_at"] == timestamp
+    assert all(row["created_at"] == timestamp for row in client.get(url).json())
+
+
+def test_receipt_account_creation_prevents_duplicate_in_same_book(client):
+    book = make_book(client)
+    url = f"/api/books/{book['id']}/accounts"
+    payload = {"name": "招商银行信用卡（1234）", "type": "credit", "prevent_duplicate": True}
+    original = client.post(url, json=payload).json()
+    assert original["opening_balance"] == original["credit_limit"] == "0.00"
+    duplicate = client.post(url, json={**payload, "name": " 招商银行 信用卡(1234)"})
+    assert duplicate.status_code == 409
+    assert [a["id"] for a in client.get(url).json()] == [original["id"]]
+    assert client.post(url, json={**payload, "currency": "USD"}).is_success
+    assert client.post(url, json={**payload, "name": "招商银行信用卡（5678）"}).is_success
+    assert client.post(url, json={**payload, "prevent_duplicate": False}).is_success
+
+
 def test_refund_cannot_reference_itself_and_original_currency_is_locked(client):
     book = make_book(client)
     account = make_account(client, book["id"])
@@ -131,6 +162,38 @@ def test_ai_sets_4096_tokens_and_normalizes_renminbi_symbol(client, provider):
     assert chat["body"]["max_tokens"] == 4096
 
 
+def test_workbuddy_receipt_has_room_after_reasoning(client, provider):
+    book = make_book(client)
+    response = client.put("/api/settings", json={
+        "ai_provider": "magpie", "magpie_url": provider.url,
+        "ai_model": "workbuddy/deepseek-v4.1-flash",
+    })
+    assert response.status_code == 200
+    provider.response_content = json.dumps({"records": [{"title": "测试小票", "amount": "23.00"}]})
+    created = client.post(f"/api/books/{book['id']}/recognize",
+                          files=[("files", ("test.png", PNG, "image/png"))]).json()
+    task = wait_task(client, book["id"], created["id"])
+    assert task["status"] == "done", task["error"]
+    assert task["result"][0]["amount"] == "23.00"
+    provider.response_content = json.dumps({"probe": "6428"})
+    assert client.post("/api/ai/test", json={"vision": True}).json()["ok"]
+    calls = [r["body"] for r in provider.requests if r["path"].endswith("/chat/completions")]
+    assert len(calls) == 2
+    assert all(call["max_tokens"] > 4096 for call in calls)
+
+
+def test_workbuddy_reasoning_limit_has_actionable_message():
+    import httpx
+    from server.ai import _response_content
+    request = httpx.Request("POST", "http://localhost/chat/completions")
+    response = httpx.Response(502, request=request, json={"error": {"message":
+        "WorkBuddy: an empty reply — cut at its length, the whole output spent on reasoning (4096 tokens)"}})
+    with pytest.raises(ValueError, match="推理.*重试"):
+        _response_content(response)
+    with pytest.raises(ValueError, match="HTTP 502"):
+        _response_content(httpx.Response(502, request=request, text="unrelated upstream failure"))
+
+
 def test_truncated_ai_response_is_failed_not_empty_success(client, provider):
     book = make_book(client)
     configure_ai(client, provider)
@@ -152,6 +215,7 @@ def test_vision_probe_requires_reading_synthetic_digits(client, provider):
     response = client.post("/api/ai/test", json={"vision": True})
     assert response.status_code == 200
     assert response.json()["ok"] is True
+    assert all(not r["path"].endswith("/models") for r in provider.requests)
     provider.response_content = json.dumps({"probe": "0000"})
     assert client.post("/api/ai/test", json={"vision": True}).json()["ok"] is False
 

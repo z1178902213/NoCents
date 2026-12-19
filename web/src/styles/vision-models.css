@@ -1,0 +1,62 @@
+.vision-settings .segmented > button {
+  min-width: 0;
+  padding-inline: 3px;
+  min-height: 44px;
+  font-size: max(13px, .97rem);
+}
+.vision-mode { display: flex; align-items: center; margin-right: -8px; }
+.vision-mode .segmented { min-width: 0; flex: 1; }
+.vision-settings .service-check-copy .help-trigger svg { margin-top: 0; }
+.vision-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.vision-settings .vision-row .text-button {
+  font-size: max(13px, .93rem);
+  min-height: 44px;
+  margin-block: -10px;
+  gap: 5px;
+  text-decoration: none;
+}
+.vision-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: max(13px, .94rem);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.vision-providers, .vision-model {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.vision-providers { margin-bottom: 14px; }
+.vision-network { min-height: 44px; margin-bottom: 6px; }
+.vision-provider-list { display: flex; flex-wrap: wrap; gap: 5px 16px; font-size: 1rem; margin: 0; }
+.vision-provider-list span { overflow-wrap: anywhere; }
+.vision-provider-list small { color: var(--muted); font-size: max(13px, .94rem); }
+.vision-models {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 13px;
+  margin: 2px 0 14px;
+}
+.vision-model .choice-trigger > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+.vision-model-actions { display: flex; gap: 12px; }
+.vision-model-actions .text-button { min-width: 44px; }
+.vision-add-model.text-button { align-self: flex-start; min-height: 44px; margin-block: -6px; }
+@media (max-width: 355px) {
+  .vision-settings .segmented > button > svg { display: none; }
+  .vision-settings .service-check { gap: 6px; }
+  .vision-settings .service-check > .button { min-width: 4.3rem; padding-inline: 9px; }
+  .vision-settings .service-check-copy span { text-wrap: balance; }
+}

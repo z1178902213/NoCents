@@ -1,6 +1,6 @@
 import { squarePhoto } from '../utils/squarePhoto';
 import { useState } from 'react';
-import { ArrowLeft, BookOpen, BriefcaseBusiness, Check, Coffee, Heart, House, ImagePlus, Leaf, Pencil, Plane, Plus, ShoppingBag, Star, Trash2, Wallet } from 'lucide-react';
+import { ArrowLeft, BookOpen, BriefcaseBusiness, Check, ChevronLeft, Coffee, Heart, House, ImagePlus, Leaf, Pencil, Plane, Plus, ShoppingBag, Star, Trash2, Wallet } from 'lucide-react';
 import { useApp } from '../AppContext';
 import type { Book, BookIcon } from '../types';
 import { Button, Field, IconButton, Sheet } from './ui';
@@ -25,6 +25,7 @@ export function BookBadge({ book, large = false }: { book?: Pick<Book, 'icon' | 
 
 export function BookManager({ open, onClose, initialCreate = false }: { open: boolean; onClose: () => void; initialCreate?: boolean }) {
   const { api, books, book, switchBook, refreshBooks, updatePreferences, notify, preferences } = useApp();
+  const headerBack = !initialCreate && preferences.appearance !== 'classic';
   const [mode, setMode] = useState<'list' | 'edit' | 'delete'>(initialCreate ? 'edit' : 'list');
   const [editing, setEditing] = useState<Book | null>(null);
   const [draft, setDraft] = useState<Draft>(() => draftFor());
@@ -72,10 +73,13 @@ export function BookManager({ open, onClose, initialCreate = false }: { open: bo
       ? <Button size="large" disabled={!draft.name.trim()} loading={busy} onClick={save}>{editing ? '保存修改' : '创建账本'}</Button>
       : <div className="book-confirm-actions"><Button variant="secondary" disabled={busy} onClick={() => { setError(''); setMode('edit'); }}>取消</Button><Button variant="danger" loading={busy} onClick={remove}>永久删除</Button></div>;
   return <Sheet open={open} onClose={onClose} dismissDisabled={busy} className="book-manager-sheet" title={mode === 'list' ? '切换账本' : mode === 'delete' ? '删除账本？' : editing ? '编辑账本' : '新建账本'}
-    headingAction={mode === 'edit' && editing && (
-      <IconButton label="删除账本" className="book-manager-delete" disabled={busy} data-no-popup-drag
-        onClick={() => { setMode('delete'); setError(''); }}><Trash2 size={19} strokeWidth={1.8} /></IconButton>
-    )}
+    headingAction={mode === 'edit' && <>
+      {headerBack && <IconButton label="返回账本列表" className="book-list-back" onClick={backToList} disabled={busy} data-no-popup-drag>
+        <ChevronLeft size={23} strokeWidth={2.3} aria-hidden />
+      </IconButton>}
+      {editing && <IconButton label="删除账本" className="book-manager-delete" disabled={busy} data-no-popup-drag
+        onClick={() => { setMode('delete'); setError(''); }}><Trash2 size={19} strokeWidth={1.8} /></IconButton>}
+    </>}
     footer={footer}>
     {mode === 'list' ? <div className="book-manager-list">
       {!books.length && <p className="book-manager-empty">暂无账本</p>}
@@ -87,7 +91,7 @@ export function BookManager({ open, onClose, initialCreate = false }: { open: bo
         <IconButton label={`编辑${item.name}`} className="book-manager-edit" onClick={() => begin(item)}><Pencil size={18} strokeWidth={1.8} /></IconButton>
       </div>)}
     </div> : mode === 'edit' ? <div className="book-manager-editor">
-      {!initialCreate && <button type="button" className="book-manager-back" onClick={backToList} disabled={busy}><ArrowLeft size={17} /> 返回账本列表</button>}
+      {!initialCreate && !headerBack && <button type="button" className="book-manager-back" onClick={backToList} disabled={busy}><ArrowLeft size={17} /> 返回账本列表</button>}
       <div className="book-manager-cover"><BookBadge book={draft} large /><div><label className="book-cover-upload"><ImagePlus size={18} /> {draft.cover_image ? '更换图片' : '选择图片'}<input aria-label="选择账本图片" type="file" accept="image/*" disabled={busy} onChange={async event => {
         const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (!file) return;
         setBusy(true); setError('');

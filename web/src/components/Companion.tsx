@@ -24,7 +24,7 @@ export function Companion() {
 function Session() {
   const { book, records, loading, connection, preferences, launcher, notify, route } = useApp();
   const [prefs, setPrefs] = useState(loadCompanion);
-  const [position, setPosition] = useState(loadPosition);
+  const [position, setPosition] = useState(() => loadPosition(preferences.appearance !== 'classic'));
   // A tap reveals the partner without replacing the saved edge position.
   const [temporary, setTemporary] = useState(false);
   const [chat, setChat] = useState(false);
@@ -41,7 +41,11 @@ function Session() {
   const end = useRef<HTMLDivElement>(null);
   const role = prefs.role === 'auto' ? launcher.icon === 'male' ? 'male' : 'female' : prefs.role;
   const online = !loading && (connection === 'online' || connection === 'demo');
-  const visible = prefs.enabled && !options && !chat && !entry && route.name !== 'record' && route.name !== 'books';
+  const visible = prefs.enabled && !options && !chat && !entry &&
+    !['record', 'books', 'recognition', 'taxonomy', 'ai', 'magpie', 'server', 'theme'].includes(route.name);
+  // Keep settings rows tappable while still allowing a deliberate chat or preview.
+  const promptAllowed = visible && route.name !== 'settings';
+  useEffect(() => { setBubble(''); }, [route.name]);
   const input = (): CompanionInput => ({ book, records, online, today: todayISO(), tone: prefs.tone, nickname: prefs.nickname, role });
   const latest = useRef(input);
   latest.current = input;
@@ -72,21 +76,21 @@ function Session() {
     };
   }, [prefs.speech, prefs.enabled, position.folded]);
   useEffect(() => {
-    if (!book || !visible || position.folded || !prefs.speech || greeted.current) return;
+    if (!book || !promptAllowed || position.folded || !prefs.speech || greeted.current) return;
     const id = window.setTimeout(() => {
       if (greeted.current || document.hidden || document.querySelector('[role=dialog], input:focus, textarea:focus')) return;
       greeted.current = true;
       setBubble(partnerLine('hello', latest.current().tone));
     }, 1050);
     return () => clearTimeout(id);
-  }, [book?.id, visible, position.folded, prefs.speech]);
+  }, [book?.id, promptAllowed, position.folded, prefs.speech]);
   useEffect(() => {
     if (!bubble) return;
-    const timer = window.setTimeout(() => setBubble(''), 10000);
+    const timer = window.setTimeout(() => setBubble(''), preferences.appearance === 'classic' ? 10000 : 5000);
     return () => clearTimeout(timer);
-  }, [bubble]);
+  }, [bubble, preferences.appearance]);
   useEffect(() => {
-    if (!visible || position.folded || !prefs.interval || !book || !online) return;
+    if (!promptAllowed || position.folded || !prefs.interval || !book || !online) return;
     const key = 'zz:companion:last:' + (preferences.demoMode ? 'demo:' : '') + book.id;
     function check() {
       if (document.hidden || document.querySelector('[role="dialog"], input:focus, textarea:focus, [contenteditable=true]:focus')) return;
@@ -111,7 +115,7 @@ function Session() {
       window.clearTimeout(first); window.clearInterval(timer);
       document.removeEventListener('visibilitychange', visibility);
     };
-  }, [visible, position.folded, prefs.interval, book?.id, online, preferences.demoMode]);
+  }, [promptAllowed, position.folded, prefs.interval, book?.id, online, preferences.demoMode]);
 
   function move(next: Position, preview = false) {
     setTemporary(preview);

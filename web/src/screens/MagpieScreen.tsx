@@ -10,6 +10,10 @@ import { Button, Field, IconButton, InlineNotice, Sheet, TopBar } from '../compo
 
 const providerStatusLabels: Record<string, string> = { ready: '可用', off: '停用', error: '异常', not_ready: '待配置' };
 
+const authStatusLabels: Record<string, string> = {
+  waiting: '等待授权', installing: '准备中', done: '已完成', canceled: '已取消', failed: '授权失败',
+};
+
 function compatibility(member: string) {
   const separator = member.indexOf('/');
   return separator < 0 ? { provider_id: member, model: member } : { provider_id: member.slice(0, separator), model: member.slice(separator + 1) };
@@ -161,16 +165,22 @@ export function MagpieScreen() {
       </section>
       {!loading && !loadError && status?.management && (
         <>
-          <section className="detail-section"><div className="section-heading"><h2>供应商</h2><span>{providers.length} 个</span></div><div className="card provider-list">{providers.map((provider) => <div key={provider.id}><span><strong>{provider.name}</strong><span>{provider.id} · {provider.type}</span></span><span className={`provider-status status-${provider.status}`}>{providerStatusLabels[provider.status] || provider.status}</span></div>)}</div></section>
-          <section className="detail-section"><div className="section-heading"><h2>模型路由</h2><Button size="small" variant="ghost" icon={<Plus size={18} />} onClick={() => openRoute()}>添加</Button></div><div className="card route-list">{routes.map((route) => <div key={route.id}><Route size={20} /><span><strong>{route.name}</strong><span>{route.members.join(' → ')}</span></span><IconButton label={`编辑${route.name}`} onClick={() => openRoute(route)}><Pencil size={19} /></IconButton></div>)}</div></section>
+          <section className="detail-section"><div className="section-heading"><h2>供应商</h2><span>{providers.length} 个</span></div><div className="card provider-list">{!providers.length && <p className="utility-empty">暂无供应商</p>}{providers.map((provider) => <div key={provider.id}><span><strong>{provider.name}</strong><span>{provider.id} · {provider.type}</span></span><span className={`provider-status status-${provider.status}`}>{providerStatusLabels[provider.status] || provider.status}</span></div>)}</div></section>
+          <section className="detail-section"><div className="section-heading"><h2>模型路由</h2><Button size="small" variant="ghost" icon={<Plus size={18} />} onClick={() => openRoute()}>添加</Button></div><div className="card route-list">{!routes.length && <p className="utility-empty">暂无模型路由</p>}{routes.map((route) => <div key={route.id}><Route size={20} /><span><strong>{route.name}</strong><span>{route.members.join(' → ')}</span></span><IconButton label={`编辑${route.name}`} onClick={() => openRoute(route)}><Pencil size={19} /></IconButton></div>)}</div></section>
         </>
       )}
       <section className="card form-card workbuddy-card">
-        <div className="form-card-heading"><span className="settings-item-icon"><UserCheck size={23} /></span><div><h2>WorkBuddy 授权</h2></div></div>
+        <div className="form-card-heading">
+          <span className="settings-item-icon"><UserCheck size={23} /></span>
+          <div className="help-label">
+            <h2>WorkBuddy 授权</h2>
+            {auth?.instructions && <HelpBubble label="授权说明">{auth.instructions}</HelpBubble>}
+          </div>
+        </div>
         {capability && <InlineNotice><span>{capability.detected ? `已检测：${capability.agent_id || 'WorkBuddy'}${capability.plugin ? ' · 插件型' : ''}` : '未检测到 WorkBuddy'}</span></InlineNotice>}
         {!auth && <Button loading={saving} disabled={loading || Boolean(loadError)} onClick={startAuth}>检查并发起授权</Button>}
         {auth && <div className="auth-state">
-          {auth.state && <div className="status-detail-row"><span>实际状态</span><strong>{auth.state}</strong></div>}
+          {auth.state && <div className="status-detail-row"><span>授权状态</span><strong>{authStatusLabels[auth.state] ?? auth.state}</strong></div>}
           {auth.supported && auth.url && <Button variant="secondary" icon={<ExternalLink size={19} />} onClick={() => openExternal(auth.url!)}>打开厂商授权页</Button>}
           {auth.code && <div className="auth-code"><code>{auth.code}</code><IconButton label="复制授权码" onClick={() => {
             if (!navigator.clipboard) return notify('无法自动复制，请手动选择授权码', 'error');
@@ -179,7 +189,6 @@ export function MagpieScreen() {
               .catch(() => notify('复制失败，请手动选择授权码', 'error'));
           }}><Copy size={20} /></IconButton></div>}
           {!auth.supported && <InlineNotice tone="warning">需在 Magpie 内授权</InlineNotice>}
-          {auth.instructions && <HelpBubble label="授权说明">{auth.instructions}</HelpBubble>}
           {auth.paste_callback && auth.id && !['done', 'failed', 'canceled'].includes(auth.state || '') && <Field label="粘贴回调 URL"><textarea rows={3} disabled={saving} value={callbackUrl} onChange={(event) => setCallbackUrl(event.target.value)} placeholder="http:// 或 https://" /></Field>}
           {auth.paste_callback && !['done', 'failed', 'canceled'].includes(auth.state || '') && <Button loading={saving} disabled={!callbackUrl.trim()} onClick={submitCallback}>提交回调并继续查询</Button>}
           {auth.supported && auth.id && !['done', 'failed', 'canceled'].includes(auth.state || '') && <Button variant="ghost" icon={<Square size={18} />} loading={saving} onClick={cancelAuth}>取消授权</Button>}

@@ -5,7 +5,7 @@ import { BarChart3, ChevronLeft, ChevronRight, List } from 'lucide-react';
 import { useApp } from '../AppContext';
 import { formatDate } from '../utils/date';
 import { formatMoney } from '../utils/money';
-import { chartHeight, dailyExpenses, dayIndex, trendPeriods, trendPlot } from '../utils/trend';
+import { chartHeight, dailyExpenses, dayIndex, peakExpenseIndex, trendPeriods, trendPlot } from '../utils/trend';
 import type { DailyPoint, TrendPeriod } from '../utils/trend';
 
 interface ChartProps {
@@ -48,6 +48,8 @@ const Plot = memo(function Plot({ plot }: { plot: ReturnType<typeof trendPlot> }
 });
 
 function TrendChart({ days, currency, onSelect }: ChartProps) {
+  const { preferences } = useApp();
+  const peak = useMemo(() => peakExpenseIndex(days), [days]);
   const chartRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(320);
   const [index, setIndex] = useState(days.length - 1);
@@ -118,9 +120,13 @@ function TrendChart({ days, currency, onSelect }: ChartProps) {
   const ticks = days.length < 3 ? days : [days[0], days[Math.floor((days.length - 1) / 2)], days[days.length - 1]];
   return <>
     <div className="ro-trend-selection">
-      <button type="button" className="ro-line-readout" aria-label={`查看${dateText}明细，${value}`} onClick={() => onSelect(point.date)}>
+      <button type="button" className={value.length > 12 ? 'ro-line-readout long-value' : 'ro-line-readout'} aria-label={`查看${dateText}明细，${value}`} onClick={() => onSelect(point.date)}>
         <span>{dateText}</span><strong>{value}</strong><ChevronRight size={14} />
       </button>
+      {peak >= 0 && days.length > 1 && preferences.appearance !== 'classic' &&
+        <button type="button" className="trend-peak" aria-pressed={index === peak}
+          aria-label={`定位到支出峰值，${formatDate(days[peak].date, true)}，${formatMoney(days[peak].expense, currency)}`}
+          onClick={() => setIndex(peak)}>峰值 <strong>{formatMoney(days[peak].expense, currency)}</strong></button>}
       {days.length > 31 && <div className="ro-trend-step">
         <button type="button" aria-label="前一天" disabled={index === 0} onClick={() => setIndex(index - 1)}><ChevronLeft size={16} /></button>
         <button type="button" aria-label="后一天" disabled={index === days.length - 1} onClick={() => setIndex(index + 1)}><ChevronRight size={16} /></button>

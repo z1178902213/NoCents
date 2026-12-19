@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { dailyExpenses, dayIndex, trendPlot, type TrendPeriod } from '../utils/trend';
+import { dailyExpenses, dayIndex, peakExpenseIndex, trendPlot, type TrendPeriod } from '../utils/trend';
 
 const makeSeries = (period: TrendPeriod, today = '2024-03-01') => dailyExpenses([], 'book', 'CNY', period, today);
 
 describe('daily net expense chart', () => {
+  it('峰值只取正净支出，等额取最近一天，退款和空日不生成虚假峰值', () => {
+    const days = (values: string[]) => values.map((expense, i) => ({ expense, date: String(i), hasRecords: expense !== '0' }));
+    expect(peakExpenseIndex(days(['-500', '12', '9', '12.00', '0']))).toBe(3);
+    expect(peakExpenseIndex(days(['-30', '0']))).toBe(-1);
+    expect(peakExpenseIndex([])).toBe(-1);
+  });
   it('uses the current calendar week or month, and rolling inclusive 30/180 day windows', () => {
     expect(makeSeries('week').map(day => day.date)).toEqual(['2024-02-26', '2024-02-27', '2024-02-28', '2024-02-29', '2024-03-01']);
     expect(makeSeries('week', '2024-03-03')).toHaveLength(7);

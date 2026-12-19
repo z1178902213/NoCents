@@ -2,6 +2,7 @@ import { icons, type IconId } from '../api/launcherIcon';
 import { Check, Palette } from 'lucide-react';
 import { useApp } from '../AppContext';
 import { themes } from '../theme/themes';
+import { appearances } from '../theme/appearance';
 import { TopBar } from '../components/ui';
 
 export function ThemeScreen() {
@@ -9,6 +10,18 @@ export function ThemeScreen() {
   return (
     <main className="page appearance-page">
       <TopBar title="主题与外观" back />
+      <h2 className="appearance-title">界面风格</h2>
+      <div className="surface-options" role="group" aria-label="界面风格">
+        {appearances.map(({ id, name }) => (
+          <button type="button" key={id} aria-pressed={preferences.appearance === id}
+            onClick={() => updatePreferences({ appearance: id })}>
+            <span className="surface-sample" data-appearance={id} aria-hidden="true">
+              <span>¥1,280.00</span><i /><i />
+            </span>
+            <span>{name}{preferences.appearance === id && <Check size={16} aria-hidden />}</span>
+          </button>
+        ))}
+      </div>
       <h2 className="appearance-title">应用图标</h2>
       <div className="launcher-options" role="group" aria-label="应用图标">
         {(Object.keys(icons) as IconId[]).map(id => (

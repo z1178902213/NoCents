@@ -19,6 +19,7 @@ def test_bundled_connection_is_server_owned(client, monkeypatch):
     public = result.json()
     assert public['magpie_bundled'] is True
     assert public['magpie_web_available'] is True
+    assert public['magpie_network_available'] is True
     assert 'private-' not in result.text
     raw = config.get_raw_settings()
     assert raw['magpie_url'] == 'http://magpie:3425'
@@ -54,7 +55,18 @@ def test_web_handoff_is_authenticated_one_use_and_proxies_without_key_leak(clien
         assert 'secret' not in result.text and 'private-web-key' not in result.text
         url = result.json()['url']
         launch = client.get(url, follow_redirects=False)
-        assert launch.status_code == 303
+        # Android opens this from a different site. A direct HTTP redirect
+        # would continue the cross-site navigation and omit the strict cookie.
+        assert launch.status_code == 200
+        assert 'location' not in launch.headers
+        assert launch.headers['content-type'].startswith('text/html')
+        assert 'location.replace("/magpie/?view=providers")' in launch.text
+        assert 'href="/magpie/?view=providers"' in launch.text
+        assert 'ticket=' not in launch.text and 'private-web-key' not in launch.text
+        assert launch.headers['referrer-policy'] == 'no-referrer'
+        assert launch.headers['cache-control'] == 'no-store'
+        assert 'SameSite=strict' in launch.headers['set-cookie']
+        assert 'Path=/magpie' in launch.headers['set-cookie']
         assert 'HttpOnly' in launch.headers['set-cookie']
         assert client.get(url).status_code == 401
         page = client.get('/magpie/')
@@ -64,3 +76,22 @@ def test_web_handoff_is_authenticated_one_use_and_proxies_without_key_leak(clien
         assert client.post('/magpie/api/save', headers={'origin':'http://evil.invalid'}).status_code == 403
     finally:
         app.dependency_overrides.pop(magpie_web.get_web_transport, None)
+
+
+def test_network_entry_is_bound_to_one_authenticated_ticket(client, monkeypatch):
+    monkeypatch.setenv('ACCESS_KEY', 'ledger-secret')
+    monkeypatch.setenv('MAGPIE_WEB_URL', 'http://magpie:3430')
+    headers = {'X-Access-Key': 'ledger-secret'}
+    endpoint = '/api/magpie/web-session'
+    assert client.post(endpoint + '?target=network').status_code == 401
+    assert client.post(endpoint, params={'target': 'https://example.org'}, headers=headers).status_code == 422
+    response = client.post(endpoint + '?target=network', headers=headers)
+    assert response.status_code == 200
+    url = response.json()['url']
+    launch = client.get(url + '&target=providers', follow_redirects=False)
+    assert launch.status_code == 200
+    assert 'location.replace("/magpie/?view=settings&tab=network")' in launch.text
+    assert 'href="/magpie/?view=settings&amp;tab=network"' in launch.text
+    assert 'ticket=' not in launch.text and 'providers' not in launch.text
+    assert 'SameSite=strict' in launch.headers['set-cookie']
+    assert client.get(url).status_code == 401

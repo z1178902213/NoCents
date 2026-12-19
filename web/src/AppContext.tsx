@@ -7,8 +7,12 @@ import { deletePendingRecognition, listPendingRecognitions, pendingFiles, savePe
 import type { BusinessApi } from './api/client';
 import { demoApi } from './demo/demoApi';
 import { applyTheme } from './theme/themes';
+import { loadAppearance } from './theme/appearance';
 import { loadDisplaySize, standardDisplaySize } from './theme/displaySize';
 import { newId } from './utils/money';
+import { historyAfterNavigation, isMainPage, pageMotion } from './utils/mainNavigation';
+import { receiptDateContext } from './utils/receiptDates';
+import { reviewKey } from './utils/recognitionStatus';
 import type { Account, GoldAccount, AccountRecord, AppPreferences, Book, MainPage, PageName, RecognitionTask, RecordQuery, Route } from './types';
 
 const PREFS_KEY = 'jianzhang:preferences:v1';
@@ -17,6 +21,7 @@ const defaultPreferences: AppPreferences = {
   serverUrl: import.meta.env.VITE_DEFAULT_SERVER_URL || '',
   accessKey: '',
   theme: 'ro',
+  appearance: loadAppearance(null),
   displaySize: standardDisplaySize,
   selectedBookId: '',
   demoMode: false,
@@ -43,6 +48,7 @@ interface AppContextValue {
   books: Book[];
   book: Book | null;
   accounts: Account[];
+  rememberAccount: (account: Account) => void;
   receivables: Account[];
   gold: GoldAccount[];
   records: AccountRecord[];
@@ -63,7 +69,7 @@ interface AppContextValue {
   exitDemo: () => void;
   startRecognition: (files: File[], note?: string, existingImages?: string[], previousTaskId?: string) => Promise<void>;
   updateRecognitionTask: (task: RecognitionTask) => void;
-  finishRecognitionTask: (task: RecognitionTask) => void;
+  finishRecognitionTasks: (tasks: RecognitionTask[]) => void;
   drafts: Record<string, DraftRecognition>;
   dismissedSources: string[];
   dismissSources: (ids: string[]) => void;
@@ -78,7 +84,7 @@ const SharedContext = createContext<Omit<AppContextValue, 'route'> | null>(null)
 function loadPreferences(): AppPreferences {
   try {
     const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
-    return { ...defaultPreferences, ...saved, displaySize: loadDisplaySize(saved?.displaySize) };
+    return { ...defaultPreferences, ...saved, displaySize: loadDisplaySize(saved?.displaySize), appearance: loadAppearance(saved?.appearance) };
   } catch {
     return defaultPreferences;
   }
@@ -112,6 +118,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const history = useRef<{ route: Route; scrollY: number }[]>([]);
   const restoreScroll = useRef<number | null>(null);
+  const motion = useRef<ReturnType<typeof pageMotion>>(null);
   const requestGeneration = useRef(0);
   const booksRequestGeneration = useRef(0);
   const [summaryQueries] = useState(() => new Map<PageName, SummaryQuery>());
@@ -121,6 +128,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const book = books.find((item) => item.id === preferences.selectedBookId) || null;
   const bookRef = useRef(book?.id || '');
   bookRef.current = book?.id || '';
+  const rememberAccount = useCallback((account: Account) => {
+    if (bookRef.current !== account.book_id) return;
+    setAccounts(previous => previous.some(item => item.id === account.id)
+      ? previous.map(item => item.id === account.id ? account : item)
+      : [...previous, account]);
+  }, []);
   const tasks = useMemo(() => {
     const replaced = new Set(deviceTasks.filter(item => item.book_id === book?.id).map(item => drafts[item.id]?.replacesTaskId));
     return [...deviceTasks, ...serverTasks].filter(item =>
@@ -146,6 +159,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     document.documentElement.style.fontSize = `${preferences.displaySize / 16 * 100}%`;
   }, [preferences.displaySize]);
+
+  useLayoutEffect(() => {
+    document.documentElement.dataset.appearance = preferences.appearance;
+  }, [preferences.appearance]);
 
   useLayoutEffect(() => {
     realApi.configure(preferences.serverUrl, preferences.accessKey);
@@ -178,14 +195,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const navigate = useCallback((name: PageName, id?: string, recordPreset?: Partial<RecordQuery>) => {
-    const previous = routeRef.current;
-    if (name === 'home') {
-      history.current = [];
-    } else if (previous.name !== name || previous.id !== id) {
-      history.current.push({ route: previous, scrollY: window.scrollY });
-    }
+    motion.current = pageMotion(routeRef.current.name, name);
     restoreScroll.current = name === 'record' ? null : 0;
     const next = { name, id, recordPreset };
+    history.current = historyAfterNavigation(history.current, routeRef.current, next, window.scrollY);
     routeRef.current = next;
     setRoute(next);
   }, []);
@@ -194,15 +207,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const closingDetail = routeRef.current.name === 'record';
     const entry = history.current.pop();
     const previous = entry?.route || { name: 'home' as const };
+    motion.current = pageMotion(routeRef.current.name, previous.name, true);
     restoreScroll.current = closingDetail ? null : entry?.scrollY || 0;
     routeRef.current = previous;
     setRoute(previous);
   }, []);
 
   useLayoutEffect(() => {
-    if (restoreScroll.current === null) return;
-    window.scrollTo({ top: restoreScroll.current, behavior: 'instant' });
+    if (restoreScroll.current !== null) window.scrollTo({ top: restoreScroll.current, behavior: 'instant' });
     restoreScroll.current = null;
+    const direction = motion.current;
+    motion.current = null;
+    if (!direction || preferences.appearance === 'classic' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // WebView can keep reporting the starting transform to accessibility services
+    // after a page slide. Keep the controls at their final coordinates throughout.
+    const page = document.querySelector<HTMLElement>(isMainPage(route.name) ? '.main-page-viewport' : '.route-background > .page');
+    if (!page?.animate) return;
+    const animation = page.animate([{ opacity: .5 }, { opacity: 1 }], {
+      duration: direction === 'enter' ? 200 : 160, easing: 'cubic-bezier(.2,.78,.22,1)',
+    });
+    return () => animation.cancel();
   }, [route]);
 
   const refreshBooks = useCallback(async () => {
@@ -278,7 +302,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       for (const item of pending) {
         if (completedUploads.current.has(item.id) || draftStore.current[item.id]) continue;
         replaceDraft(item.id, pendingFiles(item), item.replacesTaskId);
-        restored.push({ id: item.id, book_id: item.bookId, status: 'failed', images: item.existingImages,
+        restored.push({ id: item.id, book_id: item.bookId, status: 'failed', images: item.existingImages, date_context: item.dateContext,
           note: item.note, result: [], error: '图片已保存在本机，可联网后重试。', created_at: item.createdAt });
       }
       if (restored.length) setDeviceTasks(previous => [...previous, ...restored]);
@@ -403,19 +427,33 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const dismissSources = useCallback((ids: string[]) => {
     if (book) dismissBookSources(book.id, ids);
   }, [book, dismissBookSources]);
-  const finishRecognitionTask = useCallback((task: RecognitionTask) => {
-    const predecessor = draftStore.current[task.id]?.replacesTaskId;
-    dismissBookSources(task.book_id, [`task:${task.id}`, ...(predecessor ? [`task:${predecessor}`] : [])]);
-    replaceDraft(task.id);
-    if (task.id.startsWith('local-')) {
-      completedUploads.current.add(task.id);
-      setDeviceTasks(previous => previous.filter(item => item.id !== task.id));
-      void deletePendingRecognition(task.id).catch(() => undefined);
+  const finishRecognitionTasks = useCallback((finished: RecognitionTask[]) => {
+    const bookId = bookRef.current;
+    const ids = new Set<string>();
+    for (const task of finished) {
+      if (task.book_id !== bookId) continue;
+      ids.add(task.id);
+      const predecessor = draftStore.current[task.id]?.replacesTaskId;
+      if (predecessor) ids.add(predecessor);
     }
-  }, [dismissBookSources, replaceDraft]);
+    if (!ids.size) return;
+    dismissBookSources(bookId, Array.from(ids, id => `task:${id}`));
+    for (const id of ids) {
+      try { sessionStorage.removeItem(reviewKey(preferences.serverUrl, bookId, id)); }
+      catch { /* The task still stays dismissed without session storage. */ }
+      if (draftStore.current[id]) replaceDraft(id);
+      if (id.startsWith('local-')) {
+        completedUploads.current.add(id);
+        void deletePendingRecognition(id).catch(() => undefined);
+      }
+    }
+    setDeviceTasks(previous => previous.filter(item => item.book_id !== bookId || !ids.has(item.id)));
+  }, [dismissBookSources, preferences.serverUrl, replaceDraft]);
 
   const startRecognition = useCallback(
     async (files: File[], note = '', existingImages: string[] = [], previousTaskId?: string) => {
+      if (book && bookRef.current !== book.id) return;
+      if (previousTaskId && (routeRef.current.name !== 'recognition' || routeRef.current.id !== previousTaskId)) return;
       if (!book) {
         notify('请先新建账本', 'error');
         navigate('books');
@@ -428,8 +466,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const sourceBookId = book.id;
       const localId = previousTaskId?.startsWith('local-') ? previousTaskId : `local-${newId()}`;
       const replacesTaskId = previousTaskId === localId ? draftStore.current[localId]?.replacesTaskId : previousTaskId;
+      const prior = previousTaskId ? tasks.find(task => task.id === previousTaskId) : undefined;
+      const dateContext = receiptDateContext(files, existingImages, prior);
       const pending: RecognitionTask = {
-        id: localId, book_id: sourceBookId, status: 'queued', images: existingImages,
+        id: localId, book_id: sourceBookId, status: 'queued', images: existingImages, date_context: dateContext,
         note, result: [], error: null, created_at: new Date().toISOString(),
       };
       replaceDraft(localId, files, replacesTaskId);
@@ -437,7 +477,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       navigate('recognition', localId);
 
       try {
-        const task = await api.recognize(sourceBookId, files, note, existingImages);
+        const task = await api.recognize(sourceBookId, files, note, existingImages, dateContext);
         if (task.book_id !== sourceBookId) throw new Error('识别任务账本不匹配');
         completedUploads.current.add(localId);
         if (replacesTaskId) dismissBookSources(sourceBookId, [`task:${replacesTaskId}`]);
@@ -458,7 +498,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         let persisted = false;
         try {
           await savePendingRecognition({
-            id: localId, bookId: sourceBookId, note, existingImages, replacesTaskId,
+            id: localId, bookId: sourceBookId, note, existingImages, replacesTaskId, dateContext,
             files: files.map(file => ({ name: file.name, type: file.type, blob: file })),
             createdAt: pending.created_at,
           });
@@ -475,7 +515,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (bookRef.current === sourceBookId && routeRef.current.id !== localId) notify('上传未完成，图片已保留', 'error');
       }
     },
-    [api, book, dismissBookSources, navigate, notify, preferences.demoMode, replaceDraft, updateRecognitionTask],
+    [api, book, dismissBookSources, navigate, notify, preferences.demoMode, replaceDraft, tasks, updateRecognitionTask],
   );
 
   const backgroundTaskIds = tasks.filter(item =>
@@ -518,6 +558,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     books,
     book,
     accounts,
+    rememberAccount,
     receivables,
     gold,
     records,
@@ -537,16 +578,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     exitDemo,
     startRecognition,
     updateRecognitionTask,
-    finishRecognitionTask,
+    finishRecognitionTasks,
     drafts,
     dismissedSources,
     dismissSources,
     toast,
     dismissToast,
     notify,
-  }), [launcher, api, preferences, updatePreferences, books, book, accounts, receivables, gold, records, tasks, pendingCount,
+  }), [launcher, api, preferences, updatePreferences, books, book, accounts, rememberAccount, receivables, gold, records, tasks, pendingCount,
     loading, connection, connectionMessage, navigate, goBack, switchBook, refreshBooks, refreshBook, refreshMain, summaryQueries,
-    enterDemo, exitDemo, startRecognition, updateRecognitionTask, finishRecognitionTask, drafts,
+    enterDemo, exitDemo, startRecognition, updateRecognitionTask, finishRecognitionTasks, drafts,
     dismissedSources, dismissSources, toast, dismissToast, notify]);
 
   return <SharedContext.Provider value={shared}><RouteView route={route}>{children}</RouteView></SharedContext.Provider>;

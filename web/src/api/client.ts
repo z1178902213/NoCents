@@ -1,4 +1,5 @@
 import { acquireImage, imageCacheGeneration, type ImageHandle } from './imageCache';
+import { receiptDateContext } from '../utils/receiptDates';
 import type {
   Account,
   AccountRecord,
@@ -11,6 +12,7 @@ import type {
   BookAppearance,
   BookCreate,
   BookPatch,
+  DateContext,
   ImportPreview,
   ImportResult,
   MagpieProvider,
@@ -20,6 +22,7 @@ import type {
   WorkBuddyCapability,
   RecognitionTask,
   RecordInput,
+  ReceiptPosting,
   RecordQuery,
   Summary,
 } from '../types';
@@ -35,17 +38,17 @@ export interface BusinessApi {
   saveGold?(bookId: string, input: GoldInput, id?: string): Promise<{ id: string }>;
   deleteGold?(bookId: string, id: string): Promise<{ ok: true }>;
   listAccounts(bookId: string, signal?: AbortSignal): Promise<Account[]>;
-  createAccount(bookId: string, input: Partial<Account>): Promise<Account>;
+  createAccount(bookId: string, input: Partial<Account> & { prevent_duplicate?: boolean }): Promise<Account>;
   updateAccount(bookId: string, accountId: string, input: Partial<Account>): Promise<Account>;
   deleteAccount(bookId: string, accountId: string): Promise<{ ok: true }>;
   listRecords(bookId: string, query?: RecordQuery, signal?: AbortSignal): Promise<AccountRecord[]>;
   createRecord(bookId: string, input: RecordInput): Promise<AccountRecord>;
-  batchRecords(bookId: string, records: RecordInput[]): Promise<AccountRecord[]>;
+  batchRecords(bookId: string, records: ReceiptPosting[]): Promise<AccountRecord[]>;
   updateRecord(bookId: string, recordId: string, input: Partial<RecordInput>): Promise<AccountRecord>;
   deleteRecord(bookId: string, recordId: string): Promise<{ ok: true }>;
   getSummary(bookId: string, start?: string, end?: string, signal?: AbortSignal): Promise<Summary>;
   upload(bookId: string, files: File[]): Promise<{ images: string[] }>;
-  recognize(bookId: string, files: File[], note: string, images?: string[]): Promise<RecognitionTask>;
+  recognize(bookId: string, files: File[], note: string, images?: string[], context?: DateContext): Promise<RecognitionTask>;
   listTasks(bookId: string, signal?: AbortSignal): Promise<RecognitionTask[]>;
   getTask(bookId: string, taskId: string): Promise<RecognitionTask>;
   retryTask(bookId: string, taskId: string): Promise<RecognitionTask>;
@@ -105,6 +108,7 @@ export class RealApi implements BusinessApi {
         // Keep the HTTP fallback message.
       }
       if (path.includes('/fund-records') && [404,405].includes(response.status)) message = '请更新记账服务后再记垫付或借款';
+      if (path.includes('/receipt-records') && [404,405].includes(response.status)) message = '请更新记账服务后再自动创建账户，本次未入账';
       throw new ApiError(message, response.status);
     }
     if (response.status === 204) return undefined as T;
@@ -220,7 +224,7 @@ export class RealApi implements BusinessApi {
     const accounts = await this.request<Account[]>(`/books/${bookId}/accounts`, { signal });
     return accounts.map(account => this.mergeIcon(server, account));
   }
-  async createAccount(bookId: string, input: Partial<Account>) {
+  async createAccount(bookId: string, input: Partial<Account> & { prevent_duplicate?: boolean }) {
     const server = this.server;
     const account = await this.request<Account>(`/books/${bookId}/accounts`, { method: 'POST', body: JSON.stringify(input) });
     return this.mergeIcon(server, account, input.icon);
@@ -238,7 +242,7 @@ export class RealApi implements BusinessApi {
   }
   listRecords(bookId: string, query: RecordQuery = {}, signal?: AbortSignal) {
     const params = new URLSearchParams();
-    Object.entries(query).forEach(([key, value]) => value && params.set(key, value));
+    Object.entries(query).forEach(([key, value]) => typeof value === 'string' && value && params.set(key, value));
     return this.request<AccountRecord[]>(`/books/${bookId}/records${params.toString() ? `?${params}` : ''}`, { signal });
   }
   createRecord(bookId: string, input: RecordInput) {
@@ -246,8 +250,9 @@ export class RealApi implements BusinessApi {
     const route = input.fund_flow ? 'fund-records' : 'records';
     return this.request<AccountRecord>(`/books/${bookId}/${route}`, { method: 'POST', body: JSON.stringify(input) });
   }
-  batchRecords(bookId: string, records: RecordInput[]) {
-    const route = records.some(row => row.fund_flow) ? 'fund-records' : 'records';
+  batchRecords(bookId: string, records: ReceiptPosting[]) {
+    const route = records.some(row => row.ensure_accounts) ? 'receipt-records'
+      : records.some(row => row.fund_flow) ? 'fund-records' : 'records';
     return this.request<AccountRecord[]>(`/books/${bookId}/${route}/batch`, {
       method: 'POST',
       body: JSON.stringify({ records }),
@@ -288,11 +293,12 @@ export class RealApi implements BusinessApi {
     files.forEach((file) => data.append('files', file));
     return this.sendImages(`/books/${bookId}/uploads`, data, files);
   }
-  recognize(bookId: string, files: File[], note: string, images: string[] = []) {
+  recognize(bookId: string, files: File[], note: string, images: string[] = [], context = receiptDateContext(files, images)) {
     const data = new FormData();
     files.forEach((file) => data.append('files', file));
     data.append('note', note);
     data.append('images', JSON.stringify(images));
+    data.append('date_context', JSON.stringify(context));
     return this.sendImages<RecognitionTask>(`/books/${bookId}/recognize`, data, files, images);
   }
   listTasks(bookId: string, signal?: AbortSignal) {
@@ -314,7 +320,7 @@ export class RealApi implements BusinessApi {
     return this.request<{ models: string[] }>('/ai/models');
   }
   testAi(vision: boolean) {
-    return this.request<{ ok: boolean; message: string; models?: string[] }>('/ai/test', {
+    return this.request<{ ok: boolean; message: string; models?: string[]; probes?: boolean[] }>('/ai/test', {
       method: 'POST',
       body: JSON.stringify({ vision }),
     });
@@ -334,8 +340,9 @@ export class RealApi implements BusinessApi {
   magpieStatus() {
     return this.request<MagpieStatus>('/magpie/status');
   }
-  openMagpieWeb() {
-    return this.request<{ url: string }>('/magpie/web-session', { method: 'POST' });
+  openMagpieWeb(target: 'providers' | 'network' = 'providers') {
+    const query = target === 'network' ? '?target=network' : '';
+    return this.request<{ url: string }>('/magpie/web-session' + query, { method: 'POST' });
   }
   magpieModels() {
     return this.request<{ models: string[] }>('/magpie/models');

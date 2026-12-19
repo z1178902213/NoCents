@@ -1,0 +1,271 @@
+/* Full-screen routes share the main pager's material. Portals and the local
+   overview search have their own surfaces and dismissal lifecycles. */
+:root:is([data-appearance="glacier"],[data-appearance="tide"],[data-appearance="paper"]) {
+  /* A long notification must never intercept the back button or the home action. */
+  .route-background[data-layer="page"]:not([inert]) ~ .toast {
+    top: calc(72px + env(safe-area-inset-top, 0px));
+    box-shadow: var(--control-edge, var(--edge)), 0 6px 18px #14141414;
+  }
+  .route-background[data-layer="page"] {
+    isolation: isolate;
+    background: var(--canvas);
+  }
+  .route-background[data-layer="page"]::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    max-width: var(--container);
+    margin-inline: auto;
+    background: var(--wall);
+    z-index: -1;
+    pointer-events: none;
+  }
+  .route-background > .page {
+    --bar-height: 68px;
+    --bar-top: calc(var(--bar-height) + env(safe-area-inset-top, 0px));
+    --journal-gutter: var(--gutter);
+    --bar-surface: var(--canvas);
+    --bar-rim: var(--control-edge, var(--edge));
+    --input-face: #fbfbfaf2;
+    --field-stroke: #25252225;
+    background: transparent;
+    color: var(--ink);
+    scroll-margin-top: var(--bar-top);
+    &:not(.receipt-review) {
+      padding: 0 var(--gutter) calc(36px + env(safe-area-inset-bottom, 0px));
+    }
+    :is(button, input, textarea, select, summary) {
+      scroll-margin-block: calc(var(--bar-top) + 12px) 24px;
+    }
+    > .top-bar, > .journal-tools {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      margin: 0 calc(-1 * var(--gutter));
+      padding: env(safe-area-inset-top, 0px) var(--gutter) 0;
+      background: transparent;
+    }
+    :is(.top-bar-main, .journal-top) {
+      display: flex;
+      gap: 11px;
+      align-items: center;
+      min-height: var(--bar-height);
+    }
+    :is(.top-bar-main, .journal-top) h1 {
+      font-size: clamp(19px, 1.5rem, 23px);
+      font-weight: 690;
+      letter-spacing: -.025em;
+      line-height: 1.3;
+      margin: 0;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    :is(.back-button,.journal-back,.top-bar-action .icon-button),
+    .top-bar-action .receipt-home, .journal-tools :is(.journal-filter,.journal-date) {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      margin-block: 0;
+      padding: 0 14px;
+      border: 0;
+      background: var(--surface);
+      box-shadow: var(--bar-rim);
+      border-radius: 999px;
+      color: var(--ink);
+      font-weight: 600;
+      transition: transform .24s cubic-bezier(.23,.86,.24,1.4), background-color .2s;
+    }
+    :is(.back-button,.journal-back,.top-bar-action .icon-button) {
+      width: 44px; min-width: 44px; height: 44px; flex: none; margin: 0; padding: 0;
+    }
+    :is(.back-button,.journal-back) svg { margin-right: 2px; }
+    :is(.back-button,.journal-back,.top-bar-action button,.journal-date,.journal-filter):enabled:active {
+      background-color: #ffffffda; transform: scale(1.055);
+    }
+    :is(.card, .ro-card, .utility-list, .export-options, .launcher-options, .journal-day .overview-list,
+        .journal-empty, .journal-category-total, .import-result, .about-brand) {
+      background: var(--surface);
+      border: 0;
+      border-radius: var(--curve);
+      box-shadow: var(--edge);
+    }
+    :is(.budget-overview,.file-task-card,.about-brand,.reminder-switch-card) {
+      background: var(--summary-surface, var(--surface));
+      box-shadow: var(--summary-edge, var(--edge));
+      border-radius: calc(var(--curve) + 3px);
+    }
+    :is(.file-task-icon,.reminder-bell,.export-options .settings-item-icon) {
+      border-radius: 50%;
+      color: var(--detail);
+      background: #2424240c;
+    }
+    .button-secondary {
+      color: var(--ink); border-color: transparent;
+      background: var(--surface); box-shadow: var(--bar-rim);
+    }
+    .button-ghost:not(:disabled) { color: var(--detail); }
+    .button-primary { box-shadow: inset 0 1px 1px #ffffff38, 0 4px 12px -7px #19191959; }
+    :is(.form-card,.ro-card) :is(input:not([type="radio"],[type="checkbox"],[type="file"]),textarea,select,.choice-trigger),
+    .amount-input-wrap, .journal-input, .tree-tools .choice-search {
+      background: var(--input-face); border: 1px solid var(--field-stroke); color: var(--text);
+    }
+    :is(.form-card,.ro-card) :is(input,textarea,select,.choice-trigger):focus,
+    :is(.amount-input-wrap,.journal-input,.choice-search):focus-within { border-color: var(--detail); }
+    .segmented, .journal-types {
+      border: 0; border-radius: 999px; background: #1e201f0d;
+      padding: 3px; gap: 2px; box-shadow: inset 0 1px 2px #15151508;
+    }
+    .segmented > button, .journal-types > button {
+      min-height: 44px; color: var(--caption); min-width: 0; border-radius: 999px;
+    }
+    .segmented > .selected, .journal-types > [aria-pressed=true] {
+      background: var(--surface);
+      border: none; box-shadow: var(--bar-rim); color: var(--ink); font-weight: 670;
+    }
+    .segmented > button:active, .journal-types > button:active { background-color: #fff9; }
+
+    /* Journal: keep the back control and date filter reachable while scrolling. */
+    .journal-top { gap: 8px; }
+    .journal-count { color: var(--caption); font-size: max(12px,.88rem); }
+    .journal-tools .journal-date {
+      margin-left: auto; padding-inline: 12px; font-size: max(13px,.94rem);
+      line-height: 1.35; min-width: 70px; text-align: center;
+    }
+    .journal-date span { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .journal-input { height: 44px; }
+    .journal-filter { white-space: nowrap; flex: none; }
+    .journal-find { gap: 10px; }
+    .journal-types { margin: 10px 0 6px; }
+    .journal-tools .journal-types > button { padding-inline: 4px; flex: 1 1 auto; min-width: 44px; font-size: max(13px,.97rem); }
+    .journal-types [aria-pressed=true]::after { display: none; }
+    .journal-day .ledger-entry.has-long-amount .entry-marker { display: none; }
+    .journal-day-heading { padding-inline: 2px; }
+    .journal-day-heading h2 { font-size: max(15px,1.1rem); }
+    .journal-day .overview-list { padding-inline: var(--gutter); }
+    .journal-category-total { padding: 12px 16px; }
+    .journal-content button { scroll-margin-top: calc(var(--bar-top) + 162px); }
+    .journal-content .ledger-entry { background: transparent; }
+    .journal-content .ledger-entry + .ledger-entry { border-color: var(--divide); }
+    .journal-content .amount-income:not(.large), .journal-content .amount-refund:not(.large) { color: var(--income-tone); }
+    .journal-content .amount-expense:not(.large) { color: var(--expense-tone); }
+    .journal-content .ledger-entry .ro-record-title strong { font-weight: 600; }
+    .journal-content .ledger-entry .ro-record-meta { font-size: max(12px,.88rem); color: var(--caption); }
+
+    /* Taxonomy: search pins immediately below the bar, not behind it. */
+    .tree-tools {
+      top: var(--bar-top); z-index: 4;
+      margin-inline: calc(-1 * var(--gutter)); padding: 6px var(--gutter) 10px;
+      width: auto; background: transparent;
+    }
+    .tree-tools .choice-search { border-radius: 999px; }
+    .tree-tools .choice-search input { background: transparent; border: 0; font-size: max(15px,1rem); }
+    .utility-section-heading > div { min-width: 0; overflow-wrap: anywhere; }
+    .utility-section-heading .button { flex-shrink: 0; min-height: 44px; }
+    .utility-list button { scroll-margin-top: calc(var(--bar-top) + 75px); }
+    :is(.utility-row,.tree-row,.export-options .card) + :is(.utility-row,.tree-row,.card) { border-top: 1px solid var(--divide); }
+    .utility-row { border-bottom: 0; }
+
+    .budget-overview { padding: 18px; margin-bottom: 12px; }
+    .budget-overview > :first-child { background: none; padding: 0; font-size: 1rem; font-weight: 600; overflow-wrap: anywhere; }
+    .budget-overview h2 { font-size: max(13px,.95rem); font-weight: 500; color: var(--caption); }
+    .budget-overview p { color: var(--caption); }
+    .budget-track { background: var(--divide); }
+    .budget-track > span { background: var(--progress); }
+    .budget-edit-card { padding: 18px; }
+    .amount-input-wrap input { background: transparent; }
+    .export-options > button.card { background: transparent; border-radius: 0; box-shadow: none; }
+    .restore-panel > div { border-color: var(--divide); }
+    .appearance-title { margin: 20px 2px 10px; font-size: max(16px,1.14rem); }
+    .appearance-title:first-of-type { margin-top: 0; }
+    .surface-options button, .theme-grid .theme-option {
+      background: var(--surface); border: 1px solid transparent;
+      box-shadow: var(--edge); border-radius: calc(var(--curve) - 3px);
+    }
+    .surface-options [aria-pressed=true], .theme-grid .theme-option.selected {
+      border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent);
+    }
+    .about-brand { padding: 32px 18px; margin-bottom: 16px; }
+    .about-brand h2 { font-size: 1.55rem; }
+    .page-action-row { flex-wrap: wrap; }
+    .page-action-row > .button { flex-basis: 128px; }
+  }
+}
+
+/* The header fades out below the controls. Keep the backdrop filter off
+   the title itself so scrolling text never doubles behind the label. */
+:root:is([data-appearance="glacier"],[data-appearance="tide"],[data-appearance="paper"])
+.route-background > .page {
+  :is(.top-bar,.journal-tools,.tree-tools)::before {
+    content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background: var(--bar-surface);
+  }
+}
+@supports (backdrop-filter: blur(1px)) and (mask-image: linear-gradient(black, transparent)) {
+  :root:is([data-appearance="glacier"],[data-appearance="tide"]) .route-background > .page {
+    --bar-surface: linear-gradient(var(--canvas), #f1f1efaa 70%, #f1f1ef77);
+    :is(.top-bar,.journal-tools,.tree-tools)::before {
+      bottom: -6px; backdrop-filter: blur(13px) saturate(1.12);
+      mask-image: linear-gradient(black calc(100% - 13px), transparent);
+    }
+    .journal-tools { padding-bottom: 1px; }
+    :is(.back-button,.journal-back,.top-bar-action .icon-button),
+    .top-bar-action .receipt-home, .journal-tools :is(.journal-filter,.journal-date) {
+      background: var(--frost);
+    }
+  }
+}
+:root[data-appearance="tide"] .budget-overview { text-align: center; }
+:root[data-appearance="paper"] .route-background > .page {
+  .budget-overview { padding-inline: 3px; background: none; box-shadow: none; }
+  .budget-overview > strong { font-family: Georgia, serif; }
+  .journal-day .overview-list { padding-inline: 2px; background: none; box-shadow: none; border-radius: 0; border-top: 1px solid var(--divide); }
+}
+@media (max-width: 365px) {
+  :root[data-appearance]:not([data-appearance="classic"]) .route-background > .page {
+    .journal-tools .journal-top { gap: 6px; }
+    .journal-top h1 { font-size: 18px; }
+    .journal-tools .journal-date { padding-inline: 9px; }
+    .journal-top { flex-wrap: wrap; padding-block: 8px; }
+    .journal-tools .journal-types button { padding-inline: 2px; font-size: 13px; }
+    .appearance-preview { padding-inline: 12px; }
+    .appearance-preview strong { font-size: 1.75rem; }
+    .utility-section-heading .button { padding-inline: 12px; }
+    .reminder-switch-card { padding-inline: 12px; gap: 8px; }
+    .reminder-bell { width: 40px; height: 40px; flex-basis: 40px; }
+  }
+}
+@media (max-height: 510px) {
+  :root[data-appearance]:not([data-appearance="classic"]) .route-background > .page {
+    > .top-bar, > .journal-tools, .tree-tools { position: relative; top: auto; }
+    :is(button, input, textarea, select, summary) { scroll-margin-block: 12px; }
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root[data-appearance]:not([data-appearance="classic"]) .route-background > .page {
+    --bar-surface: var(--canvas);
+    --bar-rim: inset 0 0 0 1px var(--line-strong);
+    --input-face: var(--card);
+    :is(.top-bar,.journal-tools,.tree-tools)::before { bottom: 0; mask-image: none; backdrop-filter: none; }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-appearance]:not([data-appearance="classic"]) .route-background > .page {
+    button, button:active:enabled { transition: none; transform: none; }
+  }
+}
+:root:is([data-appearance="glacier"],[data-appearance="tide"],[data-appearance="paper"]) {
+  .ro-category-context .ro-drill-back {
+    min-width: 0; gap: 3px; padding: 5px 14px 5px 9px; border-radius: 24px;
+    background: var(--frost, var(--surface)); box-shadow: var(--control-edge, var(--edge));
+    color: var(--ink);
+  }
+  .ro-drill-back:active { background-color: var(--card); }
+  .help-popover {
+    background: #fcfcfb; color: var(--ink); border-radius: 18px;
+    box-shadow: var(--control-edge, var(--edge)), 0 8px 22px #1616151f;
+  }
+  .help-popover > div { line-height: 1.55; }
+  .help-trigger { color: var(--caption); }
+  .help-trigger[aria-expanded=true] > svg { fill: var(--ink); stroke: #fff; }
+}

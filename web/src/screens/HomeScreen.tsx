@@ -1,17 +1,21 @@
 import { MonthGrid } from '../components/DatePicker';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, ChevronDown, ChevronRight, CloudOff, ImagePlus, LoaderCircle, PenLine, Plus } from 'lucide-react';
 import { useApp } from '../AppContext';
 import { useSummary } from '../api/useSummary';
+import { createReceiptPicker } from '../api/native';
 import { BookSwitcher } from '../components/BookSwitcher';
+import { CancelRecognitionSheet } from '../components/CancelRecognitionSheet';
 import { RecordFormSheet } from '../components/RecordForm';
 import { RecordRow } from '../components/Records';
 import { OverviewSearch } from '../components/OverviewSearch';
 import { Button, InlineNotice, Sheet } from '../components/ui';
-import { currentMonth, formatMonth, monthRange } from '../utils/date';
+import { formatMonth, monthRange, todayISO } from '../utils/date';
+import { dayOverview, recentWeek, watchLocalDay } from '../utils/todayOverview';
 import { compareAmounts, formatMoney, numericAmount } from '../utils/money';
-import { accountTotal, netDisplay } from '../utils/overview';
-import { filterRecords } from '../utils/records';
+import { accountTotal, overviewNet, pendingRecognitions } from '../utils/overview';
+import { canCancelRecognition } from '../utils/recognitionStatus';
+import { recentRecords } from '../utils/records';
 import '../styles/ledger-polish.css';
 import '../styles/overview.css';
 
@@ -22,44 +26,159 @@ function EmptyLedgerArtwork() {
   </div>;
 }
 
+function PendingImages({ active }: { active: boolean }) {
+  const { tasks, records, drafts, dismissedSources, navigate } = useApp();
+  const [open, setOpen] = useState(false);
+  const [cancelIds, setCancelIds] = useState<string[]>([]);
+  const dismiss = useRef<() => boolean>(null);
+  const chosen = useRef<string | null>(null);
+  const { rows, summary, processing } = useMemo(
+    () => pendingRecognitions(tasks, records, dismissedSources), [tasks, records, dismissedSources],
+  );
+  useEffect(() => {
+    if (!active || !rows.length) {
+      chosen.current = null;
+      setOpen(false);
+      setCancelIds([]);
+    }
+  }, [active, rows.length]);
+  if (!rows.length) return null;
+  const single = rows.length === 1;
+  const cancellable = rows.filter(row => canCancelRecognition(row.task));
+  const directCancel = single && cancellable.length === 1;
+  return <>
+    <div className={`ro-pending pending-banner ${processing ? 'ro-task-state' : ''}`}>
+      <button className="home-pending pending-open" type="button"
+        aria-haspopup={single ? undefined : 'dialog'}
+        onClick={() => single ? navigate('recognition', rows[0].task.id) : setOpen(true)}>
+        <span className="ro-pending-copy">
+          <strong>{single ? rows[0].title : `${rows.length} 组图片待处理`}</strong>
+          {!single && <span>{summary}</span>}
+          {single && rows[0].task.status === 'failed' && <span>查看原因并重试</span>}
+        </span>
+        <span aria-hidden="true" className="ro-pending-action ledger-task-arrow">
+          {processing ? <LoaderCircle className="spin" size={20} /> : <ChevronRight size={18} />}
+        </span>
+      </button>
+      {directCancel && <button type="button" className="pending-cancel" aria-label="取消任务"
+        onClick={() => setCancelIds([rows[0].task.id])}>取消</button>}
+    </div>
+    {open && <Sheet open title="待处理图片" dismissRef={dismiss}
+      footer={cancellable.length > 1 && <Button variant="secondary"
+        onClick={() => setCancelIds(cancellable.map(row => row.task.id))}>批量取消（{cancellable.length} 组）</Button>}
+      onClose={() => {
+        setOpen(false);
+        const id = chosen.current;
+        chosen.current = null;
+        if (active && id && rows.some(row => row.task.id === id)) navigate('recognition', id);
+      }}>
+      {rows.map(({ task, title }) => {
+        const count = task.images.length + (drafts[task.id]?.files.length || 0);
+        const created = new Date(task.created_at).toLocaleString('zh-CN', {
+          year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+        });
+        return <div key={task.id} className="pending-image-item">
+          <button type="button" className="pending-image-row" onClick={() => {
+            chosen.current = task.id;
+            if (!dismiss.current?.()) chosen.current = null;
+          }}>
+            <span><strong>{title}</strong><span>{created}{count > 0 ? ` · ${count} 张图` : ''}</span></span>
+            <ChevronRight size={16} aria-hidden />
+          </button>
+          {canCancelRecognition(task) && <button type="button" className="pending-cancel"
+            aria-label={`取消${created}的任务`} onClick={() => setCancelIds([task.id])}>取消</button>}
+        </div>;
+      })}
+    </Sheet>}
+    {!!cancelIds.length && <CancelRecognitionSheet ids={cancelIds} onClose={() => setCancelIds([])} />}
+  </>;
+}
+
+function WeekBars({ week, field }: { week: ReturnType<typeof recentWeek>; field: 'income' | 'expense' }) {
+  const values = week.map(d => numericAmount(d[field]));
+  const high = Math.max(0, ...values);
+  const low = Math.min(0, ...values);
+  const range = high - low || 1;
+  const zero = 26 + 24 * low / range;
+  return <span className="week-mini" aria-hidden="true">
+    <svg width="100%" viewBox="0 0 140 28" preserveAspectRatio="none" focusable="false">
+      <rect x="121" y="0" width="18" height="28" rx="5" fill="var(--ink)" opacity=".055" />
+      <path d={`M0 ${zero}H140`} stroke="var(--ink)" strokeDasharray="2 3" opacity=".24" />
+      {values.map((v, i) => {
+        const height = Math.abs(v) * 24 / range;
+        return v === 0 ? null : <rect key={i} x={i * 20 + 5} width="10" rx="2.5"
+          y={v > 0 ? zero - height : zero} height={height}
+          fill={v < 0 ? 'var(--income-tone)' : 'currentColor'} opacity={i === 6 ? 1 : .42} />;
+      })}
+    </svg>
+    <span><span>近 7 天</span><span>今天</span></span>
+  </span>;
+}
+
 export function HomeScreen({ active = true }: { active?: boolean }) {
-  const { launcher, book, accounts, receivables, gold, records, tasks, loading, connection, connectionMessage, navigate, startRecognition, dismissedSources, preferences, exitDemo } = useApp();
-  const [month, setMonth] = useState(currentMonth());
-  useEffect(() => { setMonth(currentMonth()); }, [book?.id]);
+  const { launcher, book, accounts, receivables, gold, records, loading, connection, connectionMessage, navigate, startRecognition, preferences, exitDemo, notify } = useApp();
+  const [today, setToday] = useState(todayISO);
+  useLayoutEffect(() => active ? watchLocalDay(setToday) : undefined, [active]);
+  const thisMonth = today.slice(0, 7);
+  const [selected, setSelected] = useState<{ bookId: string; month: string } | null>(null);
+  useEffect(() => { setSelected(null); }, [book?.id]);
+  const month = selected && selected.bookId === book?.id ? selected.month : thisMonth;
+  const period = month === thisMonth ? '本月' : `${Number(month.slice(5))}月`;
   const [monthOpen, setMonthOpen] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const [picker] = useState(createReceiptPicker);
+  useLayoutEffect(() => picker.cancel, [picker, active, book?.id, preferences.serverUrl, preferences.accessKey, preferences.demoMode]);
   const range = monthRange(month);
   const { summary, error, loading: summaryLoading, reload } = useSummary(range.start, range.end, records);
   const currency = book?.currency || 'CNY';
   const connected = connection === 'online' || preferences.demoMode;
   const ready = Boolean(book && summary && !summaryLoading && !error && connected);
-  const recent = useMemo(() => filterRecords(records, book?.id || '').slice(0, 4), [records, book?.id]);
+  const tiles = preferences.appearance === 'glacier';
+  const week = useMemo(() => tiles && book && connected && !loading
+    ? recentWeek(records, book.id, currency, today) : null, [tiles, book, connected, loading, records, currency, today]);
+  const day = useMemo(() => week ? week[6] : book && connected && !loading
+    ? dayOverview(records, book.id, currency, today) : null, [week, book, connected, loading, records, currency, today]);
+  const recent = useMemo(() => recentRecords(records, book?.id || ''), [records, book?.id]);
   const firstBook = connected && !book && !loading;
   const emptyLedger = connected && !loading && !recent.length && (firstBook || Boolean(book));
   const monthLabel = formatMonth(month);
-  const activeTasks = tasks.filter(task => task.status === 'queued' || task.status === 'processing');
-  const failedTasks = tasks.filter(task => task.status === 'failed');
-  const { resultTask, taskCount } = useMemo(() => {
-    const ignored = new Set(dismissedSources);
-    const submitted = new Set(records.map(record => record.source_id));
-    const needsReview = (candidate: { source_id: string }) => !ignored.has(candidate.source_id) && !submitted.has(candidate.source_id);
-    const resultTask = tasks.find(task => task.result.some(needsReview));
-    return { resultTask, taskCount: resultTask?.result.filter(needsReview).length || 0 };
-  }, [dismissedSources, records, tasks]);
-  const pendingTask = resultTask || activeTasks[0] || failedTasks[0];
   const budgetSet = ready && summary && compareAmounts(summary.budget || '0', '0') > 0;
   const usage = budgetSet ? Math.max(0, numericAmount(summary.expense) / numericAmount(summary.budget)) : 0;
   const foreignCurrencies = [...new Set(accounts.map(account => account.currency).concat(gold.length ? ['CNY'] : []).filter(unit => unit !== currency))];
   const openManual = () => book ? setManualOpen(true) : navigate('books', 'new');
-  const pickImages = () => book ? fileInput.current?.click() : navigate('books', 'new');
-  const net = ready && summary ? netDisplay(summary.balance) : null;
+  const pickImages = () => book
+    ? void picker.pick(startRecognition, () => fileInput.current?.click(), message => notify(message, 'error'))
+    : navigate('books', 'new');
+  const net = ready && summary ? overviewNet(summary.balance) : null;
   const total = connected && book && !loading ? accountTotal([...accounts, ...receivables], currency, gold) : null;
   const money = (value?: string | null) => value == null ? '—' : formatMoney(value, currency);
+  const netText = money(net?.amount);
   const income = money(ready ? summary?.income : null);
   const expense = money(ready ? summary?.expense : null);
+  const dayIncome = money(day?.income);
+  const dayExpense = money(day?.expense.replace(/^-/, ''));
+  const netRefund = day?.expense.startsWith('-');
   const remaining = budgetSet ? summary.budget_remaining : '0';
   const overBudget = compareAmounts(remaining, '0') < 0;
+  const modern = preferences.appearance !== 'classic';
+  const monthPicker = <button type="button" className="overview-month" aria-label="选择账单月份" onClick={() => setMonthOpen(true)}>
+    {monthLabel}<ChevronDown size={13} aria-hidden />
+  </button>;
+  const todayCards = (
+    <div className={`overview-split overview-today ${tiles ? 'today-tiles' : ''} ${Math.max(dayIncome.length, dayExpense.length) > 12 ? 'overview-stacked' : ''}`}
+      role="group" aria-label={`今天 ${today}`} aria-busy={loading}>
+      <button type="button" disabled={!day} onClick={() => navigate('records', undefined, { start: today, end: today, type: 'income' })}>
+        今日收入{tiles && <ChevronRight size={15} aria-hidden />}<strong className="overview-in">{dayIncome}</strong>
+        {week && <WeekBars week={week} field="income" />}
+      </button>
+      <button type="button" disabled={!day} onClick={() => navigate('records', undefined, { start: today, end: today, type: day?.expenseType })}>
+        {netRefund ? '今日净退款' : '今日支出'}{tiles && <ChevronRight size={15} aria-hidden />}
+        <strong className={netRefund ? 'overview-in' : 'overview-out'}>{dayExpense}</strong>
+        {week && <WeekBars week={week} field="expense" />}
+      </button>
+    </div>
+  );
 
   return (
     <main className={`page home-page ro-home-page ledger-home with-bottom-nav ${firstBook ? 'ledger-first-run' : ''}`}>
@@ -67,35 +186,36 @@ export function HomeScreen({ active = true }: { active?: boolean }) {
         {firstBook ? <span className="ledger-brand"><img src={launcher.src} width="32" height="32" alt="" />智账</span> : <><BookSwitcher />
           <div className="ro-home-actions">
             <OverviewSearch active={active} />
-            <Button variant="ghost" size="small" onClick={openManual}>手动记账</Button>
+            <Button variant="ghost" size="small" disabled={!book} onClick={openManual}>手动记账</Button>
           </div></>}
       </header>
       <div className="ro-home-content">
         {!firstBook && <>
-          <button type="button" className="overview-month" aria-label="选择账单月份" onClick={() => setMonthOpen(true)}>
-            {monthLabel}<ChevronDown size={13} aria-hidden />
-          </button>
-          <section className="overview-summary" aria-label={monthLabel + '收支'}>
+          {!modern && monthPicker}
+          <section className="overview-summary" aria-label={monthLabel + (tiles ? '收支' : '与今日收支')}>
             <div className="overview-top">
-              <span>{net?.label ?? '收支净额'}</span>
+              {modern ? <span className="overview-period">{monthPicker}净收入</span> : <span>净收入</span>}
               <button type="button" className="overview-balance" disabled={!book} onClick={() => navigate('accounts')}>
                 账户总余额 <span>{money(total)}</span>
               </button>
             </div>
-            <button className="overview-net" aria-label={net ? `${net.label} ${money(net.amount)}，查看本月流水` : '查看本月流水'} type="button" disabled={!book} onClick={() => navigate('records', undefined, range)}>
-              {money(net?.amount)}
+            <button className={netText.length > 12 ? 'overview-net long-total' : 'overview-net'} data-tone={net?.tone}
+              aria-label={`净收入 ${netText}，查看${period}流水`} type="button" disabled={!book} onClick={() => navigate('records', undefined, range)}>
+              {netText}
             </button>
             <div className={`overview-split ${Math.max(income.length, expense.length) > 12 ? 'overview-stacked' : ''}`}>
               <button type="button" disabled={!book} onClick={() => navigate('records', undefined, { ...range, type: 'income' })}>
-                本月收入<strong className="overview-in">{income}</strong>
+                {period}收入<strong className="overview-in">{income}</strong>
               </button>
               <button type="button" disabled={!book} onClick={() => navigate('records', undefined, { ...range, type: 'expense' })}>
-                本月支出<strong className="overview-out">{expense}</strong>
+                {period}支出<strong className="overview-out">{expense}</strong>
               </button>
             </div>
+            {!tiles && todayCards}
           </section>
+          {tiles && todayCards}
         </>}
-        {budgetSet && <button className="overview-budget" type="button" onClick={() => navigate('budget')}>
+        {budgetSet && <button className="overview-budget" data-over={overBudget} type="button" onClick={() => navigate('budget')}>
           <span className="overview-budget-top">
             <strong>月预算</strong><span>{money(summary.budget)}</span>
             <span>已用{(usage * 100).toFixed(2)}%</span>
@@ -107,13 +227,7 @@ export function HomeScreen({ active = true }: { active?: boolean }) {
         {preferences.demoMode && <InlineNotice><Button size="small" variant="ghost" onClick={exitDemo}>返回我的账本</Button></InlineNotice>}
         {connection === 'offline' && !preferences.demoMode && <InlineNotice tone="warning"><CloudOff size={20} /><span>{connectionMessage || '暂时连不上服务器'}，账目尚未加载。</span><Button size="small" variant="ghost" onClick={() => navigate('server')}>去连接</Button></InlineNotice>}
         {error && <InlineNotice tone="error"><span>{error}</span><Button size="small" variant="ghost" onClick={reload}>重试</Button></InlineNotice>}
-        {pendingTask && <button className={`home-pending ro-pending ${resultTask ? '' : 'ro-task-state'}`} type="button" onClick={() => navigate('recognition', pendingTask.id)}>
-          <span className="ro-pending-copy">
-            <strong>{resultTask ? `${taskCount} 笔待核对` : activeTasks.length ? '正在识别图片' : '识别未完成'}</strong>
-          </span><span aria-hidden="true" className="ro-pending-action ledger-task-arrow">
-            {!resultTask && activeTasks.length > 0 ? <LoaderCircle className="spin" size={20} /> : <ChevronRight size={18} />}
-          </span>
-        </button>}
+        <PendingImages active={active} />
 
         {emptyLedger && <section className="ro-card home-empty ledger-empty">
           <EmptyLedgerArtwork />
@@ -132,9 +246,16 @@ export function HomeScreen({ active = true }: { active?: boolean }) {
         </section> : !emptyLedger && connection !== 'offline' && !error ? <p className="ro-loading-copy" role="status">正在读取账目…</p> : null}
       </div>
 
-      <input ref={fileInput} className="visually-hidden" tabIndex={-1} aria-hidden="true" type="file" accept="image/*" multiple onChange={event => { const files = Array.from(event.target.files || []); event.target.value = ''; if (files.length) void startRecognition(files).catch(() => undefined); }} />
+      <input ref={fileInput} className="visually-hidden" tabIndex={-1} aria-hidden="true" type="file" accept="image/*" multiple onChange={event => {
+        const files = Array.from(event.target.files || []);
+        event.target.value = '';
+        picker.input(files);
+      }} />
       <Sheet open={monthOpen} onClose={() => setMonthOpen(false)} title="选择账单月份">
-        <MonthGrid value={month} onChange={value => { setMonth(value); setMonthOpen(false); }} />
+        <MonthGrid value={month} onChange={value => {
+          setSelected(book && value !== thisMonth ? { bookId: book.id, month: value } : null);
+          setMonthOpen(false);
+        }} />
       </Sheet>
       <RecordFormSheet open={manualOpen} onClose={() => setManualOpen(false)} allowCameraRecognition />
     </main>

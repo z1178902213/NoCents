@@ -15,6 +15,8 @@ from .config import get_data_dir
 from .db import utc_now
 from .models import MAX_MEAL_KCAL
 from .money import ZERO, date_only, decimal_value, money_text, normalize_date
+from .receipt_dates import parse_date_context
+from .receipt_accounts import bind_confirmed_accounts
 
 RECORD_FIELDS = (
     "id",
@@ -28,6 +30,7 @@ RECORD_FIELDS = (
     "to_account_id",
     "to_amount",
     "category_id",
+    "additional_category_ids",
     "tags",
     "items",
     "images",
@@ -37,6 +40,7 @@ RECORD_FIELDS = (
     "refund_of",
     "source_id",
 )
+_RECORD_LISTS = {"additional_category_ids", "tags", "items", "images"}
 
 
 def bad_request(message: str) -> HTTPException:
@@ -65,10 +69,9 @@ def book_to_dict(row: sqlite3.Row) -> dict[str, Any]:
 
 
 def record_to_dict(row: sqlite3.Row) -> dict[str, Any]:
-    result = {key: row[key] for key in RECORD_FIELDS if key not in {"tags", "items", "images"}}
-    result["tags"] = json.loads(row["tags_json"])
-    result["items"] = json.loads(row["items_json"])
-    result["images"] = json.loads(row["images_json"])
+    result = {key: json.loads(row[f"{key}_json"]) if key in _RECORD_LISTS else row[key] for key in RECORD_FIELDS}
+    # Read-only metadata. Exclude it from editable and idempotency fields.
+    result["created_at"] = row["created_at"]
     for key in ("fund_flow", "advance_party", "advance_id"):
         if row[key] is not None:
             result[key] = row[key]
@@ -81,11 +84,16 @@ def record_to_dict(row: sqlite3.Row) -> dict[str, Any]:
 
 
 def task_to_dict(row: sqlite3.Row) -> dict[str, Any]:
+    images = json.loads(row["images_json"])
+    context = parse_date_context(row["date_context_json"], len(images))
     return {
         "id": row["id"],
         "book_id": row["book_id"],
         "status": row["status"],
-        "images": json.loads(row["images_json"]),
+        "images": images,
+        **({"date_context": context} if context else {}),
+        **({"no_candidates": True} if row["no_candidates"] else {}),
+        **({"model_runs": json.loads(row["model_runs_json"])} if row["model_runs_json"] else {}),
         "note": row["note"],
         "result": json.loads(row["result_json"]),
         "error": row["error"],
@@ -138,7 +146,10 @@ def validate_record(
     title = str(payload.get("title") or "").strip()
     if not title:
         raise bad_request("标题不能为空")
-    amount = decimal_value(payload.get("amount"), positive=True)
+    try:
+        amount = decimal_value(payload.get("amount"), positive=True)
+    except ValueError as error:
+        raise bad_request(str(error)) from None
     currency = normalize_currency(payload.get("currency") or book["currency"])
     try:
         normalized = normalize_date(payload.get("date"))
@@ -168,9 +179,14 @@ def validate_record(
             raise bad_request("账目币种必须与账户币种一致")
 
     categories = {item["id"] for item in json.loads(book["categories_json"])}
-    category_id = payload.get("category_id") or None
-    if category_id and category_id not in categories:
+    category_id = (payload.get("category_id") or "").strip() or None
+    additional = list(dict.fromkeys(value.strip() for value in payload.get("additional_category_ids") or []))
+    if (category_id and category_id not in categories) or not categories.issuperset(additional):
         raise bad_request("分类不存在或属于其他账本")
+    if category_id is None and additional:
+        category_id = additional.pop(0)
+    elif category_id in additional:
+        additional.remove(category_id)
 
     items: list[dict[str, Any]] = []
     for raw in payload.get("items") or []:
@@ -250,6 +266,7 @@ def validate_record(
         "to_account_id": target["id"] if target is not None else None,
         "to_amount": money_text(to_amount) if to_amount is not None else None,
         "category_id": category_id,
+        "additional_category_ids": additional,
         "tags": _clean_strings(payload.get("tags") or []),
         "items": items,
         "images": images,
@@ -321,6 +338,8 @@ def save_record(
         if existing is not None:
             return record_to_dict(existing), False
 
+    if payload.get("ensure_accounts"):
+        payload = bind_confirmed_accounts(connection, book_id, payload)
     flow = payload.get("fund_flow")
     party = (payload.get("advance_party") or "").strip() if flow else None
     if flow:
@@ -341,20 +360,23 @@ def save_record(
             return current, False
 
     data = validate_record(connection, book_id, payload, existing_id=supplied_id, system_transfer=system_transfer)
+    data["created_at"] = utc_now()
     try:
         connection.execute(
             """
             INSERT INTO records (
                 id,book_id,type,title,amount,currency,date,account_id,to_account_id,to_amount,
-                category_id,tags_json,items_json,images_json,merchant,note,refund_of,source_id,created_at,meal_kcal
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                category_id,additional_category_ids_json,tags_json,items_json,images_json,
+                merchant,note,refund_of,source_id,created_at,meal_kcal
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,
             (
                 data["id"], book_id, data["type"], data["title"], data["amount"], data["currency"],
                 data["date"], data["account_id"], data["to_account_id"], data["to_amount"],
-                data["category_id"], json.dumps(data["tags"], ensure_ascii=False),
+                data["category_id"], json.dumps(data["additional_category_ids"], ensure_ascii=False),
+                json.dumps(data["tags"], ensure_ascii=False),
                 json.dumps(data["items"], ensure_ascii=False), json.dumps(data["images"], ensure_ascii=False),
-                data["merchant"], data["note"], data["refund_of"], data["source_id"], utc_now(), data["meal_kcal"],
+                data["merchant"], data["note"], data["refund_of"], data["source_id"], data["created_at"], data["meal_kcal"],
             ),
         )
     except sqlite3.IntegrityError as error:
@@ -437,12 +459,13 @@ def update_record(
     connection.execute(
         """
         UPDATE records SET type=?,title=?,amount=?,currency=?,date=?,account_id=?,to_account_id=?,
-            to_amount=?,category_id=?,tags_json=?,items_json=?,images_json=?,merchant=?,note=?,
+            to_amount=?,category_id=?,additional_category_ids_json=?,tags_json=?,items_json=?,images_json=?,merchant=?,note=?,
             refund_of=?,source_id=?,meal_kcal=? WHERE id=? AND book_id=?
         """,
         (
             data["type"], data["title"], data["amount"], data["currency"], data["date"],
             data["account_id"], data["to_account_id"], data["to_amount"], data["category_id"],
+            json.dumps(data["additional_category_ids"], ensure_ascii=False),
             json.dumps(data["tags"], ensure_ascii=False), json.dumps(data["items"], ensure_ascii=False),
             json.dumps(data["images"], ensure_ascii=False), data["merchant"], data["note"],
             data["refund_of"], data["source_id"], data["meal_kcal"], record_id, book_id,
@@ -486,8 +509,10 @@ def list_records(
 ) -> list[dict[str, Any]]:
     require_book(connection, book_id)
     rows = connection.execute(
-        "SELECT * FROM records WHERE book_id=? ORDER BY date DESC,created_at DESC,id DESC", (book_id,)
+        "SELECT * FROM records WHERE book_id=? ORDER BY date DESC,created_at DESC,rowid DESC", (book_id,)
     ).fetchall()
+    # A refund's original may lie outside the requested date range.
+    by_id = {row["id"]: row for row in rows} if category_id else {}
     results: list[dict[str, Any]] = []
     for row in rows:
         record = record_to_dict(row)
@@ -501,8 +526,15 @@ def list_records(
         if account_id and account_id not in {record["account_id"], record["to_account_id"]}:
             continue
         if category_id:
-            item_categories = {item.get("category_id") for item in record["items"]}
-            if record["category_id"] != category_id and category_id not in item_categories:
+            source = record
+            if record["type"] == "refund" and not record["category_id"] and not record["items"]:
+                original = by_id.get(record["refund_of"])
+                if original:
+                    source = record_to_dict(original)
+            linked = {source["category_id"], *source["additional_category_ids"]}
+            if source["amount"] == record["amount"]:
+                linked.update(item.get("category_id") for item in source["items"])
+            if category_id not in linked:
                 continue
         if tag and tag not in record["tags"]:
             continue
@@ -608,6 +640,7 @@ def get_summary(
             tag_amounts[tag_name] += sign * amount
             tag_counts[tag_name] += 1
 
+        # Additional categories are filters. Only item splits or the primary category allocate money.
         allocations: list[tuple[str | None, Decimal]] = []
         original = None
         if kind == "refund" and record["refund_of"]:

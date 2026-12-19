@@ -9,6 +9,7 @@ import sqlite3
 import uuid
 import zipfile
 import xml.etree.ElementTree as ET
+from collections import Counter
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -33,6 +34,7 @@ HEADER_ALIASES = {
     "account": {"账户", "收支账户", "付款账户", "支付账户", "支出账户", "账号", "转出账户", "account"},
     "to_account": {"转入账户", "到账账户", "收款账户", "目标账户", "toaccount"},
     "category": {"分类", "商品类别", "类别", "主分类", "一级分类", "category"},
+    "additional_categories": {"关联分类", "附加分类", "additional_category_ids"},
     "title": {"商品名称", "名称", "摘要", "标题", "账目名称", "title", "item"},
     "amount": {"金额", "交易金额", "实际金额", "消费额", "金额(元)", "金额（元）", "amount"},
     "income_amount": {"收入金额", "收入", "income"},
@@ -174,13 +176,14 @@ def _account_map(connection: sqlite3.Connection, book_id: str) -> dict[str, str]
     return {row["name"].strip().casefold(): row["id"] for row in rows}
 
 
-def _category_map(book: dict[str, Any]) -> dict[str, str]:
+def _category_maps(book: dict[str, Any]) -> tuple[dict[str, str], dict[str, str]]:
     categories = book["categories"]
     by_id = {item["id"]: item for item in categories}
-    result: dict[str, str] = {}
+    counts = Counter(item["name"].strip().casefold() for item in categories)
+    lookup = {item["name"].strip().casefold(): item["id"] for item in categories}
+    labels: dict[str, str] = {}
     for item in categories:
-        result[item["id"].casefold()] = item["id"]
-        result[item["name"].strip().casefold()] = item["id"]
+        lookup[item["id"].casefold()] = item["id"]
         names = [item["name"]]
         parent = item.get("parent_id")
         seen = {item["id"]}
@@ -188,12 +191,34 @@ def _category_map(book: dict[str, Any]) -> dict[str, str]:
             names.append(by_id[parent]["name"])
             seen.add(parent)
             parent = by_id[parent].get("parent_id")
-        result["/".join(reversed(names)).casefold()] = item["id"]
-    return result
+        path = "/".join(reversed(names))
+        lookup[path.casefold()] = item["id"]
+        # Only qualify duplicate labels so ordinary exports keep their original names.
+        labels[item["id"]] = path if counts[item["name"].strip().casefold()] > 1 else item["name"]
+    return lookup, labels
 
 
 def _tags(value: str) -> list[str]:
     return [part.strip() for part in re.split(r"[,，、;；|]+", value) if part.strip()]
+
+
+def _category_names(value: str) -> list[str]:
+    if value.startswith("["):
+        try:
+            names = json.loads(value)
+            if isinstance(names, list) and all(isinstance(name, str) for name in names):
+                return names
+        except (ValueError, RecursionError):
+            pass
+    return _tags(value)
+
+
+def _category_cell(names: list[str]) -> str:
+    # Keep ordinary cells readable and preserve names that contain separators verbatim.
+    text = "、".join(names)
+    if text.startswith(("[", "=", "+", "-", "@")) or _tags(text) != names:
+        return json.dumps(names, ensure_ascii=False)
+    return text
 
 
 def parse_sheet(
@@ -223,7 +248,7 @@ def parse_sheet(
             "errors": [{"row": header_index + 1, "error": "缺少必要列映射：日期和金额"}],
         }
     accounts = _account_map(connection, book_id)
-    categories = _category_map(book)
+    categories, _ = _category_maps(book)
     parsed_rows: list[dict[str, Any]] = []
     id_map: dict[str, str] = {}
     warnings: list[str] = []
@@ -273,7 +298,16 @@ def parse_sheet(
             category_name = _cell_text(row, mapping, "category")
             category_id = categories.get(category_name.casefold()) if category_name else None
             if category_name and not category_id:
-                warnings.append(f"第{row_number}行分类“{category_name}”未匹配，保留为其他")
+                warnings.append(f"第{row_number}行分类“{category_name}”未匹配")
+            additional = []
+            for name in _category_names(_cell_text(row, mapping, "additional_categories")):
+                linked_id = categories.get(name.strip().casefold())
+                if not linked_id:
+                    warnings.append(f"第{row_number}行关联分类“{name}”未匹配，已忽略")
+                elif not category_id:
+                    category_id = linked_id
+                elif linked_id != category_id and linked_id not in additional:
+                    additional.append(linked_id)
             title = _cell_text(row, mapping, "title") or "未命名账目"
             currency = normalize_currency(_cell_text(row, mapping, "currency") or book["currency"])
             to_amount_text = _cell_text(row, mapping, "to_amount")
@@ -302,6 +336,7 @@ def parse_sheet(
                 "to_account_id": to_account_id,
                 "to_amount": to_amount,
                 "category_id": category_id,
+                "additional_category_ids": additional,
                 "tags": _tags(_cell_text(row, mapping, "tags")),
                 "items": [],
                 "images": [],
@@ -403,7 +438,7 @@ def import_commit(book_id: str, payload: ImportCommit):
 EXPORT_HEADERS = [
     "日期", "收支类型", "收支账户", "转入账户", "商品类别", "商品名称", "金额", "转入金额",
     "币种", "标签", "商家", "备注", "退款原记录", "来源ID", "账目ID", "图片", "商品明细",
-    "餐食热量（千卡）",
+    "餐食热量（千卡）", "关联分类",
 ]
 
 
@@ -418,9 +453,7 @@ def _export_rows(connection: sqlite3.Connection, book_id: str) -> list[list[Any]
         row["id"]: row["name"]
         for row in connection.execute("SELECT id,name FROM accounts WHERE book_id=?", (book_id,)).fetchall()
     }
-    categories = {
-        item["id"]: item["name"] for item in book_to_dict(require_book(connection, book_id))["categories"]
-    }
+    _, categories = _category_maps(book_to_dict(require_book(connection, book_id)))
     kind_names = {"expense": "支出", "income": "收入", "transfer": "转账", "refund": "退款"}
     rows = []
     for record in reversed(list_records(connection, book_id)):
@@ -431,6 +464,7 @@ def _export_rows(connection: sqlite3.Connection, book_id: str) -> list[list[Any]
             ",".join(record["tags"]), record["merchant"], record["note"], record["refund_of"] or "",
             record["source_id"] or "", record["id"], json.dumps(record["images"], ensure_ascii=False),
             json.dumps(record["items"], ensure_ascii=False), record["meal_kcal"],
+            _category_cell([categories.get(key, key) for key in record["additional_category_ids"]]),
         ])
     return [[_safe_cell(value) for value in row] for row in rows]
 

@@ -6,9 +6,10 @@ import android.os.Bundle;
 import android.graphics.Color;
 import android.view.View;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.JSObject;
 import org.json.JSONArray;
-import org.json.JSONObject;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -63,29 +64,47 @@ public class MainActivity extends BridgeActivity {
             File directory = new File(getCacheDir(), "receipt-share");
             directory.mkdirs();
             for (Uri uri : images) {
-                String mime = getContentResolver().getType(uri);
-                if (mime == null || !mime.startsWith("image/")) continue;
                 File target = new File(directory, UUID.randomUUID().toString());
-                try (InputStream input = getContentResolver().openInputStream(uri);
-                     FileOutputStream output = new FileOutputStream(target)) {
-                    if (input == null) continue;
-                    byte[] buffer = new byte[16384];
-                    int count;
-                    while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-                    JSONObject image = new JSONObject();
+                try {
+                    JSObject image = ReceiptMetadata.describe(getContentResolver(), uri, "分享图片-", pending.length() + 1);
+                    if (image == null) continue;
+                    try (InputStream input = getContentResolver().openInputStream(uri)) {
+                        if (input == null) continue;
+                        try (FileOutputStream output = new FileOutputStream(target)) {
+                            byte[] buffer = new byte[16384];
+                            int count;
+                            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+                        }
+                    }
+                    if (target.length() == 0) {
+                        target.delete();
+                        break;
+                    }
+                    // Some share grants are one-shot. The copied bytes retain the original EXIF data.
+                    try (FileInputStream input = new FileInputStream(target)) {
+                        ReceiptMetadata.readExif(image, input);
+                    }
                     image.put("path", target.getAbsolutePath());
-                    image.put("name", "分享图片-" + (pending.length() + 1) + (mime.equals("image/png") ? ".png" : ".jpg"));
-                    image.put("mime", mime);
                     pending.put(image);
                 } catch (Exception ignored) {
                     target.delete();
+                    break;
                 }
             }
-            if (pending.length() == 0) return;
             synchronized (ReceiptSharePlugin.LOCK) {
-                try (FileOutputStream out = new FileOutputStream(new File(directory, "pending.json"))) {
-                    out.write(pending.toString().getBytes(StandardCharsets.UTF_8));
-                } catch (Exception ignored) { return; }
+                File manifest = new File(directory, "pending.json");
+                ReceiptSharePlugin.shareFailed = pending.length() != images.size();
+                if (!ReceiptSharePlugin.shareFailed) {
+                    try (FileOutputStream out = new FileOutputStream(manifest)) {
+                        out.write(pending.toString().getBytes(StandardCharsets.UTF_8));
+                    } catch (Exception ignored) {
+                        ReceiptSharePlugin.shareFailed = true;
+                    }
+                }
+                if (ReceiptSharePlugin.shareFailed) {
+                    manifest.delete();
+                    ReceiptSharePlugin.discardCopies(pending, directory);
+                }
             }
             runOnUiThread(() -> {
                 if (bridge != null) bridge.triggerWindowJSEvent("jianzhang:share-ready", "{}");

@@ -94,7 +94,14 @@ export function MonthGrid(props: Selection) {
   return <Calendar {...props} monthOnly />;
 }
 
-export function DatePicker({ value, label, onChange, clearable = false }: Selection & { label: string; clearable?: boolean }) {
+type DatePickerProps = Selection & {
+  label: string;
+  clearable?: boolean;
+  disabled?: boolean;
+  children?: React.ReactNode;
+};
+
+export function DatePicker({ value, label, onChange, clearable = false, disabled, children }: DatePickerProps) {
   const [open, setOpen] = useState(false);
   const dismiss = useRef<() => boolean>(null);
   const select = (date: string) => {
@@ -102,9 +109,9 @@ export function DatePicker({ value, label, onChange, clearable = false }: Select
   };
   return (
     <>
-      <button type="button" className="choice-trigger date-trigger" aria-haspopup="dialog" aria-expanded={open}
-        aria-label={`${label} ${value || '选择日期'}`} onClick={() => setOpen(true)}>
-        <span>{value || '选择日期'}</span><CalendarDays aria-hidden size={16} />
+      <button type="button" className={children ? undefined : 'choice-trigger date-trigger'} aria-haspopup="dialog" aria-expanded={open}
+        disabled={disabled} aria-label={children ? undefined : `${label} ${value || '选择日期'}`} onClick={() => setOpen(true)}>
+        {children ?? <><span>{value || '选择日期'}</span><CalendarDays aria-hidden size={16} /></>}
       </button>
       <Sheet open={open} title={label} dismissRef={dismiss} className="date-sheet" onClose={() => setOpen(false)}>
         <Calendar value={value} onChange={select} />

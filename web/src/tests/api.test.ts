@@ -4,6 +4,42 @@ import { RealApi } from '../api/client';
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('服务器响应与安卓首次启动', () => {
+  it('供应商沿用原入口，代理设置申请独立的网络页入口', async () => {
+    const requests: string[] = [];
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      const endpoint = new URL(url, 'http://localhost');
+      requests.push(init.method + ' ' + endpoint.pathname + endpoint.search);
+      return Response.json({ url: '/magpie/launch?ticket=test' });
+    });
+    const api = new RealApi();
+    await api.openMagpieWeb();
+    await api.openMagpieWeb('network');
+    expect(requests).toEqual(['POST /api/magpie/web-session', 'POST /api/magpie/web-session?target=network']);
+  });
+
+  it('识别请求保留已有图片的位置，随新图提供本地日期与可信截图日期', async () => {
+    let body = new FormData();
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      body = init.body as FormData;
+      return Response.json({ images: [] });
+    });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date(2026, 11, 19, 0, 5));
+      const file = new File(['sample'], 'Screenshot_20261218_183019.png', { type: 'image/png' });
+      await new RealApi().recognize('book', [file], '咖啡', ['existing']);
+      expect(JSON.parse(String(body.get('date_context')))).toEqual({
+        local_day: '2026-12-19',
+        image_days: [null, { day: '2026-12-18', source: 'filename' }],
+      });
+      expect(body.get('note')).toBe('咖啡');
+      expect(body.get('images')).toBe('["existing"]');
+      expect(body.getAll('files')).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('本地 HTML 回退页不能被当作账本列表', async () => {
     vi.stubGlobal('fetch', async () => new Response('<html>app shell</html>', { headers: { 'content-type': 'text/html' } }));
     await expect(new RealApi().listBooks()).rejects.toThrow('智账服务器');

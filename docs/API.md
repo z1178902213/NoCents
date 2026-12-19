@@ -11,10 +11,13 @@ type Book = {id:string; name:string; currency:string; categories:Category[]; tag
 type Account = {id:string; book_id:string; name:string; type:'cash'|'bank'|'wallet'|'credit'|'asset'|'receivable'; currency:string; opening_balance:string; credit_limit:string; balance:string; available_credit:string};
 type Item = {title:string; amount:string; category_id?:string; tags?:string[]};
 type RecordInput = {id?:string; type:'expense'|'income'|'transfer'|'refund'; title:string; amount:string; meal_kcal?:number|null; currency:string; date:string; account_id?:string|null; to_account_id?:string|null; to_amount?:string|null; category_id?:string|null; tags:string[]; items?:Item[]; images:string[]; merchant?:string; note?:string; refund_of?:string|null; source_id?:string|null};
-type Record = RecordInput & {id:string; book_id:string; advance_party?:string; advance_id?:string; advance_original_items?:Item[]};
-type Candidate = RecordInput & {id:string; source_id:string; uncertain:string[]; duplicate_id?:string|null};
-type Task = {id:string; book_id:string; status:'queued'|'processing'|'done'|'failed'; images:string[]; note:string; result:Candidate[]; error:string|null; created_at:string};
-type Settings = {ai_base_url:string; ai_api_key:string; ai_key_set:boolean; ai_model:string; ai_provider:'direct'|'magpie'; magpie_url:string; magpie_admin_key:string; magpie_admin_key_set:boolean; magpie_workbuddy_agent:string};
+type Record = RecordInput & {id:string; book_id:string; created_at?:string; advance_party?:string; advance_id?:string; advance_original_items?:Item[]};
+type ImageDay = {day:string; source:'exif'|'media'|'capture'|'filename'|'modified'};
+type DateContext = {local_day:string; image_days:(ImageDay|null)[]};
+type AccountSuggestion = {name:string; type:'credit'|'bank'|'wallet'|'cash'};
+type Candidate = RecordInput & {id:string; source_id:string; uncertain:string[]; duplicate_id?:string|null; date_source?:'explicit'|'relative'|ImageDay['source']|'local'|'unknown'; account_suggestion?:AccountSuggestion; to_account_suggestion?:AccountSuggestion};
+type Task = {id:string; book_id:string; status:'queued'|'processing'|'done'|'failed'; images:string[]; note:string; result:Candidate[]; error:string|null; created_at:string; date_context?:DateContext; no_candidates?:boolean};
+type Settings = {ai_base_url:string; ai_api_key:string; ai_key_set:boolean; ai_model:string; ai_fusion_models?:string[]; ai_provider:'direct'|'magpie'; magpie_url:string; magpie_admin_key:string; magpie_admin_key_set:boolean; magpie_workbuddy_agent:string};
 ```
 
 `account_id` may be null for unassigned expenses/income/refunds, displayed as 未指定; don't guess a payment account. A transfer requires two different accounts in same book; cross-currency transfer requires `to_amount`. Income/expense/refund amount positive; refunds reduce expenses in refund date period and increase specified account. `opening_balance` negative for existing credit debt; credit available = limit - max(-balance,0). A fee is an additional linked expense, not a hidden amount. Commodity splits are optional: if supplied amounts must sum to parent amount; category stats use split classification, else parent. Tags may overlap; totals count transaction only once. `refund_of` can be absent for legacy/manual refunds; when present validate same book, original expense and cumulative refundable total. All JSON amounts parsed with Decimal server-side.
@@ -55,7 +58,10 @@ Prices are CNY/g from the Shanghai Gold Exchange Au99.99 delayed table, falling 
 ## Records and reports
 
 - GET `/books/{id}/records?start=YYYY-MM-DD&end=YYYY-MM-DD&query=...&type=...&account_id=...&category_id=...&tag=...` -> Record[], newest first; all params optional; end inclusive.
+- 服务端 1.2.0 起，单笔、批量、编辑和识图候选均支持主分类 `category_id` 和可选的关联分类数组 `additional_category_ids`。数组默认 `[]`。编辑省略时保留原关联，传 `[]` 可清空。分类 ID 必须来自当前账本。保存时按顺序去重并去掉主分类，没有主分类时将第一项升为主分类。被流水或商品明细使用的分类不能删除。
+- 接口的 `category_id` 查询精确匹配主分类、关联分类或商品明细分类。一笔流水只返回一次。客户端本地筛选另含下级。未指定分类和商品的退款沿用原单分类，只有全额退款沿用商品分配。关联分类不改变账户、预算或普通汇总。Excel 通过「关联分类」列保存多选，旧表仍可导入。
 - POST `/books/{id}/records` RecordInput -> Record
+- 自 1.1.3 起，记录响应中的 `created_at` 是服务端首次写入的只读 ISO 时间，保留微秒精度。修改或重复提交不会改变它。概览按该字段倒序取最近四笔，旧服务未返回时回退到交易日期。全部流水保留交易日期分组，交易时间相同再按入账时间排序。统计沿用交易日期。
 - 可选字段 `meal_kcal` 表示一笔餐食支出的估算热量，单位为千卡。传入 1 至 10000 的 JSON 整数或 `null`。非支出记录、历史未填写的记录均返回 `null`。编辑省略此字段保留原值，显式传 `null` 或改成非支出类型则清空。该值不参与收支、预算或账户余额计算。
 - POST `/books/{id}/records/batch` `{records:RecordInput[]}` -> Record[]; atomic; `source_id` unique within book, retries return prior record. Manual client supplies stable `id`.
 - PATCH `/books/{id}/records/{record_id}` partial -> Record
@@ -91,13 +97,51 @@ Success returns `{"reply":"我们先看看这个月还剩多少预算吧。"}` w
 - GET `/settings` -> Settings, ai_api_key always empty, ai_key_set indicates configured
 - PUT `/settings` partial Settings -> Settings; omitted/empty ai_api_key preserves existing key; explicit clear_key:true clears
 - GET `/ai/models` -> `{models:string[]}` from configured endpoint
-- POST `/ai/test` `{vision?:boolean}` -> `{ok:boolean,message:string,models?:string[]}`; vision=false probes model list, vision=true uses a synthetic test image, not user's files
+- POST `/ai/test` `{vision?:boolean}` → `{ok:boolean,message:string,models?:string[],probes?:boolean[]}`。默认测试模型列表。传 `vision=true` 独立测试已保存模型能否读对合成图片中的数字，不读取模型列表或用户图片。`probes` 按主模型、辅助模型顺序返回，各项均通过才返回成功。Magpie 的 `workbuddy/deepseek-v4.1-flash` 图片测试与识别均允许最多 16384 个输出 token（含推理），其他路由保持 4096。
+
+服务端 1.3.0 支持 Magpie 多模型融合。`ai_model` 为主模型，`ai_fusion_models` 为按优先级排列的辅助型号列表，最多两项，去除首尾空格后不得为空或重复。空数组表示单模型。切回直连或旧客户端只保存主模型时清除辅助列表。设置对服务下的所有账本生效。排队期间如果模型或接口发生变化，需手动重试。
+
+多模型任务增加 `model_runs?: {model:string,status:'running'|'done'|'failed',count?:number,error?:string}[]`，按配置顺序提供每个模型的实际进度。成功结果按来源图和交易特征逐笔对齐。首个非空结果之外的额外交易需另两个结果独立印证。关键字段优先采用一致值，平票时优先采用排在前面的有效值。全部失败才将模型请求判为失败。
+
+候选新增 `fusion_votes?:number`、`fusion_conflicts?:string[]`、`fusion_amounts?:[string,string][]`（金额、币种）和 `fusion_dates?:string[]`。分歧字段也进入 `uncertain`。融合元数据不写入正式流水。已有多份成功结果时，单一模型支持的候选及有分歧的候选需要确认。账户建议存在分歧时不自动创建该账户。
 
 The upload response lists immutable image URLs in multipart order. A recognition task keeps any reused images first, then the new files. Each image sent to the model has a one-based label. The model returns `image_indices` for each payment. Only indices into this task, or exact task URLs from a legacy provider, can populate `Candidate.images`. A single source can support multiple payments and a payment can have several sources.
 
 With multiple images, a payment with no valid reference starts with an empty selection and `images` in `uncertain`. In a multi-payment result the same rule applies independently to each payment assigned the entire batch. The review screen lets the user choose sources or explicitly omit them. The original task keeps all its images. Posting and editing never rewrite earlier records automatically.
 
 AI uses OpenAI-compatible `/chat/completions` with selected model, base64 image parts and current book taxonomy/accounts. ai_provider=magpie uses configured magpie_url (normalize /v1). Standard JSON output, robust parse fenced JSON, validates account/category IDs and preserves uncertainty; missing amounts remain empty candidates, not fabricated. Server source_id format task-id:item-index independent of model-provided IDs. No model configured -> failed Task with actionable message, never invented "successful" AI result. Keep task input/result in SQLite. Processing interrupted by restart may retry; posting is a separate explicit operation.
+
+### 图片识别与账户建议
+
+服务端 1.2.1 新账本预置 1,567 个分类（含各级父分类）及 300 个标签。旧账本按需合并，保留原有 ID、名称、层级和标签。启动服务不会把用户已删的分类加回来。模型收到按父类分组的分类名称，重名项带 ID。服务端解析为账本实际 ID，按商品和明确场景补充分类与标签。
+
+确认建账时用 `POST /books/{id}/receipt-records/batch`，请求为 `{records: [...]}`。每笔可带 `ensure_accounts`，键为 `account_id` 或转账的 `to_account_id`，值为对应候选的 `{name,type}`。客户端仅对勾选且尚未匹配、未跳过的明确建议传此字段。服务端按账本、来源、类型、币种和方向核对原始建议。同一写事务中先按来源去重，再复用唯一可确认的账户或建新账户，最后保存流水。疑似重复或来源不符返回 409，整批失败回滚。旧服务不支持时禁止降级成漏掉账户的普通流水。
+
+自动创建账户的期初余额为 0，人民币银行信用卡默认总额度为 10,000 元，非银行授信产品、其他类型和外币账户不推算额度。已有账户保留设置。用户也可在核对时手动指定账户，此时只提交账户 ID。
+
+服务端 1.2.0 支持福建农信、福建省农村信用社联合社等付款方式，合并读取多行的发卡机构和卡种。按账本、币种、卡种和可见尾号消除歧义。单张未标尾号的农信卡可以匹配对应卡种，有多张可能的卡时需核对。
+
+识图按商品和场景建议一个或多个已有分类，剔除账本外的分类 ID。缺少具体主分类时，服务端可参考同账本中标题和商户均匹配、主分类一致的历史消费。历史流水仅在本机数据库查询。付款渠道和银行名称不作为消费用途。候选仍需确认后才入账。
+
+服务端 1.1.2 从凭证上的付款方式、到账账户或本人转账双方提取账户线索。按当前账本、币种、卡种和尾号查找已有账户。候选可带 `account_suggestion` 或转账的 `to_account_suggestion`。建议只含规范名称、类型和名称中可选的末四位。无法判断本人账户时省略建议。识图不会创建账户或写入流水。
+
+在调整面板中手动建账户调用 `POST /books/{id}/accounts`，可附加 `prevent_duplicate: true`。同一账本中账户类型、币种及标准化名称均相同时返回 HTTP 409。名称比较忽略空白、大小写和全半角差异。省略此字段沿用原有创建行为。
+
+客户端轮询任务状态，按上传、排队、处理中和结果展示进度。用户确认取消失败或待核对的任务后，客户端清理本机对应待办、核对缓存及离线草稿，保留服务端历史任务、凭证和已提交记录。排队和处理中的任务不参与批量取消。
+
+### 图片识别日期
+
+`POST /books/{id}/recognize` 可增加名为 `date_context` 的 multipart 文本字段，内容为 JSON。任务的创建、查询、列表和重试响应会返回校验后的同名对象。旧客户端可省略，旧任务和旧备份中缺少该字段时不补写日期。
+
+```json
+{"local_day":"2026-12-19","image_days":[{"day":"2026-12-18","source":"media"},null]}
+```
+
+- 服务端 1.1.1 仅在模型直接返回空候选列表时提供 `no_candidates: true`，以便用户从概览找回图片并补录。重试时清除此标记。删除最后一笔候选不会设置该标记。
+- `local_day` 是手机首次发起识别时的本地日，`day` 是图片线索对应的本地日，均用 `YYYY-MM-DD`。已上传图片在前，新选文件在后。每张图片保留一个位置，未知时填 `null`。追加图片时按原图地址匹配并沿用旧线索，服务端重试沿用任务快照。
+- 日期来源为 EXIF 原始拍摄日（`exif`）、系统媒体库拍摄日（`media`）、相机拍摄日（`capture`）、文件名（`filename`）或文件修改日（`modified`）。仅保留约定字段。无效 JSON 或无效 `local_day` 时忽略整个对象，图片数量不符时忽略图片日期，单张无效时保留空位。日期无需服务器时区换算。
+- 识别提示中提供手机本地日并要求返回支付、到账或退款日期原文 `date_text`。服务端按每笔已核实的来源图计算日期，再执行查重。明确交易日优先（`explicit`）。相对日期（`relative`）以图片当天为参照。例中第一张图若写着“昨天”，交易日为 12 月 17 日。仅有月日时按不晚于参照日的最近本年或上年日期推算并提示核对。
+- 图上没有交易日时优先采用关联图片的日期。缺少图片日期、来源不明或多图日期冲突时用手机本地日（`local`）作为暂定参照。没有任何依据时留空（`unknown`）。文件名、修改日、本地日等弱线索和无法确定的日期在 `uncertain` 中标记 `date`。用户可在核对时更正，候选的 `date_source` 不写入正式账目。
 
 ## Excel / export / backup
 
@@ -115,6 +159,8 @@ AI uses OpenAI-compatible `/chat/completions` with selected model, base64 image 
 ## Magpie management (integration module owned separately)
 
 Don't guess Magpie's upstream management APIs. Backend exposes the following facade based on locally verified capabilities; unsupported actions return clear detail, never fake success:
+- POST `/magpie/web-session` issues a single-use URL valid for 60 seconds. The optional query parameter `target` accepts `providers` (default) or `network`. The ticket binds the destination to `/magpie/?view=providers` or `/magpie/?view=settings&tab=network`. The uncached launch page establishes a first-party HttpOnly SameSite=Strict cookie before navigation and includes a fallback link. This works independently of the optional management API.
+- Service 1.3.2 adds `magpie_network_available` to settings when reporting support for the bundled network entry. Hide the entry when false or absent. Proxy credentials stay out of the ledger settings API.
 - GET `/magpie/status` -> `{connected:boolean,version?:string,management:boolean,message:string,manager_url:string}`
 - GET `/magpie/providers` -> `{providers: {id:string,name:string,type:string,status:string}[]}`
 - GET `/magpie/routes` -> `{routes: {id:string,name:string,model:string,provider_id:string}[]}`

@@ -1,5 +1,6 @@
 import type { RecordInput } from '../types';
 import { compareAmounts } from './money';
+import { recordCategories } from './recordCategories';
 
 function sameAmount(left: string, right: string): boolean {
   try {
@@ -30,6 +31,7 @@ export function normalizeRecordInput(value: RecordInput, original?: RecordInput 
   const splitsCanceled = Boolean(original?.items?.length) && !sameAmount(original!.amount, value.amount);
   const record: RecordInput = {
     ...value,
+    ...(value.additional_category_ids ? recordCategories(value) : {}),
     ...(splitsCanceled ? { items: [] } : {}),
     ...(value.fund_flow ? { title: flowTitle(value), advance_party: value.advance_party?.trim() || '' } : {}),
     ...(value.type !== 'transfer' ? { to_account_id: null, to_amount: null } : {}),

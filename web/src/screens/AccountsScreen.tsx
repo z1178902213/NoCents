@@ -148,20 +148,22 @@ export function AccountsScreen() {
             <section key={currency} className="asset-group">
               <h2>资金账户{currency !== 'CNY' && ` · ${currency}`}</h2>
               <div className="asset-list">
-                {funds.map(account => account.type === 'receivable' || account.type === 'payable' ? (
-                  <button key={account.id} type="button" onClick={() => setSettlement(account)}>
-                    <span className={'fund-icon' + (account.type === 'payable' ? ' loan' : '')}>
-                      {account.type === 'payable' ? <Landmark size={18} /> : <HandCoins size={18} />}
-                    </span>
-                    <span className="asset-name">{account.type === 'payable' ? '借款' : '垫付'}</span>
-                    <strong>{formatMoney(account.balance, currency)}</strong><ChevronRight size={14} />
-                  </button>
-                ) : (
-                  <button key={account.id} type="button" aria-label={`编辑${account.name}，余额 ${formatMoney(account.balance, currency)}`} onClick={() => openEditor(account)}>
-                    <AccountIcon id={resolveAccountIcon(account)} size={32} />
-                    <span className="asset-name">{account.name}</span><strong>{formatMoney(account.balance, currency)}</strong><ChevronRight size={14} />
-                  </button>
-                ))}
+                {funds.map(account => {
+                  const balance = formatMoney(account.balance, currency);
+                  const loan = account.type === 'payable';
+                  const needsSettlement = loan || account.type === 'receivable';
+                  return (
+                    <button key={account.id} type="button" className={balance.length > 12 ? 'asset-long-row' : undefined}
+                      aria-label={needsSettlement ? undefined : `编辑${account.name}，余额 ${balance}`}
+                      onClick={() => needsSettlement ? setSettlement(account) : openEditor(account)}>
+                      {needsSettlement
+                        ? <span className={loan ? 'fund-icon loan' : 'fund-icon'}>{loan ? <Landmark size={18} /> : <HandCoins size={18} />}</span>
+                        : <AccountIcon id={resolveAccountIcon(account)} size={32} />}
+                      <span className="asset-name">{needsSettlement ? loan ? '借款' : '垫付' : account.name}</span>
+                      <strong>{balance}</strong><ChevronRight size={14} />
+                    </button>
+                  );
+                })}
               </div>
             </section>
           ))}
@@ -236,13 +238,15 @@ function BalanceSummary({ currency, accounts, funds, credit, gold }: {
   const creditValue = creditBalance === null || hasSurplus ? creditBalance : subtractAmounts('0', creditBalance);
   const show = (amount: string | null) => amount === null ? '—' : formatMoney(amount, currency);
   const net = total === null && gold.some(item => item.balance === null) ? '等待金价' : show(total);
+  const cashText = show(cash);
+  const creditText = show(creditValue);
   return (
     <section className="asset-summary">
       <h2>账户总余额{currency !== 'CNY' && ` · ${currency}`}</h2>
       <strong className={net.length > 12 ? 'asset-long-total' : undefined}>{net}</strong>
-      <div className="asset-split">
-        <div>资金账户合计<strong>{show(cash)}</strong></div>
-        <div>{hasSurplus ? '信用账户净额' : '信用卡欠款'}<strong>{show(creditValue)}</strong></div>
+      <div className={Math.max(cashText.length, creditText.length) > 12 ? 'asset-split asset-stacked' : 'asset-split'}>
+        <div>资金账户合计<strong>{cashText}</strong></div>
+        <div>{hasSurplus ? '信用账户净额' : '信用卡欠款'}<strong>{creditText}</strong></div>
       </div>
     </section>
   );

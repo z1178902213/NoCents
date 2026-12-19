@@ -10,7 +10,13 @@
   background: transparent;
   color: var(--muted);
 }
+.help-trigger > svg { flex: none; transition: fill .14s ease, stroke .14s ease; }
+.help-trigger[aria-expanded=true] > svg { fill: var(--text); stroke: var(--card); }
+.help-trigger[aria-expanded=true] > svg circle { stroke: var(--text); }
+.help-label { display: inline-flex; align-items: center; min-width: 0; }
+.help-label > .help-trigger { margin: -8px 0 -8px -3px; }
 .sheet-heading > .help-trigger { margin-right: auto; }
+body:has(.help-layer) .partner-zone { visibility: hidden; }
 .help-layer { position: fixed; z-index: 2000; inset: 0; overscroll-behavior: contain; touch-action: pan-y; }
 .help-popover {
   position: absolute;

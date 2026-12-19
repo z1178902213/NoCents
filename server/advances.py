@@ -71,12 +71,13 @@ def _advance(db: sqlite3.Connection, book_id: str, payment: Advance, currency: s
         save_record(db, book_id, {
             **common, "type": "expense", "amount": money_text(personal),
             "category_id": payment.category_id or (old["category_id"] if old else None),
+            "additional_category_ids": json.loads(old["additional_category_ids_json"]) if old else [],
         })
     if old:
         # Preserve source linkage, created_at, merchant, receipt, tags and original note.
         db.execute(
             "UPDATE records SET type='transfer',title=?,amount=?,account_id=?,to_account_id=?,"
-            "to_amount=?,category_id=NULL,meal_kcal=NULL WHERE id=? AND book_id=?",
+            "to_amount=?,category_id=NULL,additional_category_ids_json='[]',meal_kcal=NULL WHERE id=? AND book_id=?",
             (payment.title, amount, payment.account_id, target, amount, old["id"], book_id),
         )
         return old["id"]

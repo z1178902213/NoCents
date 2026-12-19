@@ -36,7 +36,7 @@ import { isMainPage } from './utils/mainNavigation';
 import type { MainPage } from './types';
 
 function RoutedApp() {
-  const { route, book, preferences, startRecognition, goBack, navigate } = useApp();
+  const { route, book, preferences, startRecognition, goBack, navigate, notify } = useApp();
   const overlayRoute = route.name === 'record' || route.name === 'books';
   const backgroundRoute = useRef<Route>(overlayRoute ? { name: 'home' } : route);
   if (!overlayRoute) backgroundRoute.current = route;
@@ -48,14 +48,18 @@ function RoutedApp() {
   const sharing = useRef(false);
   useEffect(() => {
     const consume = async () => {
-      const files = await consumeSharedImages();
-      if (files.length) setSharedFiles(previous => [...previous, ...files]);
+      try {
+        const files = await consumeSharedImages();
+        if (files.length) setSharedFiles(previous => [...previous, ...files]);
+      } catch (error) {
+        notify(error instanceof Error ? error.message : '读取分享图片失败，请从相册重新选择', 'error');
+      }
     };
     void consume();
     const onShare = () => void consume();
     window.addEventListener('jianzhang:share-ready', onShare);
     return () => window.removeEventListener('jianzhang:share-ready', onShare);
-  }, []);
+  }, [notify]);
   useEffect(() => {
     if (!book || !sharedFiles.length || sharing.current) return;
     sharing.current = true;
@@ -125,7 +129,7 @@ function RoutedApp() {
     case 'about': screen = <AboutScreen />; break;
   }
   return <div className="app-shell">
-    <div className="route-background" data-page={backgroundRoute.current.name}>
+    <div className="route-background" data-layer={showingMain ? 'main' : 'page'} data-page={backgroundRoute.current.name}>
       <MainPager current={lastMain.current} hidden={!showingMain} enabled={isMainPage(route.name)} />
       {!showingMain && <RouteView route={backgroundRoute.current}>{screen}</RouteView>}
       <Companion />

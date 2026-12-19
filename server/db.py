@@ -72,6 +72,7 @@ CREATE TABLE IF NOT EXISTS records (
     to_account_id TEXT REFERENCES accounts(id),
     to_amount TEXT,
     category_id TEXT,
+    additional_category_ids_json TEXT NOT NULL DEFAULT '[]',
     tags_json TEXT NOT NULL,
     items_json TEXT NOT NULL,
     images_json TEXT NOT NULL,
@@ -95,6 +96,10 @@ CREATE TABLE IF NOT EXISTS recognition_tasks (
     images_json TEXT NOT NULL,
     note TEXT NOT NULL,
     result_json TEXT NOT NULL,
+    date_context_json TEXT,
+    model_plan TEXT,
+    model_runs_json TEXT,
+    no_candidates INTEGER NOT NULL DEFAULT 0,
     error TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
@@ -140,9 +145,19 @@ def init_db() -> None:
         connection.execute("BEGIN IMMEDIATE")
         if "icon" not in {row["name"] for row in connection.execute("PRAGMA table_info(accounts)")}:
             connection.execute("ALTER TABLE accounts ADD COLUMN icon TEXT NOT NULL DEFAULT ''")
+        task_columns = {row["name"] for row in connection.execute("PRAGMA table_info(recognition_tasks)")}
+        if "date_context_json" not in task_columns:
+            connection.execute("ALTER TABLE recognition_tasks ADD COLUMN date_context_json TEXT")
+        if "no_candidates" not in task_columns:
+            connection.execute("ALTER TABLE recognition_tasks ADD COLUMN no_candidates INTEGER NOT NULL DEFAULT 0")
+        for name in ("model_plan", "model_runs_json"):
+            if name not in task_columns:
+                connection.execute(f"ALTER TABLE recognition_tasks ADD COLUMN {name} TEXT")
         record_columns = {row["name"] for row in connection.execute("PRAGMA table_info(records)")}
         if "meal_kcal" not in record_columns:
             connection.execute("ALTER TABLE records ADD COLUMN meal_kcal INTEGER")
+        if "additional_category_ids_json" not in record_columns:
+            connection.execute("ALTER TABLE records ADD COLUMN additional_category_ids_json TEXT NOT NULL DEFAULT '[]'")
         for name in ("fund_flow", "advance_party", "advance_id", "advance_request_id", "advance_request_hash"):
             if name not in record_columns:
                 connection.execute(f"ALTER TABLE records ADD COLUMN {name} TEXT")

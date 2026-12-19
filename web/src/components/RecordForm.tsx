@@ -1,14 +1,17 @@
 import { FundSwitch } from './FundSwitch';
 import { isFoodCategory } from '../utils/achievements';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Camera, ChevronDown, ImagePlus } from 'lucide-react';
+import { Camera, ChevronDown, ImagePlus, Plus, X } from 'lucide-react';
 import { useApp } from '../AppContext';
 import type { AccountRecord, Candidate, RecordInput, RecordType } from '../types';
 import { resolveAccountIcon } from '../utils/accountIcons';
 import { todayISO } from '../utils/date';
+import { cameraReceipt } from '../utils/receiptDates';
 import { amountInput, isPositiveAmount, newId } from '../utils/money';
 import { changeRecordAmount, flowTitle, normalizeRecordInput } from '../utils/recordForm';
-import { ChoiceField } from './ChoiceField';
+import { ChoiceField, ChoiceSheet } from './ChoiceField';
+import { RecordCategoryFields } from './RecordCategoryFields';
+import { tagChoices } from '../utils/taxonomyTree';
 import { DatePicker } from './DatePicker';
 import { ImageGrid } from './Images';
 import { Button, Field, Segmented, Sheet } from './ui';
@@ -35,14 +38,43 @@ export function emptyRecord(currency = 'CNY', type: RecordType = 'expense'): Rec
   };
 }
 
-export function RecordFields({ value, onChange, attachments, invalidField, allowFlow = true }: { allowFlow?: boolean; value: RecordInput; onChange: (value: RecordInput) => void; attachments?: ReactNode; invalidField?: keyof RecordInput }) {
+function RecordTags({ presets, selected, onChange }: {
+  presets: string[]; selected: string[]; onChange: (tags: string[]) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const tags = useMemo(() => [...new Set(selected)], [selected]);
+  // A saved record can still contain a tag removed from the book's presets.
+  const options = useMemo(() => tagChoices([...new Set([...presets, ...tags])]), [tags, presets]);
+  if (!options.length) return null;
+  return <div className="field">
+    <div className="entry-category-heading">
+      <span className="field-label">标签</span>
+      <button type="button" className="text-button" name="tags" aria-haspopup="dialog"
+        aria-expanded={open} onClick={() => setOpen(true)}>
+        <Plus size={16} aria-hidden />选择标签
+      </button>
+    </div>
+    {tags.length > 0 && <div className="entry-related-categories" role="group" aria-label="已选标签">
+      {tags.map(tag => <button key={tag} type="button" aria-label={`移除标签 ${tag}`}
+        onClick={() => onChange(tags.filter(item => item !== tag))}>
+        <span>{tag}</span><X size={15} aria-hidden />
+      </button>)}
+    </div>}
+    {open && <ChoiceSheet multiple label="标签" options={options} value={tags} onClose={() => setOpen(false)}
+      onChange={next => {
+        if (next.length !== tags.length || next.some(tag => !tags.includes(tag))) onChange(next);
+      }} />}
+  </div>;
+}
+
+export function RecordFields({ value, onChange, onDateSelected, attachments, invalidField, allowFlow = true }: {
+  allowFlow?: boolean; value: RecordInput; onChange: (value: RecordInput) => void;
+  onDateSelected?: () => void; attachments?: ReactNode; invalidField?: keyof RecordInput;
+}) {
   const { book, accounts, notify } = useApp();
-  const [more, setMore] = useState(Boolean(value.merchant || value.note));
+  const [more, setMore] = useState(Boolean(value.merchant || value.note || value.tags.length));
   const [hasEstimate] = useState(Boolean(value.meal_kcal));
   const update = <K extends keyof RecordInput>(key: K, next: RecordInput[K]) => onChange({ ...value, [key]: next });
-  const toggleTag = (tag: string) => {
-    update('tags', value.tags.includes(tag) ? value.tags.filter((item) => item !== tag) : [...value.tags, tag]);
-  };
   const isTransfer = value.type === 'transfer';
   const fromAccount = accounts.find((item) => item.id === value.account_id);
   const toAccount = accounts.find((item) => item.id === value.to_account_id);
@@ -55,17 +87,6 @@ export function RecordFields({ value, onChange, attachments, invalidField, allow
     label: account.currency === 'CNY' ? account.name : `${account.name} · ${account.currency}`,
     icon: resolveAccountIcon(account),
   })), [accounts]);
-  const categoryOptions = useMemo(() => {
-    const categories = book?.categories ?? [];
-    const names = new Map(categories.map(category => [category.id, category.name]));
-    return [
-      { value: '', label: '未分类' },
-      ...categories.map(category => {
-        const parent = category.parent_id && names.get(category.parent_id);
-        return { value: category.id, label: parent ? `${parent} / ${category.name}` : category.name };
-      }),
-    ];
-  }, [book?.categories]);
   const changeSource = (id: string) => {
     const account = accounts.find(item => item.id === id);
     onChange({
@@ -116,7 +137,10 @@ export function RecordFields({ value, onChange, attachments, invalidField, allow
       {attachments}
       <div className={isTransfer || borrowed ? '' : 'entry-date-account'}>
         <Field label="日期">
-          <DatePicker label="日期" value={value.date.slice(0, 10)} onChange={date => update('date', date)} />
+          <DatePicker label="日期" value={value.date.slice(0, 10)} onChange={date => {
+            onDateSelected?.();
+            update('date', date);
+          }} />
         </Field>
         {!borrowed && <div className={isTransfer ? 'field-row' : ''}>
           <Field label={sourceLabel} error={fromAccount && fromAccount.currency !== value.currency ? '账户与金额币种不同，请重新选择' : undefined}>
@@ -149,12 +173,8 @@ export function RecordFields({ value, onChange, attachments, invalidField, allow
         </Field>
       )}
       {!isTransfer && value.fund_flow !== 'advance' && value.fund_flow !== 'borrow' && (
-        <Field label="主分类">
-          <ChoiceField label="主分类" name="category_id" invalid={invalidField === 'category_id'}
-            value={value.category_id || ''} onChange={id => update('category_id', id || null)}
-            options={categoryOptions}
-          />
-        </Field>
+        <RecordCategoryFields categories={book?.categories ?? []} value={value} onChange={onChange}
+          invalid={invalidField === 'category_id'} />
       )}
       {value.type === 'expense' && value.fund_flow !== 'advance' && (hasEstimate || more || (book && isFoodCategory(book, value.category_id))) &&
         <Field label="估算热量（千卡）">
@@ -171,16 +191,7 @@ export function RecordFields({ value, onChange, attachments, invalidField, allow
       </button>
       {more && (
         <div className="more-fields">
-          {!isTransfer && Boolean(book?.tags.length) && (
-            <div className="field">
-              <span className="field-label">标签</span>
-              <div className="tag-picker">
-                {book?.tags.map((tag) => (
-                  <button key={tag} type="button" className={value.tags.includes(tag) ? 'selected' : ''} aria-pressed={value.tags.includes(tag)} onClick={() => toggleTag(tag)}>{tag}</button>
-                ))}
-              </div>
-            </div>
-          )}
+          {!isTransfer && <RecordTags presets={book?.tags ?? []} selected={value.tags} onChange={tags => update('tags', tags)} />}
 
           <Field label="商家"><input value={value.merchant || ''} onChange={(event) => update('merchant', event.target.value)} /></Field>
           <Field label="备注"><textarea rows={3} value={value.note || ''} onChange={(event) => update('note', event.target.value)} /></Field>
@@ -316,7 +327,7 @@ function RecordEditor({ onClose, initial, defaultType = 'expense', preset, initi
               const photo = event.currentTarget.files?.[0];
               if (!photo) return;
               onClose();
-              void startRecognition([photo]).catch(() => undefined);
+              void startRecognition([cameraReceipt(photo)]).catch(() => undefined);
             }} />
           </label>
         )}

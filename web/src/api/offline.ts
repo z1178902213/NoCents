@@ -1,3 +1,5 @@
+import type { DateContext } from '../types';
+
 const DB_NAME = 'jianzhang-offline';
 const STORE_NAME = 'pending-recognition';
 
@@ -6,6 +8,7 @@ export interface PendingRecognition {
   bookId: string;
   note: string;
   existingImages: string[];
+  dateContext?: DateContext;
   replacesTaskId?: string;
   files: { name: string; type: string; blob: Blob }[];
   createdAt: string;
@@ -62,5 +65,6 @@ export async function deletePendingRecognition(id: string): Promise<void> {
 }
 
 export function pendingFiles(task: PendingRecognition): File[] {
-  return task.files.map((file) => new File([file.blob], file.name, { type: file.type }));
+  // Dates are carried separately. Never use the time of this reconstruction as evidence.
+  return task.files.map((file) => new File([file.blob], file.name, { type: file.type, lastModified: 0 }));
 }

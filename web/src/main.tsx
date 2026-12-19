@@ -11,6 +11,11 @@ import './styles/ro-analytics.css';
 import './styles/task-pages.css';
 import './styles/nav-glass.css';
 import './styles/popups.css';
+import './styles/appearance.css';
+import './styles/pages.css';
+import './styles/service-appearance.css';
+import './styles/receipt-appearance.css';
+import './styles/sheet-appearance.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

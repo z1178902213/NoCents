@@ -1,5 +1,45 @@
-import type { Account, GoldAccount } from '../types';
+import type { Account, AccountRecord, GoldAccount, RecognitionTask } from '../types';
 import { compareAmounts, sumAmounts } from './money';
+
+type TaskSummary = Pick<RecognitionTask, 'id' | 'status' | 'no_candidates'> & { result: { source_id: string }[] };
+
+export function pendingRecognitions<T extends TaskSummary>(
+  tasks: T[], records: Pick<AccountRecord, 'source_id'>[], dismissed: string[],
+) {
+  const ignored = new Set([...dismissed, ...records.map(record => record.source_id)]);
+  const rows: { task: T; title: string }[] = [];
+  let pending = 0, processing = 0, failed = 0, unmatched = 0;
+  for (const task of tasks) {
+    if (task.status === 'done') {
+      if (task.no_candidates && !task.result.length) {
+        unmatched++;
+        rows.push({ task, title: '未识别到账目' });
+        continue;
+      }
+      const count = task.result.filter(item => !ignored.has(item.source_id)).length;
+      if (!count) continue;
+      pending += count;
+      rows.push({ task, title: `${count} 笔待核对` });
+    } else if (task.status === 'failed') {
+      failed++;
+      rows.push({ task, title: task.id.startsWith('local-') ? '图片上传失败' : '图片识别失败' });
+    } else {
+      processing++;
+      rows.push({ task, title: task.status === 'queued' ? '等待识别' : '正在识别图片' });
+    }
+  }
+  const summary = [
+    pending && `${pending} 笔待核对`, processing && `${processing} 组识别中`, failed && `${failed} 组失败`,
+    unmatched && `${unmatched} 组未识别到账目`,
+  ].filter(Boolean).join(' · ');
+  return { rows, summary, processing };
+}
+
+export function overviewNet(balance: string) {
+  const direction = compareAmounts(balance, '0');
+  const amount = balance.trim().replace(/^[+-]/, '');
+  return { amount: direction < 0 ? '-' + amount : amount, tone: direction > 0 ? 'in' : direction < 0 ? 'out' : 'flat' };
+}
 
 export function netDisplay(balance: string) {
   const direction = compareAmounts(balance, '0');

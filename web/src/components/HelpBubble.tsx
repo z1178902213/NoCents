@@ -48,7 +48,10 @@ export function HelpBubble({ label, children }: { label: string; children: React
   }, [open]);
   return <>
     <button className="help-trigger" type="button" ref={anchor} aria-label={label} aria-expanded={open}
-      aria-describedby={open ? id : undefined} onClick={() => setOpen(true)}><CircleHelp size={17} strokeWidth={1.7} /></button>
+      aria-describedby={open ? id : undefined} onClick={event => {
+        event.stopPropagation();
+        setOpen(value => !value);
+      }}><CircleHelp aria-hidden size={17} strokeWidth={1.7} /></button>
     {open && createPortal(<div className="help-layer" onClick={event => {
       event.stopPropagation();
       if (event.target === event.currentTarget) setOpen(false);

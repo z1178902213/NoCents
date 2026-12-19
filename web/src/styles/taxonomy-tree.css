@@ -1,0 +1,31 @@
+.tree-tools { display: flex; align-items: center; flex: none; gap: 10px; width: 100%; min-width: 0; margin-bottom: 8px; }
+.taxonomy-page .tree-tools { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 2; background: var(--page); padding-block: 6px; }
+.tree-tools .ro-search-input.choice-search { flex: 1 1 0%; width: 0; margin: 0; min-width: 0; }
+.tree-tools .choice-search input { min-width: 0; }
+.tree-tools > button { flex: none; min-height: 44px; font-size: .96rem; }
+.tree-row { display: flex; align-items: stretch; color: var(--text); }
+.tree-row + .tree-row { border-top: 1px solid var(--line); }
+.tree-row button {
+  display: flex; align-items: center; gap: 8px; text-align: left; border: none;
+  background: transparent; color: inherit; padding: 8px 0; min-height: 49px;
+  line-height: 1.4; font-size: max(15px, 1rem);
+}
+.tree-row button:active { opacity: .58; }
+.tree-row button:focus-visible { outline-offset: -2px; }
+.tree-row span { flex: 1; overflow-wrap: anywhere; }
+.tree-row svg, .tree-row small, .tree-row i { flex: none; color: var(--muted); }
+.tree-row i { width: 10px; height: 10px; border-radius: 4px; }
+.tree-row small { font-size: max(12px, .9rem); font-weight: 500; }
+.tree-row .tree-picked, .tree-row [aria-pressed=true] svg { color: var(--text); }
+.tree-branch, .tree-leaf { flex: 1; min-width: 0; }
+.tree-row .tree-leaf { padding-left: 4px; padding-right: 14px; }
+.tree-row .tree-leaf:has(i) { padding-left: 25px; }
+.tree-row .tree-branch { padding-right: 10px; font-weight: 600; }
+.tree-row[data-level=child] .tree-branch { font-weight: 520; }
+.tree-row .tree-action {
+  min-width: 44px; justify-content: center; padding-inline: 3px; font-size: max(13px,.92rem); color: var(--muted);
+}
+.tree-chevron { transition: transform 160ms ease; }
+.tree-branch[aria-expanded=true] .tree-chevron { transform: rotate(90deg); color: var(--text); }
+.tree-row [aria-pressed=true] { font-weight: 650; }
+@media (prefers-reduced-motion: reduce) { .tree-chevron { transition: none; } }

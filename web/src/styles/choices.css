@@ -24,6 +24,7 @@
   overflow: hidden;
 }
 .choice-sheet .choice-search { flex: none; margin: 0 0 6px; }
+.choice-sheet .choice-done { flex: none; min-width: 44px; min-height: 44px; margin-left: auto; }
 .choice-search > svg { position: absolute; left: 14px; color: var(--muted); pointer-events: none; }
 .choice-search input { padding-inline: 40px 44px; font-size: 1rem; }
 .choice-list {

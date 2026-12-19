@@ -1,20 +1,20 @@
 import type { AccountRecord, Book, Category, RecordQuery, RecordType } from '../types';
+import { categoryMatches, categorySums } from './categoryReport';
 import { isDateInRange } from './date';
 import { subtractAmounts, sumAmounts } from './money';
 
-export function descendantCategoryIds(categories: Category[], parentId: string): Set<string> {
-  const ids = new Set<string>([parentId]);
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const category of categories) {
-      if (category.parent_id && ids.has(category.parent_id) && !ids.has(category.id)) {
-        ids.add(category.id);
-        changed = true;
-      }
-    }
-  }
-  return ids;
+export { descendantCategoryIds } from './categoryReport';
+
+// The service writes fixed-width ISO values with microseconds. Keep that precision
+// and the server's insertion order for ties instead of sorting random UUIDs.
+function newestEntry(a: AccountRecord, b: AccountRecord): number {
+  const left = a.created_at || a.date;
+  const right = b.created_at || b.date;
+  return right > left ? 1 : right < left ? -1 : 0;
+}
+
+export function recentRecords(records: AccountRecord[], bookId: string) {
+  return records.filter(row => row.book_id === bookId).sort(newestEntry).slice(0, 4);
 }
 
 export function filterRecords(
@@ -22,8 +22,8 @@ export function filterRecords(
   bookId: string,
   query: RecordQuery = {},
   categories: Category[] = [],
+  matches = categoryMatches(records, bookId, query, categories),
 ): AccountRecord[] {
-  const categoryIds = query.category_id && query.category_id !== 'other' ? descendantCategoryIds(categories, query.category_id) : null;
   const needle = query.query?.trim().toLocaleLowerCase();
   return records
     .filter((record) => record.book_id === bookId)
@@ -34,16 +34,7 @@ export function filterRecords(
       if (query.account_id === 'unassigned') return !record.account_id;
       return record.account_id === query.account_id || record.to_account_id === query.account_id;
     })
-    .filter((record) => {
-      if (query.category_id === 'other') {
-        return record.items?.length ? record.items.some(item => !item.category_id) : !record.category_id;
-      }
-      if (!categoryIds) return true;
-      return Boolean(
-        (record.category_id && categoryIds.has(record.category_id)) ||
-          record.items?.some((item) => item.category_id && categoryIds.has(item.category_id)),
-      );
-    })
+    .filter(record => !matches || matches.has(record.id))
     .filter((record) => !query.tag || record.tags.includes(query.tag) || record.items?.some((item) => item.tags?.includes(query.tag!)))
     .filter((record) => {
       if (!needle) return true;
@@ -51,12 +42,13 @@ export function filterRecords(
         .filter(Boolean)
         .some((value) => value!.toLocaleLowerCase().includes(needle));
     })
-    .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+    .sort((a, b) => b.date.localeCompare(a.date) || newestEntry(a, b));
 }
 
-export function netExpense(records: AccountRecord[]): string {
-  const expenses = records.filter((record) => record.type === 'expense').map((record) => record.amount);
-  const refunds = records.filter((record) => record.type === 'refund').map((record) => record.amount);
+export function netExpense(records: AccountRecord[], allocations?: Map<string, string>): string {
+  const amount = (row: AccountRecord) => allocations?.get(row.id) ?? row.amount;
+  const expenses = records.filter((record) => record.type === 'expense').map(amount);
+  const refunds = records.filter((record) => record.type === 'refund').map(amount);
   return subtractAmounts(sumAmounts(expenses), sumAmounts(refunds));
 }
 
@@ -66,20 +58,8 @@ export function searchOverviewRecords(records: AccountRecord[], bookId: string, 
   return filterRecords(records, bookId, { query: keyword, type: type || undefined });
 }
 
-export function categoryTotals(records: AccountRecord[], book: Book) {
-  const totals = new Map<string, { amount: string; count: number }>();
-  const relevant = records.filter((record) => record.book_id === book.id && (record.type === 'expense' || record.type === 'refund'));
-  for (const record of relevant) {
-    const splits = record.items?.length
-      ? record.items.map((item) => ({ categoryId: item.category_id, amount: item.amount }))
-      : [{ categoryId: record.category_id, amount: record.amount }];
-    for (const split of splits) {
-      const id = split.categoryId || 'other';
-      const previous = totals.get(id) || { amount: '0', count: 0 };
-      const signedAmount = record.type === 'refund' ? `-${split.amount || record.amount}` : split.amount || record.amount;
-      totals.set(id, { amount: sumAmounts([previous.amount, signedAmount]), count: previous.count + 1 });
-    }
-  }
+export function categoryTotals(records: AccountRecord[], book: Book, allRecords = records) {
+  const totals = categorySums(records, book, allRecords);
   return [...totals.entries()].map(([id, value]) => {
     const category = book.categories.find((item) => item.id === id);
     return {

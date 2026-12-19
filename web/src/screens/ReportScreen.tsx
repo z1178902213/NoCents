@@ -1,14 +1,15 @@
+import { HelpBubble } from '../components/HelpBubble';
 import { MealReport } from '../components/MealReport';
 import { DatePicker } from '../components/DatePicker';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { DailyTrend } from '../components/DailyTrend';
-import { netDisplay } from '../utils/overview';
-import { BarChart3, ChevronDown, ChevronLeft, ChevronRight, List, WalletCards } from 'lucide-react';
+import { overviewNet } from '../utils/overview';
+import { BarChart3, ChevronDown, ChevronLeft, ChevronRight, List, Square, SquareCheck, WalletCards } from 'lucide-react';
 import { useApp } from '../AppContext';
 import { useSummary } from '../api/useSummary';
 import { Button, EmptyState, Field, IconButton, InlineNotice, Sheet } from '../components/ui';
-import type { Category, RecordQuery } from '../types';
-import { categoryTree } from '../utils/categoryTree';
+import type { RecordQuery } from '../types';
+import { categoryAtLevel, categoryHierarchy, inclusiveRanking } from '../utils/categoryReport';
 import { bookStartDate, formatDate, periodRange, shiftPeriod, todayISO } from '../utils/date';
 import type { PeriodKey } from '../utils/date';
 import { compareAmounts, formatMoney, numericAmount, sumAmounts } from '../utils/money';
@@ -59,6 +60,8 @@ export function ReportScreen() {
   const [view, setView] = useState<'category' | 'tag' | 'account'>('category');
   const [dimensionDisplay, setDimensionDisplay] = useState<'chart' | 'list'>('chart');
   const [categoryParent, setCategoryParent] = useState<string | null>(null);
+  const [includeLinked, setIncludeLinked] = useState(false);
+  useEffect(() => { setCategoryParent(null); }, [book?.id]);
   const needsBookStart = period === 'all' || (periodOpen && draft.period === 'all');
   const firstDay = useMemo(() => needsBookStart && book ? bookStartDate(records, book.id, today) : undefined,
     [book, needsBookStart, records, today]);
@@ -66,8 +69,9 @@ export function ReportScreen() {
   const range = useMemo(() => periodRange(period, anchor ?? today, custom, appliedStart), [anchor, custom, period, appliedStart, today]);
   const { summary, loading, error, reload } = useSummary(range.start, range.end, records, period === 'all');
   const visibleSummary = loading || error ? null : summary;
-  const net = visibleSummary && netDisplay(visibleSummary.balance);
+  const net = visibleSummary && overviewNet(visibleSummary.balance);
   const currency = visibleSummary?.currency || book?.currency || 'CNY';
+  const netText = net ? formatMoney(net.amount, currency) : '—';
   const queryFor = (extra: Partial<RecordQuery>): Partial<RecordQuery> => ({ start: range.start, end: range.end, ...extra });
   const rangeRecords = useMemo(() => filterRecords(records, book?.id || '', range, book?.categories || []).filter(record => record.currency === currency), [book, currency, range, records]);
   const accountRows = useMemo(() => {
@@ -80,26 +84,15 @@ export function ReportScreen() {
     }
     return rows.sort((a, b) => compareAmounts(b.amount, a.amount));
   }, [book?.id, rangeRecords]);
-  const hierarchy = useMemo(() => {
-    const nodes = new Map<string, { category: Category; parent: string | null }>();
-    const ancestors: string[] = [];
-    for (const { category, depth } of categoryTree(book?.categories || []).rows) {
-      nodes.set(category.id, { category, parent: depth ? ancestors[depth - 1] : null });
-      ancestors[depth] = category.id;
-    }
-    return nodes;
-  }, [book?.categories]);
-  const categoryRows = useMemo(() => {
+  const hierarchy = useMemo(() => categoryHierarchy(book?.categories || []), [book?.categories]);
+  const categoryRows = useMemo<ChartRow[]>(() => {
+    if (!book || !visibleSummary || view !== 'category') return [];
+    if (includeLinked) return inclusiveRanking(rangeRecords, book, records, hierarchy, categoryParent);
     const grouped = new Map<string, ChartRow>();
-    for (const row of visibleSummary?.categories || []) {
-      let id = row.id;
-      let parent = hierarchy.get(id)?.parent ?? null;
-      const direct = categoryParent !== null && id === categoryParent;
-      while (!direct && parent !== null && parent !== categoryParent) {
-        id = parent;
-        parent = hierarchy.get(id)?.parent ?? null;
-      }
-      if (!direct && parent !== categoryParent) continue;
+    for (const row of visibleSummary.categories) {
+      const id = categoryAtLevel(row.id, hierarchy, categoryParent);
+      if (id === undefined) continue;
+      const direct = id === categoryParent;
       const previous = grouped.get(id);
       const nested = id !== row.id || previous?.nested;
       grouped.set(id, {
@@ -110,7 +103,7 @@ export function ReportScreen() {
       });
     }
     return [...grouped.values()].sort((a, b) => compareAmounts(b.amount, a.amount));
-  }, [hierarchy, categoryParent, visibleSummary]);
+  }, [book, categoryParent, hierarchy, includeLinked, rangeRecords, records, view, visibleSummary]);
   const applyPeriod = (next: PeriodSelection) => {
     setSelection(next);
     setCategoryParent(null);
@@ -130,10 +123,14 @@ export function ReportScreen() {
     : view === 'tag'
       ? (visibleSummary?.tags || []).map((row) => ({ id: row.name, label: row.name, amount: row.amount, count: row.count }))
       : accountRows.map((row) => ({ ...row, label: accounts.find((account) => account.id === row.id)?.name || '未指定' }));
+  const viewCategory = (id: string, direct = false) => navigate('records', undefined, queryFor({
+    category_id: id, categoryReport: { mode: includeLinked ? 'inclusive' : 'primary', currency, direct },
+  }));
   const selectDimension = (id: string) => {
     if (view === 'category') {
-      if (categoryRows.find(row => row.id === id)?.nested) setCategoryParent(id);
-      else navigate('records', undefined, queryFor({ category_id: id }));
+      const row = categoryRows.find(item => item.id === id);
+      if (row?.nested) setCategoryParent(id);
+      else viewCategory(id, row?.direct);
     }
     else if (view === 'tag') navigate('records', undefined, queryFor({ tag: id }));
     else navigate('records', undefined, queryFor({ account_id: id || 'unassigned' }));
@@ -164,11 +161,11 @@ export function ReportScreen() {
         {currency !== 'CNY' && <span>{currency}</span>}
       </header>
       <section className="overview-summary" aria-label="时段收支指标" aria-busy={loading}>
-        <div className="overview-top"><span>{net?.label ?? '收支净额'}</span></div>
-        <strong className="overview-net">{net ? formatMoney(net.amount, currency) : '—'}</strong>
+        <div className="overview-top"><span>净收入</span></div>
+        <strong className={netText.length > 12 ? 'overview-net long-total' : 'overview-net'} data-tone={net?.tone}>{netText}</strong>
         <div className={`overview-split ${visibleSummary && [visibleSummary.income, visibleSummary.expense].some(amount => formatMoney(amount, currency).length > 12) ? 'overview-stacked' : ''}`}>
-          <div>支出<strong className="overview-out">{visibleSummary ? formatMoney(visibleSummary.expense, currency) : '—'}</strong></div>
           <div>收入<strong className="overview-in">{visibleSummary ? formatMoney(visibleSummary.income, currency) : '—'}</strong></div>
+          <div>支出<strong className="overview-out">{visibleSummary ? formatMoney(visibleSummary.expense, currency) : '—'}</strong></div>
         </div>
       </section>
       {!visibleSummary && !error && <div className="ro-card ro-data-status" role="status">{dataStatus}</div>}
@@ -183,16 +180,24 @@ export function ReportScreen() {
             <button type="button" className={view === 'account' ? 'selected' : ''} aria-pressed={view === 'account'} onClick={() => setView('account')}>账户</button>
           </div>
           <div className="ro-dimension-actions">
+            {view === 'category' && <button type="button" className="ro-include-linked" aria-pressed={includeLinked}
+              onClick={() => setIncludeLinked(value => !value)}>
+              {includeLinked ? <SquareCheck size={16} aria-hidden /> : <Square size={16} aria-hidden />}含关联
+            </button>}
+            {view === 'category' && <HelpBubble label="含关联统计说明">关联分类计入整笔金额。各分类可能重叠，总收支不变。</HelpBubble>}
             <IconButton label={dimensionDisplay === 'chart' ? '切换为排行数值列表' : '切换为排行图表'} onClick={() => setDimensionDisplay((value) => value === 'chart' ? 'list' : 'chart')}>{dimensionDisplay === 'chart' ? <List size={17} /> : <BarChart3 size={17} />}</IconButton>
           </div>
         </div>
         <h2 className="visually-hidden">{view === 'category' ? '分类层级支出' : view === 'tag' ? '标签关联支出' : '账户支出'}</h2>
         {view === 'category' && categoryParent ? <div className="ro-category-context">
-          <button type="button" className="ro-drill-back" aria-label="返回上一级分类" onClick={() => setCategoryParent(hierarchy.get(categoryParent)?.parent ?? null)}><ChevronLeft size={17} aria-hidden="true"/>{hierarchy.get(categoryParent)?.category.name}</button>
-          <button type="button" className="ro-category-records" onClick={() => navigate('records', undefined, queryFor({ category_id: categoryParent }))}>查看明细<ChevronRight size={15} aria-hidden="true"/></button>
+          <button type="button" className="ro-drill-back" aria-label="返回上一级分类" onClick={() => setCategoryParent(hierarchy.get(categoryParent)?.parent ?? null)}><ChevronLeft size={17} aria-hidden="true"/>{hierarchy.get(categoryParent)?.category.name || '历史分类'}</button>
+          <button type="button" className="ro-category-records" onClick={() => viewCategory(categoryParent)}>查看明细<ChevronRight size={15} aria-hidden="true"/></button>
         </div> : null}
-        {dimensionDisplay === 'chart' ? (
-          <BarRows rows={dimensionRows} currency={currency} totalExpense={visibleSummary.expense} onSelect={selectDimension} />
+        {view === 'category' && !categoryRows.length ? (
+          <section className="ro-card"><EmptyState icon={<WalletCards size={26} />}
+            title={categoryParent ? '此分类在所选时段没有支出或退款' : '这个时段没有本币支出或退款'} /></section>
+        ) : dimensionDisplay === 'chart' ? (
+          <BarRows rows={dimensionRows} currency={currency} totalExpense={view === 'category' && includeLinked ? undefined : visibleSummary.expense} onSelect={selectDimension} />
         ) : (
           <ValueRows rows={dimensionRows} currency={currency} onSelect={selectDimension} />
         )}
@@ -230,23 +235,23 @@ export function ReportScreen() {
 
 interface ChartRow { id: string; label: string; amount: string; count?: number; nested?: boolean; direct?: boolean }
 
-function BarRows({ rows, currency, totalExpense, onSelect }: { rows: ChartRow[]; currency: string; totalExpense: string; onSelect: (id: string) => void }) {
+function BarRows({ rows, currency, totalExpense, onSelect }: { rows: ChartRow[]; currency: string; totalExpense?: string; onSelect: (id: string) => void }) {
   if (!rows.length) return <EmptyState icon={<WalletCards size={26} />} title="所选时段暂无数据" />;
-  const total = numericAmount(totalExpense);
+  const total = numericAmount(totalExpense || '0');
   const showShare = total > 0 && rows.every(row => numericAmount(row.amount) >= 0 && numericAmount(row.amount) <= total);
   const maximum = showShare ? total : Math.max(...rows.map(row => Math.abs(numericAmount(row.amount))), 1);
   return <div className="bar-list">{rows.map(row => {
     const value = numericAmount(row.amount);
     const percent = Math.abs(value) / maximum * 100;
     const share = percent > 0 && percent < .1 ? '<0.1%' : `${percent.toFixed(1)}%`;
-    const Row = row.direct ? 'div' : 'button';
+    const amount = formatMoney(row.amount, currency);
     return (
-      <Row className={showShare ? 'bar-row' : 'bar-row no-share'} key={row.id} {...(!row.direct && { type: 'button' as const, onClick: () => onSelect(row.id) })}>
+      <button type="button" className={`bar-row${showShare ? '' : ' no-share'}${amount.length > 12 ? ' long-value' : ''}`} key={row.id} onClick={() => onSelect(row.id)}>
         <span className="bar-row-label"><strong>{row.label}</strong>{row.nested ? <ChevronRight size={15} aria-label="下级分类" /> : row.count !== undefined && <span className="visually-hidden">{row.count} 笔</span>}</span>
-        <strong>{formatMoney(row.amount, currency)}</strong>
+        <strong>{amount}</strong>
         <span className="bar-track" aria-hidden="true"><span className={value < 0 ? 'negative' : ''} style={{ width: `${percent}%` }} /></span>
         {showShare && <span className="ro-bar-percent" aria-label={`占本期净支出 ${share}`}>{share}</span>}
-      </Row>
+      </button>
     );
   })}</div>;
 }
@@ -254,10 +259,9 @@ function BarRows({ rows, currency, totalExpense, onSelect }: { rows: ChartRow[];
 function ValueRows({ rows, currency, onSelect }: { rows: ChartRow[]; currency: string; onSelect: (id: string) => void }) {
   if (!rows.length) return <EmptyState icon={<List size={26} />} title="所选时段暂无数据" />;
   return <div className="value-list">{rows.map(row => {
-    const Row = row.direct ? 'div' : 'button';
-    return <Row className="ro-value-row" key={row.id} {...(!row.direct && { type: 'button' as const, onClick: () => onSelect(row.id) })}>
+    return <button type="button" className="ro-value-row" key={row.id} onClick={() => onSelect(row.id)}>
       <span><strong>{row.label}</strong>{Boolean(row.count) && <span>{row.count} 笔</span>}</span>
-      <strong>{formatMoney(row.amount, currency)}</strong>{!row.direct && <ChevronRight size={19} aria-hidden="true"/>}
-    </Row>;
+      <strong>{formatMoney(row.amount, currency)}</strong><ChevronRight size={19} aria-hidden="true"/>
+    </button>;
   })}</div>;
 }

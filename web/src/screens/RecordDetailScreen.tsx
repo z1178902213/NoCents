@@ -9,6 +9,7 @@ import { RecordAmount } from '../components/Records';
 import { Button, EmptyState, InlineNotice, LoadingBlock, Sheet } from '../components/ui';
 import { formatDate, todayISO } from '../utils/date';
 import { compareAmounts, formatMoney, sumAmounts } from '../utils/money';
+import { categoryChoices, recordCategories } from '../utils/recordCategories';
 
 export function RecordDetailScreen() {
   const { route, book, records, accounts, receivables, api, dismissSources, refreshBook, navigate, goBack, notify, loading } = useApp();
@@ -26,11 +27,13 @@ export function RecordDetailScreen() {
   const refundPreset = useMemo(() => record ? {
     type: 'refund' as const, title: `退款 · ${record.title}`, amount: refundable,
     currency: record.currency, date: todayISO(), account_id: record.account_id,
-    category_id: record.category_id, tags: [...record.tags], refund_of: record.id, images: [],
+    category_id: record.category_id, additional_category_ids: record.additional_category_ids,
+    tags: [...record.tags], refund_of: record.id, images: [],
   } : undefined, [record, refundable]);
   if (!record) return <Sheet open onClose={goBack} title="账单详情" className="ro-detail-sheet">{loading ? <LoadingBlock /> : <EmptyState icon={<ReceiptText size={28} />} title="记录不存在或已删除" action={<Button onClick={goBack}>返回账目</Button>} />}</Sheet>;
-  const category = book?.categories.find(item => item.id === record.category_id);
-  const parentCategory = category?.parent_id ? book?.categories.find(item => item.id === category.parent_id) : null;
+  const { category_id: primary, additional_category_ids: others } = recordCategories(record);
+  const categoryNames = new Map(categoryChoices(book?.categories ?? [], ' → ').map(item => [item.value, item.label]));
+  const categoryName = (id: string) => categoryNames.get(id) || '原分类不可用';
   const principal = record.advance_party != null;
   const special = principal || !!record.advance_id;
   const loan = isLoan(record);
@@ -74,10 +77,11 @@ export function RecordDetailScreen() {
         {!special && <Button disabled={busy} icon={<Pencil size={16} />} onClick={() => setEditOpen(true)}>编辑记录</Button>}
       </div>}>
       <div className="detail-page ro-detail-content">
-        <section className="ro-detail-summary"><div><h2>{record.title || '未命名记录'}</h2><span>{{ expense: loan ? label : '支出', income: '收入', refund: '退款', transfer: label }[record.type]}{category && ` · ${parentCategory ? parentCategory.name + ' → ' : ''}${category.name}`}</span></div><RecordAmount record={record} large /></section>
+        <section className="ro-detail-summary"><div><h2>{record.title || '未命名记录'}</h2><span>{{ expense: loan ? label : '支出', income: '收入', refund: '退款', transfer: label }[record.type]}{primary && ` · ${categoryName(primary)}`}</span></div><RecordAmount record={record} large /></section>
         <section className="ro-detail-information" aria-label="账目详情">
           <div><span>日期</span><strong>{formatDate(record.date, true)}</strong></div>
           <div><span>{record.type === 'income' || record.type === 'refund' ? '入账账户' : record.type === 'transfer' ? '转出 → 转入' : '支付账户'}</span><strong>{account?.name || '未指定'}{record.type === 'transfer' && ` → ${targetAccount?.name || '未指定'}`}</strong></div>
+          {others.length > 0 && <div><span>关联分类</span><strong>{others.map(categoryName).join('、')}</strong></div>}
           {record.advance_party && <div><span>{loan ? '出借人' : '垫付对象'}</span><strong>{record.advance_party}</strong></div>}
           {principal && <div><span>{loan ? '尚待归还' : '尚待收回'}</span><strong>{formatMoney(due, record.currency)}</strong></div>}
           {record.type === 'expense' && !!record.meal_kcal && <div><span>餐食热量</span><strong>约 {record.meal_kcal} 千卡</strong></div>}

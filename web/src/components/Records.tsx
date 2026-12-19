@@ -53,7 +53,7 @@ export function RecordAmount({ record, large = false }: { record: AccountRecord;
 }
 
 export function RecordRow({ record, onOpen, compact = false, showThumbnail = false, groupedByDate = false, showMeal = false }: { record: AccountRecord; onOpen?: () => void; compact?: boolean; showThumbnail?: boolean; groupedByDate?: boolean; showMeal?: boolean }) {
-  const { book, accounts, receivables, navigate } = useApp();
+  const { book, accounts, receivables, navigate, preferences } = useApp();
   const category = book?.categories.find((item) => item.id === record.category_id);
   const isAdvance = record.advance_party != null || !!record.advance_id;
   const transferLabel = flowLabel(record);
@@ -67,6 +67,7 @@ export function RecordRow({ record, onOpen, compact = false, showThumbnail = fal
     const parent = category?.parent_id ? book?.categories.find(item => item.id === category.parent_id) : null;
     const categoryName = parent ? `${parent.name} → ${category?.name}` : category?.name || '未分类';
     const thumbnail = hasImage && showThumbnail;
+    const marker = !thumbnail && (showThumbnail || groupedByDate) && ['glacier', 'tide'].includes(preferences.appearance);
     const metadata = [
       !groupedByDate && formatDate(record.date, record.date.slice(0, 4) !== String(new Date().getFullYear())),
       showMeal && record.meal_kcal ? `约 ${record.meal_kcal} 千卡` : '',
@@ -75,6 +76,7 @@ export function RecordRow({ record, onOpen, compact = false, showThumbnail = fal
         isLoan(record) !== Boolean(record.advance_id) ? toAccount?.name : account?.name].filter(Boolean).join(' · ') : record.type === 'transfer' ? `${account?.name || '未指定'} → ${toAccount?.name || '未指定'}` : `${categoryName} · ${account?.name || '未指定账户'}`,
     ].filter(Boolean).join(' · ');
     return <button type="button" className={`record-row ro-record-row ledger-entry ${thumbnail ? 'ledger-entry-pictured' : ''} ${formatMoney(record.amount, record.currency).length > 12 ? 'has-long-amount' : ''}`} onClick={onOpen || (() => navigate('record', record.id))}>
+      {marker && <span className="entry-marker" data-tone={tone}><CategoryIcon category={category} size={18} /></span>}
       {thumbnail && <span className="ledger-entry-thumb">
         <SmartImage src={record.images[0]} alt="" />
         {record.images.length > 1 && <span aria-label={`${record.images.length} 张图片`}>{record.images.length}</span>}

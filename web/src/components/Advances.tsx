@@ -8,6 +8,7 @@ import { isLoan, advanceEntry, advanceSummary, exceedsRemaining, pendingAmount, 
 import { formatDate, todayISO } from '../utils/date';
 import { formatMoney, newId } from '../utils/money';
 import { ChoiceField } from './ChoiceField';
+import { categoryChoices } from '../utils/recordCategories';
 import { DatePicker } from './DatePicker';
 import { ImageGrid } from './Images';
 import { DiscardRecordChanges } from './RecordForm';
@@ -197,10 +198,7 @@ function AdvanceEditor({ original, advance, onClose, onSaved }: Callbacks & { or
         </div>}
         {hasShare && <Field label="个人支出分类">
           <ChoiceField label="个人支出分类" value={form.category_id} onChange={id => update('category_id', id)}
-            options={[{ value: '', label: '未分类' }, ...book.categories.map(c => {
-              const parent = book.categories.find(p => p.id === c.parent_id);
-              return { value: c.id, label: parent ? parent.name + ' / ' + c.name : c.name };
-            })]} />
+            options={[{ value: '', label: '未分类' }, ...categoryChoices(book.categories)]} />
         </Field>}
         <div className="advance-pair">
           <Field label={accountLabel} error={original?.account_id && !account ? '原账户不可用' : funds.length ? undefined : '暂无可用账户'}>

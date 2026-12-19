@@ -1,5 +1,6 @@
 import { isLoan } from '../utils/advanceSummary';
 import { flowTitle } from '../utils/recordForm';
+import { recordCategories } from '../utils/recordCategories';
 import type { BusinessApi } from '../api/client';
 import type {
   Account,
@@ -241,7 +242,7 @@ export class DemoApi implements BusinessApi {
   async listRecords(bookId: string, query: RecordQuery = {}) {
     const data = this.read();
     const book = data.books.find((item) => item.id === bookId);
-    return clone(filterRecords(data.records, bookId, query, book?.categories || []));
+    return clone(filterRecords([...data.records].reverse(), bookId, query, book?.categories || []));
   }
   async createRecord(bookId: string, input: RecordInput) {
     const created = await this.batchRecords(bookId, [input]);
@@ -264,7 +265,7 @@ export class DemoApi implements BusinessApi {
           continue;
         }
       }
-      const record: AccountRecord = { ...clone(input), id: input.id || `demo-${newId()}`, book_id: bookId };
+      const record: AccountRecord = { ...clone(input), id: input.id || `demo-${newId()}`, book_id: bookId, created_at: new Date().toISOString() };
       if (input.fund_flow) {
         const loan = isLoan(input);
         const kind = loan ? 'payable' : 'receivable';
@@ -299,7 +300,7 @@ export class DemoApi implements BusinessApi {
     const data = this.read();
     const record = data.records.find((item) => item.id === recordId && item.book_id === bookId);
     if (!record) throw new Error('记录不存在');
-    Object.assign(record, input, { id: recordId, book_id: bookId });
+    Object.assign(record, input, { id: recordId, book_id: bookId, created_at: record.created_at });
     this.save(data);
     return clone(record);
   }
@@ -320,13 +321,15 @@ export class DemoApi implements BusinessApi {
       data.accounts.push(target);
     }
     const record: AccountRecord = { id: original?.id || input.id, book_id: bookId, type: 'transfer',
+      created_at: original ? original.created_at : new Date().toISOString(),
       title: input.title, amount, currency: account.currency, date: original?.date || input.date, tags: original?.tags || [], merchant: original?.merchant,
       account_id: account.id, to_account_id: target.id, advance_party: input.party, images: original?.images || input.images || [],
       note: original?.note || input.note, source_id: original?.source_id };
     if (original) data.records.splice(data.records.indexOf(original), 1);
     data.records.push(record);
-    if (compareAmounts(own, '0') > 0) data.records.push({ ...record, type: 'expense', id: newId(), amount: own,
-      category_id: input.category_id || original?.category_id, to_account_id: null, advance_party: null, source_id: null });
+    if (compareAmounts(own, '0') > 0) data.records.push({ ...record, type: 'expense', id: newId(), amount: own, created_at: new Date().toISOString(),
+      ...recordCategories({ category_id: input.category_id || original?.category_id, additional_category_ids: original?.additional_category_ids }),
+      to_account_id: null, advance_party: null, source_id: null });
     if (original?.items?.length) record.advance_original_items = original.items;
     this.save(data);
     return clone(record);
@@ -340,7 +343,7 @@ export class DemoApi implements BusinessApi {
         a.type !== 'receivable' && a.type !== 'payable' && a.currency === advance.currency)) throw new Error('请核对收款账户');
     const paid = sumAmounts(data.records.filter(r => r.advance_id === advanceId).map(r => r.amount));
     if (compareAmounts(input.amount, '0') <= 0 || compareAmounts(input.amount, subtractAmounts(advance.amount, paid)) > 0) throw new Error('请核对收回金额');
-    const record: AccountRecord = { ...input, type: 'transfer', book_id: bookId, title: (isLoan(advance) ? '还款 · ' : '收回 · ') + advance.title, tags: [],
+    const record: AccountRecord = { ...input, type: 'transfer', book_id: bookId, created_at: new Date().toISOString(), title: (isLoan(advance) ? '还款 · ' : '收回 · ') + advance.title, tags: [],
       fund_flow: isLoan(advance) ? 'repay' : undefined,
       account_id: isLoan(advance) ? input.account_id : advance.to_account_id,
       to_account_id: isLoan(advance) ? advance.account_id : input.account_id, advance_id: advance.id,
@@ -396,7 +399,7 @@ export class DemoApi implements BusinessApi {
       budget_remaining: subtractAmounts(book.budget || '0', expense),
       currency: book.currency,
       count: records.length,
-      categories: categoryTotals(records, book).sort((a, b) => compareAmounts(b.amount, a.amount)),
+      categories: categoryTotals(records, book, data.records).sort((a, b) => compareAmounts(b.amount, a.amount)),
       tags: tagTotals(records, bookId).sort((a, b) => compareAmounts(b.amount, a.amount)),
       trend: [...trendMap.values()].sort((a, b) => a.date.localeCompare(b.date)),
       other_currencies: [...other.values()],

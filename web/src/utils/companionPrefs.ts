@@ -45,12 +45,12 @@ export const defaults: CompanionPrefs = {
 };
 export type Position = { x: number; y: number; folded: boolean };
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
-export function loadPosition(): Position {
+export function loadPosition(dockByDefault = false): Position {
   try {
     const { x, y, folded } = JSON.parse(localStorage.getItem('zz:companion:position') || '{}');
     if (Number.isFinite(x) && Number.isFinite(y)) return { x: clamp(x), y: clamp(y), folded: folded === true };
   } catch { /* Position is optional. */ }
-  return { x: .64, y: .76, folded: false };
+  return dockByDefault ? { x: 1, y: .88, folded: true } : { x: .64, y: .76, folded: false };
 }
 
 export function loadCompanion(): CompanionPrefs {

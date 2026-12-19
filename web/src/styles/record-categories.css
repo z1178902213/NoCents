@@ -1,0 +1,42 @@
+.entry-category-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.entry-category-heading .text-button {
+  min-height: 44px;
+  margin-block: -8px -5px;
+  font-size: .97rem;
+}
+.entry-categories .choice-trigger > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.entry-related-categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.entry-related-categories button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  max-width: 100%;
+  background: var(--surface-track);
+  border: 0;
+  border-radius: 16px;
+  padding: 6px 10px;
+  font-size: .97rem;
+  text-align: left;
+  line-height: 1.4;
+}
+.entry-related-categories button > span { min-width: 0; overflow-wrap: anywhere; }
+.entry-related-categories button > svg { flex: none; color: var(--muted); }
+.entry-related-categories button:active { opacity: .65; }
+
+.taxonomy-page .utility-section-heading > div { min-width: 0; overflow-wrap: anywhere; }
+.taxonomy-page .utility-section-heading .button { flex: none; width: auto; }
+.taxonomy-page .tree-tools { margin-bottom: .85rem; }
+.taxonomy-page .utility-list > .button { width: 100%; margin-block: .25rem; }

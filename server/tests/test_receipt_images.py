@@ -7,6 +7,19 @@ from .conftest import PNG, expense_payload, make_book, wait_task
 from .test_backend import configure_ai
 
 
+def test_no_recognized_items_are_distinct_from_deleted_candidates(client, provider):
+    book_id = make_book(client)["id"]
+    configure_ai(client, provider)
+    url = f"/api/books/{book_id}"
+    queued = client.post(url + "/recognize", files=[("files", ("empty.png", PNG, "image/png"))]).json()
+    task = wait_task(client, book_id, queued["id"])
+    assert task["status"] == "done" and task["no_candidates"] is True
+    provider.response_content = json.dumps({"records": [expense_payload(None)]})
+    client.post(url + f"/tasks/{task['id']}/retry").raise_for_status()
+    task = wait_task(client, book_id, task["id"])
+    assert len(task["result"]) == 1 and not task.get("no_candidates")
+
+
 @pytest.mark.parametrize(("raw", "expected"), [
     ({}, []),
     ({"image_indices": []}, []),

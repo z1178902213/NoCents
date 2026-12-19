@@ -5,6 +5,7 @@ import binascii
 import json
 import os
 import shutil
+import unicodedata
 import uuid
 from contextlib import asynccontextmanager
 from decimal import Decimal
@@ -34,10 +35,12 @@ from .ledger import (
     save_batch,
     update_record,
 )
+from .presets import extend_presets
 from .models import (
     AccountCreate,
     AccountPatch,
     BatchInput,
+    ReceiptBatch,
     BookCreate,
     BookPatch,
     RecordInput,
@@ -46,8 +49,8 @@ from .models import (
 )
 from .money import ZERO, decimal_value, money_text, normalize_date
 
-VERSION = "1.1.0"
-DEFAULT_CATEGORIES = [
+VERSION = "1.3.2"
+DEFAULT_CATEGORIES, DEFAULT_TAGS = extend_presets([
     {"id": "food", "name": "餐饮", "icon": "utensils", "color": "#F59E0B", "parent_id": None},
     {"id": "transport", "name": "交通", "icon": "bus", "color": "#3B82F6", "parent_id": None},
     {"id": "shopping", "name": "购物", "icon": "shopping-bag", "color": "#8B5CF6", "parent_id": None},
@@ -58,8 +61,7 @@ DEFAULT_CATEGORIES = [
     {"id": "entertainment", "name": "娱乐", "icon": "gamepad-2", "color": "#EC4899", "parent_id": None},
     {"id": "income", "name": "收入", "icon": "wallet", "color": "#22C55E", "parent_id": None},
     {"id": "other", "name": "其他", "icon": "more-horizontal", "color": "#6B7280", "parent_id": None},
-]
-DEFAULT_TAGS = ["日常", "运动", "旅行", "工作", "礼品"]
+], [])
 
 router = APIRouter()
 
@@ -132,9 +134,9 @@ def _validate_categories(categories: list[dict[str, Any]]) -> list[dict[str, Any
         item["name"] = name
         item["parent_id"] = item.get("parent_id") or None
         result.append(item)
-    ids = {item["id"] for item in result}
+    parents = {item["id"]: item["parent_id"] for item in result}
     for item in result:
-        if item["parent_id"] and item["parent_id"] not in ids:
+        if item["parent_id"] and item["parent_id"] not in parents:
             raise bad_request("父分类不存在")
         parent = item["parent_id"]
         visited = {item["id"]}
@@ -142,7 +144,7 @@ def _validate_categories(categories: list[dict[str, Any]]) -> list[dict[str, Any
             if parent in visited:
                 raise bad_request("分类不能形成循环")
             visited.add(parent)
-            parent = next((row["parent_id"] for row in result if row["id"] == parent), None)
+            parent = parents.get(parent)
     return result
 
 
@@ -150,6 +152,9 @@ def _validate_categories(categories: list[dict[str, Any]]) -> list[dict[str, Any
 def patch_book(book_id: str, payload: BookPatch):
     changes = payload.model_dump(exclude_unset=True)
     with get_connection() as connection:
+        if changes.get("categories") is not None:
+            # Validate references and apply the taxonomy under the same writer lock.
+            connection.execute("BEGIN IMMEDIATE")
         book = require_book(connection, book_id)
         if "name" in changes:
             name = (changes["name"] or "").strip()
@@ -165,14 +170,13 @@ def patch_book(book_id: str, payload: BookPatch):
         if "categories" in changes and changes["categories"] is not None:
             categories = _validate_categories(changes["categories"])
             used = connection.execute(
-                "SELECT category_id,items_json FROM records WHERE book_id=?", (book_id,)
+                "SELECT category_id,additional_category_ids_json,items_json FROM records WHERE book_id=?", (book_id,)
             ).fetchall()
             valid = {item["id"] for item in categories}
             for row in used:
-                item_categories = {item.get("category_id") for item in json.loads(row["items_json"])}
-                if (row["category_id"] and row["category_id"] not in valid) or any(
-                    category and category not in valid for category in item_categories
-                ):
+                linked = {row["category_id"], *json.loads(row["additional_category_ids_json"])}
+                linked.update(item.get("category_id") for item in json.loads(row["items_json"]))
+                if any(category and category not in valid for category in linked):
                     raise bad_request("不能删除已被账目使用的分类")
             connection.execute(
                 "UPDATE books SET categories_json=? WHERE id=?",
@@ -221,8 +225,20 @@ def create_account(book_id: str, payload: AccountCreate):
         raise bad_request("信用额度不能为负数")
     account_id = str(uuid.uuid4())
     with get_connection() as connection:
+        if payload.prevent_duplicate:
+            connection.execute("BEGIN IMMEDIATE")
         book = require_book(connection, book_id)
         currency = normalize_currency(payload.currency or book["currency"])
+        if payload.prevent_duplicate:
+            def comparable(value: str) -> str:
+                return "".join(unicodedata.normalize("NFKC", value).split()).casefold()
+
+            existing = connection.execute(
+                "SELECT name FROM accounts WHERE book_id=? AND type=? AND currency=?",
+                (book_id, payload.type, currency),
+            )
+            if any(comparable(row["name"]) == comparable(name) for row in existing):
+                raise HTTPException(status_code=409, detail="已有同名账户，请选择已有账户或修改名称")
         connection.execute(
             "INSERT INTO accounts (id,book_id,name,type,currency,opening_balance,credit_limit,created_at,icon) VALUES (?,?,?,?,?,?,?,?,?)",
             (account_id, book_id, name, payload.type, currency, money_text(opening), money_text(limit), utc_now(), payload.icon),
@@ -324,6 +340,13 @@ def create_record(book_id: str, payload: RecordInput):
     with get_connection() as connection:
         results, _ = save_batch(connection, book_id, [payload.model_dump()])
         return results[0]
+
+
+@router.post("/books/{book_id}/receipt-records/batch")
+def create_receipt_batch(book_id: str, payload: ReceiptBatch):
+    with get_connection() as connection:
+        results, _ = save_batch(connection, book_id, [row.model_dump() for row in payload.records])
+        return results
 
 
 @router.post("/books/{book_id}/fund-records/batch")

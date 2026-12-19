@@ -1,7 +1,34 @@
-import type { MainPage, PageName } from '../types';
+import type { MainPage, PageName, Route } from '../types';
+
+type HistoryEntry = { route: Route; scrollY: number };
+export function historyAfterNavigation(stack: HistoryEntry[], current: Route, next: Route, scrollY: number): HistoryEntry[] {
+  // Every import starts an independent review. Returning from a finished
+  // review's "查看流水" must also skip the task that led there.
+  if (next.name === 'home' || next.name === 'recognition' ||
+      (current.name === 'recognition' && next.name === 'records')) return [];
+  if (current.name === next.name && current.id === next.id) return stack;
+  return [...stack, { route: current, scrollY }];
+}
 
 export const mainPages: MainPage[] = ['home', 'report', 'accounts', 'settings'];
 export const isMainPage = (page: PageName): page is MainPage => mainPages.includes(page as MainPage);
+
+// Pager swipes and bottom sheets own their animations.
+export function pageMotion(from: PageName, to: PageName, popping = false) {
+  if (from === to || (isMainPage(from) && isMainPage(to)) ||
+    from === 'books' || from === 'record' || to === 'books' || to === 'record') return null;
+  return popping || isMainPage(to) ? 'return' : 'enter';
+}
+
+// Tapping a distant tab should travel one screen, without flashing the tabs in between.
+export function panelOffset(panel: number, position: number, from?: number, to?: number) {
+  if (from === undefined || to === undefined || Math.abs(to - from) <= 1) return panel - position;
+  const direction = Math.sign(to - from);
+  const travel = (position - from) / Math.abs(to - from);
+  if (panel === from) return -travel;
+  if (panel === to) return direction - travel;
+  return panel < to ? -2 : 2;
+}
 
 export function swipeDestination(index: number, deltaX: number, velocityX: number, width: number) {
   const farEnough = Math.abs(deltaX) >= Math.max(56, width * .2);

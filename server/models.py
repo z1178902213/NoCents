@@ -40,6 +40,7 @@ class BookPatch(InputModel):
 
 
 class AccountCreate(InputModel):
+    prevent_duplicate: bool = False
     icon: str = Field(default="", pattern=r"^[a-zA-Z0-9_-]{0,64}$")
     name: str
     type: Literal["cash", "bank", "wallet", "credit", "asset"] = "cash"
@@ -78,6 +79,7 @@ class RecordInput(InputModel):
     to_account_id: str | None = None
     to_amount: str | None = None
     category_id: str | None = None
+    additional_category_ids: list[str] = Field(default_factory=list)
     tags: list[str] = Field(default_factory=list)
     items: list[Item] = Field(default_factory=list)
     images: list[str] = Field(default_factory=list)
@@ -99,6 +101,7 @@ class RecordPatch(InputModel):
     to_account_id: str | None = None
     to_amount: str | None = None
     category_id: str | None = None
+    additional_category_ids: list[str] | None = None
     tags: list[str] | None = None
     items: list[Item] | None = None
     images: list[str] | None = None
@@ -112,10 +115,24 @@ class BatchInput(InputModel):
     records: list[RecordInput]
 
 
+class ReceiptAccountHint(InputModel):
+    name: str
+    type: Literal["credit", "bank", "wallet", "cash"]
+
+
+class ReceiptPosting(RecordInput):
+    ensure_accounts: dict[Literal["account_id", "to_account_id"], ReceiptAccountHint] = Field(default_factory=dict)
+
+
+class ReceiptBatch(InputModel):
+    records: list[ReceiptPosting]
+
+
 class SettingsPatch(InputModel):
     ai_base_url: str | None = None
     ai_api_key: str | None = None
     ai_model: str | None = None
+    ai_fusion_models: list[str] | None = None
     ai_provider: Literal["direct", "magpie"] | None = None
     magpie_url: str | None = None
     magpie_admin_key: str | None = None

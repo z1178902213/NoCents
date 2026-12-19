@@ -14,6 +14,8 @@ export default defineConfig({
   },
   build: {
     target: 'es2022',
+    // Expand nested appearance rules for WebViews without native CSS nesting.
+    cssTarget: 'chrome105',
     chunkSizeWarningLimit: 800,
   },
 });

@@ -2,19 +2,23 @@
 from __future__ import annotations
 
 import hashlib
+import html
 import hmac
+import json
 import os
 import secrets
 import time
+from typing import Literal
 from urllib.parse import urlencode
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import RedirectResponse, Response, StreamingResponse
+from fastapi.responses import HTMLResponse, Response, StreamingResponse
 
 router = APIRouter()
 _secret = secrets.token_bytes(32)
-_tickets: dict[str, float] = {}
+WebTarget = Literal['providers', 'network']
+_tickets: dict[str, tuple[float, WebTarget]] = {}
 _upstream_cookies: tuple[str, str, str] | None = None
 COOKIE = 'jianzhang_magpie_session'
 
@@ -47,23 +51,39 @@ def _authorized(request: Request) -> bool:
 
 
 @router.post('/api/magpie/web-session')
-def web_session():
+def web_session(target: WebTarget = 'providers'):
     _base()
     now = time.time()
-    for ticket, expiry in list(_tickets.items()):
+    for ticket, (expiry, _) in list(_tickets.items()):
         if expiry <= now:
             _tickets.pop(ticket, None)
     ticket = secrets.token_urlsafe(32)
-    _tickets[ticket] = now + 60
+    _tickets[ticket] = (now + 60, target)
     return {'url': '/magpie/launch?' + urlencode({'ticket': ticket})}
 
 
 @router.get('/magpie/launch')
 def launch(request: Request, ticket: str = ''):
-    expiry = _tickets.pop(ticket, 0)
-    if expiry <= time.time():
-        raise HTTPException(401, '配置入口已过期，请返回简账重新打开')
-    response = RedirectResponse('/magpie/', status_code=303)
+    entry = _tickets.pop(ticket, None)
+    if not entry or entry[0] <= time.time():
+        raise HTTPException(401, '入口已过期，请返回智账「我的 → AI 图片识别」重新打开')
+    if entry[1] == 'network':
+        destination, label = '/magpie/?view=settings&tab=network', '网络代理'
+    else:
+        destination, label = '/magpie/?view=providers', '供应商'
+    # A 303 from the external app continues a cross-site navigation, which
+    # omits SameSite=Strict cookies. Commit a same-site document first.
+    nonce = secrets.token_urlsafe(18)
+    response = HTMLResponse(f"""<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>智账 · Magpie</title></head><body>
+<a href="{html.escape(destination)}">打开 Magpie {label}</a>
+<script nonce="{nonce}">location.replace({json.dumps(destination)})</script>
+</body></html>""")
+    response.headers['Content-Security-Policy'] = (
+        f"default-src 'none'; script-src 'nonce-{nonce}'; base-uri 'none'; frame-ancestors 'none'"
+    )
     response.set_cookie(COOKIE, _session(), max_age=8 * 3600, httponly=True,
                         secure=request.url.scheme == 'https', samesite='strict', path='/magpie')
     response.headers['Cache-Control'] = 'no-store'
@@ -85,7 +105,7 @@ if(window.EventSource){var Source=window.EventSource;window.EventSource=function
 async def proxy(request: Request, path: str, transport=Depends(get_web_transport)):
     global _upstream_cookies
     if not _authorized(request):
-        return Response('请从简账的 AI 设置打开“配置供应商”。', status_code=401,
+        return Response('网页会话不可用。请允许本站使用 Cookie，再回到智账「我的 → AI 图片识别」重新打开相应设置。', status_code=401,
                         media_type='text/plain', headers={'Cache-Control': 'no-store'})
     if request.method not in {'GET', 'HEAD', 'OPTIONS'}:
         origin = request.headers.get('origin')

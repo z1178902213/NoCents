@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { RouteView, useApp } from '../AppContext';
 import type { MainPage } from '../types';
-import { mainPages, swipeDestination, motionMilliseconds } from '../utils/mainNavigation';
+import { mainPages, swipeDestination, motionMilliseconds, panelOffset } from '../utils/mainNavigation';
 import { draggedDrop, movingDrop, restingDrop, type Droplet } from '../utils/navDroplet';
 import { HomeScreen } from '../screens/HomeScreen';
 import { ReportScreen } from '../screens/ReportScreen';
@@ -25,6 +25,7 @@ export function MainPager({ current, hidden, enabled }: { current: MainPage; hid
   const [visited, setVisited] = useState(() => new Set([index]));
   const root = useRef<HTMLDivElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
+  const jump = useRef<{ from: number; to: number } | null>(null);
   const panels = useRef<(HTMLDivElement | null)[]>([]);
   const nav = useRef<BottomNavHandle>(null);
   const position = useRef(index);
@@ -39,9 +40,12 @@ export function MainPager({ current, hidden, enabled }: { current: MainPage; hid
   const paint = (page: number, shape: Droplet) => {
     // Keep per-frame changes on the four transforms, off the shared CSS
     // variables inherited by every row of every mounted page.
-    if (position.current !== page) panels.current.forEach((panel, i) => {
-      if (panel) panel.style.transform = `translate3d(${(i - page) * 100}%, 0, 0)`;
-    });
+    if (position.current !== page) {
+      panels.current.forEach((panel, i) => {
+        const offset = panelOffset(i, page, jump.current?.from, jump.current?.to);
+        if (panel) panel.style.transform = `translate3d(${offset * 100}%, 0, 0)`;
+      });
+    }
     position.current = page;
     drop.current = shape;
     nav.current?.setProgress(shape);
@@ -56,10 +60,17 @@ export function MainPager({ current, hidden, enabled }: { current: MainPage; hid
     const style = getComputedStyle(element);
     const click = kind === 'click';
     const duration = motionMilliseconds(style.getPropertyValue(click ? '--main-click-duration' : '--main-swipe-duration'), click ? 220 : 380);
-    const start = position.current;
+    // If a second tap interrupts a jump, continue from the currently visible pair.
+    const previous = jump.current;
+    const origin = previous && Math.abs(position.current - previous.from) < Math.abs(position.current - previous.to)
+      ? previous.from : previous?.to ?? Math.round(position.current);
+    const offset = panelOffset(origin, position.current, previous?.from, previous?.to);
+    jump.current = click && Math.abs(origin - target) > 1 ? { from: origin, to: target } : null;
+    const start = origin - offset * Math.max(1, Math.abs(origin - target));
     const initialDrop = drop.current;
     const distance = Math.abs(start - target);
     if (matchMedia('(prefers-reduced-motion: reduce)').matches || distance < .001 || duration === 0) {
+      jump.current = null;
       paint(target, restingDrop(target));
       element.removeAttribute('data-moving');
       return;
@@ -76,6 +87,7 @@ export function MainPager({ current, hidden, enabled }: { current: MainPage; hid
       const elapsed = now - started;
       const t = Math.min(1, elapsed / duration);
       const page = target + (start - target) * (1 - t) ** 3;
+      if (t === 1) jump.current = null;
       paint(page, movingDrop(initialDrop, target, dropDuration ? elapsed / dropDuration : 1));
       if (elapsed < Math.max(duration, dropDuration)) frame.current = requestAnimationFrame(tick);
       else { frame.current = 0; element.removeAttribute('data-moving'); }
@@ -86,11 +98,11 @@ export function MainPager({ current, hidden, enabled }: { current: MainPage; hid
   useLayoutEffect(() => {
     setVisited(previous => {
       const next = new Set(previous);
-      for (let i = Math.floor(Math.min(position.current, index)); i <= Math.ceil(Math.max(position.current, index)); i++) next.add(i);
+      next.add(index);
       return next.size === previous.size ? previous : next;
     });
     gesture.current = null;
-    if (hidden) { stop(); paint(index, restingDrop(index)); }
+    if (hidden) { stop(); jump.current = null; paint(index, restingDrop(index)); }
     else animateTo(index, mode.current);
     mode.current = 'click';
   }, [index, hidden]);
@@ -180,7 +192,7 @@ export function MainPager({ current, hidden, enabled }: { current: MainPage; hid
     <div ref={viewport} className="main-page-viewport">
       {mainPages.map((page, i) => <div key={page} className="main-page-panel" data-main-page={page}
         ref={node => { panels.current[i] = node; }} inert={i !== index} aria-hidden={i !== index}
-        style={{ transform: `translate3d(${(i - position.current) * 100}%, 0, 0)` }}>
+        style={{ transform: `translate3d(${panelOffset(i, position.current, jump.current?.from, jump.current?.to) * 100}%, 0, 0)` }}>
         {visited.has(i) && <PageContent page={page} active={!hidden && i === index} />}
       </div>)}
       <PullToRefresh viewport={viewport} current={current} enabled={enabled && !hidden} />
