@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .backup import _RESTORE_LOCK
 from .db import get_connection
 from .ledger import bad_request, find_record, record_to_dict, require_book, save_record, settlement_account
+from .models import TransactionTime
 from .money import ZERO, decimal_value, money_text, normalize_date
 
 router = APIRouter(prefix="/books/{book_id}/advances")
@@ -26,8 +27,12 @@ class Payment(BaseModel):
     account_id: Identifier
     amount: Amount
     date: str
+    transaction_time: TransactionTime | None = None
     note: str = ""
     images: list[str] = Field(default_factory=list)
+
+    def transaction_fields(self) -> dict:
+        return self.model_dump(include={"date", "transaction_time"}, exclude_unset=True)
 
 
 class Advance(Payment):
@@ -61,7 +66,7 @@ def _advance(db: sqlite3.Connection, book_id: str, payment: Advance, currency: s
     amount = money_text(total - personal)
     common = {
         "account_id": payment.account_id, "currency": currency, "title": payment.title,
-        "date": old["date"] if old else payment.date,
+        **({"date": old["date"], "transaction_time": old["transaction_time"]} if old else payment.transaction_fields()),
         "images": json.loads(old["images_json"]) if old else payment.images,
         "note": old["note"] if old else payment.note,
         "merchant": old["merchant"] if old else "",
@@ -108,7 +113,7 @@ def _repay(db: sqlite3.Connection, book_id: str, payment: Payment, currency: str
         title += " · " + original["advance_party"]
     save_record(db, book_id, {
         "id": payment.id, "type": "transfer", "title": title,
-        "amount": money_text(amount), "date": payment.date, "currency": currency,
+        "amount": money_text(amount), **payment.transaction_fields(), "currency": currency,
         "account_id": payment.account_id if loan else original["to_account_id"],
         "to_account_id": original["account_id"] if loan else payment.account_id,
         "images": payment.images, "note": payment.note,
@@ -120,8 +125,12 @@ def _repay(db: sqlite3.Connection, book_id: str, payment: Payment, currency: str
 
 def _post(book_id: str, payment: Payment, advance_id: str | None = None) -> dict:
     # A conversion keeps the expense ID, so its retry key is independent of the row ID.
+    # Keep old fingerprints stable when the original request had no transaction time.
+    request_data = payment.model_dump()
+    if payment.transaction_time is None and ("transaction_time" not in payment.model_fields_set or len(payment.date) <= 10):
+        request_data.pop("transaction_time")
     fingerprint = hashlib.sha256(json.dumps(
-        [advance_id, payment.model_dump()], sort_keys=True, ensure_ascii=False
+        [advance_id, request_data], sort_keys=True, ensure_ascii=False
     ).encode()).hexdigest()
     with _RESTORE_LOCK, get_connection() as db, db:
         db.execute("BEGIN IMMEDIATE")

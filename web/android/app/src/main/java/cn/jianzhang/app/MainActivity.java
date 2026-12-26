@@ -22,6 +22,7 @@ public class MainActivity extends BridgeActivity {
     private final ExecutorService shareWorker = Executors.newSingleThreadExecutor();
 
     @Override public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(SystemAppearancePlugin.class);
         registerPlugin(ReceiptSharePlugin.class);
         registerPlugin(DailyReminderPlugin.class);
         registerPlugin(PaymentDraftsPlugin.class);

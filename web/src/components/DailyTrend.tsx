@@ -48,7 +48,6 @@ const Plot = memo(function Plot({ plot }: { plot: ReturnType<typeof trendPlot> }
 });
 
 function TrendChart({ days, currency, onSelect }: ChartProps) {
-  const { preferences } = useApp();
   const peak = useMemo(() => peakExpenseIndex(days), [days]);
   const chartRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(320);
@@ -123,7 +122,7 @@ function TrendChart({ days, currency, onSelect }: ChartProps) {
       <button type="button" className={value.length > 12 ? 'ro-line-readout long-value' : 'ro-line-readout'} aria-label={`查看${dateText}明细，${value}`} onClick={() => onSelect(point.date)}>
         <span>{dateText}</span><strong>{value}</strong><ChevronRight size={14} />
       </button>
-      {peak >= 0 && days.length > 1 && preferences.appearance !== 'classic' &&
+      {peak >= 0 && days.length > 1 &&
         <button type="button" className="trend-peak" aria-pressed={index === peak}
           aria-label={`定位到支出峰值，${formatDate(days[peak].date, true)}，${formatMoney(days[peak].expense, currency)}`}
           onClick={() => setIndex(peak)}>峰值 <strong>{formatMoney(days[peak].expense, currency)}</strong></button>}

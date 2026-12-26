@@ -1,0 +1,221 @@
+/* Dark reading surfaces. Keep the user's accent separate from amounts and status.
+   The same tokens reach the page, the journal and sheets mounted outside #root. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #101114;
+  --canvas: var(--page);
+  --card: #1e1f23;
+  --surface-inset: #303136;
+  --surface-track: #393a40;
+  --surface-hover: #383940;
+  --ink: #f4f4f6;
+  --text: var(--ink);
+  --detail: #dedee4;
+  --caption: #bebfc6;
+  --muted: var(--caption);
+  --subtle: #adb0bb;
+  --divide: #3e3f46;
+  --line: var(--divide);
+  --line-strong: #676871;
+  --handle: #95969f;
+  --progress: #d7d8de;
+  --shadow-ink: rgb(0 0 0 / 32%);
+  --shadow-soft-ink: rgb(0 0 0 / 24%);
+  --shadow-toast-ink: rgb(0 0 0 / 42%);
+  --scrim: rgb(0 0 0 / 55%);
+  --toast-bg: #34353c;
+  --toast-ink: var(--ink);
+  --toast-error: #542e35;
+
+  --surface: linear-gradient(140deg, #222328, var(--card) 72%);
+  --edge: inset 0 1px 0 #ffffff0d, inset 0 0 0 1px #ffffff0a, 0 3px 10px -6px #0006;
+  --summary-surface: linear-gradient(140deg, #2a2b31, #222329 72%, #25262b);
+  --summary-edge: inset 0 1px 0 #ffffff17, inset 0 0 0 1px #ffffff0c, 0 5px 15px -8px #0008;
+  --ro-dark: #2a2c34;
+  --ro-dark-line: #484b55;
+  --ro-dark-soft: #41434d;
+  --ro-on-dark: var(--ink);
+  --ro-on-dark-muted: var(--caption);
+
+  --income-tone: #ff8986;
+  --expense-tone: #66daa8;
+  --income: var(--income-tone);
+  --expense: var(--expense-tone);
+  --chart-bar: var(--expense-tone);
+  --chart-negative: var(--income-tone);
+  --chart-baseline: #777a86;
+  --warning-bg: #392e1d;
+  --warning-line: #7d6439;
+  --warning-text: #ffda92;
+  --danger: #ff928e;
+  --danger-soft: #412629;
+  --danger-line: #88464c;
+  --danger-ink: #ffb7b4;
+  --danger-pressed: #512c30;
+  --danger-outline: #a8575e;
+  --success-soft: #18372d;
+  --success-line: #357460;
+  --success-ink: #95e9be;
+  --tone-food: #ffbc86;
+  --tone-food-soft: #442f23;
+  --tone-transport: #8adbe0;
+  --tone-transport-soft: #203d40;
+  --tone-shopping: #c8affb;
+  --tone-shopping-soft: #372e48;
+  --tone-home: #f5cc7b;
+  --tone-home-soft: #413524;
+  --tone-health: #86dbbd;
+  --tone-health-soft: #213e36;
+  --tone-leisure: #f6a9c7;
+  --tone-leisure-soft: #472c3a;
+  --tone-neutral: #bdd5f7;
+  --tone-neutral-soft: #29384a;
+
+  /* Some components define their own light values at page or sheet scope. */
+  .route-background > .page {
+    --input-face: var(--surface-inset);
+    --field-stroke: #53545e;
+  }
+  .route-background:is([data-page="server"], [data-page="ai"], [data-page="magpie"]) {
+    --service-field: var(--surface-inset);
+  }
+  .page.receipt-review { --receipt-inset: var(--surface-inset); }
+  .sheet {
+    --field-fill: var(--surface-inset);
+    --field-edge: inset 0 0 0 1px #ffffff12;
+    --summary-fill: var(--summary-surface);
+  }
+  .sheet .sheet-footer { box-shadow: none; }
+  .sheet .sheet-handle { background: var(--handle); }
+  .sheet :is(.ro-detail-information, .book-manager-list, .action-list) {
+    background: var(--summary-fill);
+  }
+  .entry-marker, .today-tiles > button > svg,
+  .route-background > .page :is(.file-task-icon, .reminder-bell, .export-options .settings-item-icon) {
+    background: var(--surface-inset);
+    color: var(--detail);
+  }
+  .ro-settings-row .settings-symbol { color: var(--detail); }
+  .ro-settings-row > svg:last-child, .asset-list button > svg:last-child { color: var(--subtle); }
+  .main-page-panel :is(.today-tiles > button, .overview-budget, .asset-actions > button,
+      .asset-credit, .achievement-card):active { background-color: var(--surface-hover); }
+
+  /* Financial signs are shared by search results, detail sheets and account flows. */
+  .record-amount:is(.amount-income, .amount-refund),
+  :is(.gold-figures, .gold-day) .gold-gain { color: var(--income-tone); }
+  .record-amount.amount-expense,
+  :is(.gold-figures, .gold-day) .gold-loss { color: var(--expense-tone); }
+  .overview-budget[data-over=true] .overview-track span { background: var(--danger); }
+  .overview-budget[data-over=true] .overview-budget-remaining { color: var(--danger); }
+  .overview-track, .asset-credit-track, .achievement-track { background: var(--divide); }
+  .ro-trend-scrubber svg > line:first-child { stroke: var(--chart-baseline); }
+  .ro-trend-scrubber path:first-of-type { opacity: .23; }
+  .ro-trend-scrubber .ro-trend-crosshair { opacity: .72; }
+  .ro-report-page .bar-track > span.negative {
+    background: repeating-linear-gradient(135deg, var(--income-tone) 0 2px, transparent 2px 4px);
+  }
+  .week-mini rect[opacity="0.42"] { opacity: .65; }
+  .week-mini path[stroke-dasharray] { opacity: .42; }
+  .gold-figures { color: var(--caption); }
+  :is(.gold-figures, .asset-credit-total, .asset-credit-details, .asset-split) strong { color: var(--ink); }
+  .asset-list .fund-icon { background: var(--tone-home-soft); color: var(--tone-home); }
+  .asset-list .fund-icon.loan { background: var(--tone-neutral-soft); color: var(--tone-neutral); }
+
+  /* Preserve the original bank marks. Only the generic line icons take a lighter tint. */
+  .account-icon { background-image: linear-gradient(#e1e2e6, #d5d6dd); }
+  @supports selector(:has(> svg)) {
+    .account-icon:has(> .lucide) { background-image: none; }
+    .account-icon > .lucide {
+      stroke: var(--detail);
+      stroke: color-mix(in srgb, currentColor 48%, white);
+    }
+  }
+  .profile-choices button > svg { color: var(--primary-text); background: var(--primary-bg); }
+  .metal-0 { background: var(--surface-track); border-color: var(--line-strong); }
+  .achievement-track i { box-shadow: inset 0 0 0 2px #ffffff70; }
+  @supports (color: color-mix(in srgb, currentColor, white)) {
+    :is(.achievement-progress b, .rank-label) {
+      --rank-face: color-mix(in srgb, currentColor 38%, #202126);
+      --rank-ink: color-mix(in srgb, currentColor 28%, white);
+      background-image: linear-gradient(var(--rank-face), var(--rank-face));
+      -webkit-text-fill-color: var(--rank-ink);
+    }
+    .rank-label svg { stroke: var(--rank-ink); }
+  }
+
+  /* Forms, search and selection. Keep text fields opaque at every scroll position. */
+  :is(input, textarea)::placeholder { color: var(--subtle); opacity: 1; }
+  :is(input, textarea, select):disabled { -webkit-text-fill-color: var(--subtle); }
+  input:-webkit-autofill {
+    -webkit-text-fill-color: var(--ink);
+    box-shadow: inset 0 0 0 100px var(--surface-inset);
+  }
+  ::selection { color: var(--ink); background: #48597b; }
+  .overview-search-field, .choice-search, .account-icon-search input { border-color: var(--line-strong); }
+  :is(.overview-search-field, .choice-search, .account-icon-search input):focus-within {
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  .date-cells .date-outside { color: var(--subtle); }
+  .sheet .segmented, .route-background > .page :is(.segmented, .journal-types) {
+    background: #17181c;
+    box-shadow: inset 0 0 0 1px var(--divide);
+  }
+  .sheet .segmented > .selected,
+  .route-background > .page :is(.segmented, .journal-types) > :is(.selected, [aria-pressed=true]) {
+    color: var(--ink);
+    background: #404148;
+    box-shadow: inset 0 0 0 1px #ffffff15, 0 1px 4px #0004;
+  }
+  .route-background > .page :is(.segmented, .journal-types) > button:active { background-color: #50515a; }
+  .flow-toggle[aria-checked=true] i { background: var(--primary-bg); }
+  .flow-toggle[aria-checked=true] i::before { background: var(--primary-text); }
+  .scheme-controls .transparency-option { border: 0; background: transparent; }
+  .transparency-option[aria-checked=false] i { background: var(--line-strong); }
+  .transparency-option[aria-checked=true] i { background: #25885b; }
+  .reminder-switch:not(.on):enabled > span { background: var(--ink); }
+  .reminder-switch.on:enabled > span { background: var(--primary-text); }
+  .reminder-time-picker::before { background: var(--surface-track); }
+  .page.receipt-review .candidate-card:not(.selected) .candidate-checkbox { border-color: var(--subtle); }
+  .page.receipt-review .candidate-card.selected { box-shadow: var(--summary-edge), inset 0 0 0 1px var(--line-strong); }
+  .status-ready, .import-result > svg { color: var(--success-ink); }
+  .help-trigger[aria-expanded=true] > svg { fill: var(--ink); stroke: var(--page); }
+  .toast {
+    background: var(--toast-bg);
+    color: var(--toast-ink);
+    box-shadow: inset 0 0 0 1px #ffffff24, 0 8px 24px var(--shadow-toast-ink);
+  }
+  .launcher-options span { background: var(--surface-inset); }
+  .surface-sample[data-appearance] {
+    --ink: var(--text);
+    --summary-surface: var(--surface-inset);
+    --summary-edge: inset 0 0 0 1px var(--line-strong);
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1px var(--divide);
+  }
+  .surface-sample[data-appearance="aurora"] {
+    background: radial-gradient(ellipse at 10% 100%, #524037, transparent 65%),
+      radial-gradient(ellipse at 88% 32%, #354845, transparent 73%), #1b1c20;
+  }
+  .surface-sample[data-appearance="aurora"] i {
+    background: linear-gradient(140deg, #ffffff30, #ffffff18);
+    box-shadow: inset 0 1px 1px #ffffff4d, inset 0 0 0 1px #ffffff14, 0 3px 8px #0003;
+  }
+}
+
+@media (prefers-contrast: more), (forced-colors: active) {
+  :root[data-theme="dark"] {
+    --ink: #fff;
+    --caption: #e2e2e8;
+    --subtle: #d1d2da;
+    --divide: #767883;
+    --line-strong: #a5a7b3;
+    --income-tone: #ffa7a3;
+    --expense-tone: #85f2c6;
+    --edge: inset 0 0 0 1px var(--divide);
+    --summary-edge: var(--edge);
+    .sheet { --field-edge: inset 0 0 0 1px var(--line-strong); }
+    .route-background > .page { --field-stroke: var(--line-strong); }
+    .week-mini rect[opacity="0.42"] { opacity: .85; }
+  }
+}

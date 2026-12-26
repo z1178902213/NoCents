@@ -1,11 +1,12 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { flowLabel, isLoan } from '../utils/advanceSummary';
-import { ArrowRight, BusFront, CircleDollarSign, Gamepad2, HeartPulse, House, Image as ImageIcon, MoreHorizontal, Shirt, ShoppingBag, Utensils, WalletCards } from 'lucide-react';
+import { ArrowDownLeft, ArrowRight, ArrowUpRight, BusFront, CircleDollarSign, Gamepad2, HeartPulse, House, Image as ImageIcon, MoreHorizontal, Shirt, ShoppingBag, Utensils, WalletCards } from 'lucide-react';
 import { useApp } from '../AppContext';
-import type { AccountRecord, Category } from '../types';
+import type { Account, AccountRecord, Category } from '../types';
 import { dateGroupLabel, formatDate } from '../utils/date';
+import { recordTime } from '../utils/transactionTime';
 import { formatMoney } from '../utils/money';
-import { netExpense, visibleRecentTags } from '../utils/records';
+import { groupRecordsByDay, netExpense, visibleRecentTags } from '../utils/records';
 import { SmartImage } from './Images';
 
 export function categoryTone(category?: Category): string {
@@ -44,11 +45,13 @@ export function CategoryIcon({ category, size = 20 }: { category?: Category; siz
   return <Icon size={size} strokeWidth={1.8} aria-hidden />;
 }
 
-export function RecordAmount({ record, large = false }: { record: AccountRecord; large?: boolean }) {
+type Amount = Pick<AccountRecord, 'type' | 'amount' | 'currency'>;
+
+export function RecordAmount({ record, large = false }: { record: Amount; large?: boolean }) {
   const prefix = record.type === 'expense' ? '-' : record.type === 'income' || record.type === 'refund' ? '+' : '';
   return (
     <span className={`record-amount amount-${record.type} ${large ? 'large' : ''}`}>
-      {prefix}{formatMoney(record.amount, record.currency)}
+      {record.amount ? prefix + formatMoney(record.amount, record.currency) : '—'}
     </span>
   );
 }
@@ -81,8 +84,16 @@ function RecentTags({ tags }: { tags: string[] }) {
   </span>;
 }
 
-export function RecordRow({ record, onOpen, compact = false, recent = false, groupedByDate = false, showMeal = false }: { record: AccountRecord; onOpen?: () => void; compact?: boolean; recent?: boolean; groupedByDate?: boolean; showMeal?: boolean }) {
-  const { book, accounts, receivables, navigate, preferences } = useApp();
+export function RecordRow({ record, onOpen, compact = false, recent = false, groupedByDate = false, showMeal = false, forAccount }: {
+  record: AccountRecord;
+  onOpen?: () => void;
+  compact?: boolean;
+  recent?: boolean;
+  groupedByDate?: boolean;
+  showMeal?: boolean;
+  forAccount?: Account;
+}) {
+  const { book, accounts, receivables, navigate } = useApp();
   const category = book?.categories.find((item) => item.id === record.category_id);
   const isAdvance = record.advance_party != null || !!record.advance_id;
   const transferLabel = flowLabel(record);
@@ -96,16 +107,38 @@ export function RecordRow({ record, onOpen, compact = false, recent = false, gro
     const parent = category?.parent_id ? book?.categories.find(item => item.id === category.parent_id) : null;
     const categoryName = parent ? `${parent.name} → ${category?.name}` : category?.name || '未分类';
     const thumbnail = hasImage && recent;
-    const marker = !thumbnail && (recent || groupedByDate) && ['glacier', 'tide'].includes(preferences.appearance);
+    const marker = !thumbnail && (recent || groupedByDate);
+    const transfer = forAccount && record.type === 'transfer';
+    const incoming = transfer && record.to_account_id === forAccount.id;
+    const Direction = incoming ? ArrowDownLeft : ArrowUpRight;
+    // The destination can hold a different currency. Never relabel the source amount.
+    const amount: Amount = incoming
+      ? { type: 'income', currency: forAccount.currency, amount: record.to_amount || (forAccount.currency === record.currency ? record.amount : '') }
+      : transfer ? { type: 'expense', currency: record.currency, amount: record.amount } : record;
+    let kind = isAdvance || record.type === 'transfer' ? transferLabel
+      : record.type === 'income' ? '收入' : record.type === 'refund' ? '退款' : '';
+    let detail = forAccount ? categoryName : `${categoryName} · ${account?.name || '未指定账户'}`;
+    if (transfer) {
+      kind = incoming ? '转入' : '转出';
+      detail = isAdvance ? [transferLabel, record.advance_party].filter(Boolean).join(' · ')
+        : (incoming ? account : toAccount)?.name || '未指定';
+    } else if (isAdvance) {
+      const associated = isLoan(record) !== Boolean(record.advance_id) ? toAccount : account;
+      detail = [record.advance_party, record.fund_flow === 'borrow_spend' ? category?.name : associated?.name].filter(Boolean).join(' · ');
+    } else if (record.type === 'transfer') {
+      detail = `${account?.name || '未指定'} → ${toAccount?.name || '未指定'}`;
+    }
     const metadata = [
       !groupedByDate && formatDate(record.date, record.date.slice(0, 4) !== String(new Date().getFullYear())),
+      recordTime(record),
       showMeal && record.meal_kcal ? `约 ${record.meal_kcal} 千卡` : '',
-      record.type === 'income' ? '收入' : record.type === 'refund' ? '退款' : isAdvance || record.type === 'transfer' ? transferLabel : '',
-      showMeal ? '' : isAdvance ? [record.advance_party, record.fund_flow === 'borrow_spend' ? category?.name :
-        isLoan(record) !== Boolean(record.advance_id) ? toAccount?.name : account?.name].filter(Boolean).join(' · ') : record.type === 'transfer' ? `${account?.name || '未指定'} → ${toAccount?.name || '未指定'}` : `${categoryName} · ${account?.name || '未指定账户'}`,
+      kind,
+      !showMeal && detail,
     ].filter(Boolean).join(' · ');
-    return <button type="button" className={`record-row ro-record-row ledger-entry ${thumbnail ? 'ledger-entry-pictured' : ''} ${formatMoney(record.amount, record.currency).length > 12 ? 'has-long-amount' : ''}`} onClick={onOpen || (() => navigate('record', record.id))}>
-      {marker && <span className="entry-marker" data-tone={tone}><CategoryIcon category={category} size={18} /></span>}
+    return <button type="button" className={`record-row ro-record-row ledger-entry ${thumbnail ? 'ledger-entry-pictured' : ''} ${formatMoney(amount.amount, amount.currency).length > 12 ? 'has-long-amount' : ''}`} onClick={onOpen || (() => navigate('record', record.id))}>
+      {marker && <span className="entry-marker" data-tone={tone}>
+        {transfer ? <Direction size={18} aria-hidden /> : <CategoryIcon category={category} size={18} />}
+      </span>}
       {thumbnail && <span className="ledger-entry-thumb">
         <SmartImage src={record.images[0]} alt="" />
         {record.images.length > 1 && <span aria-label={`${record.images.length} 张图片`}>{record.images.length}</span>}
@@ -118,7 +151,7 @@ export function RecordRow({ record, onOpen, compact = false, recent = false, gro
         </span>)}
       </span>
       <span className="ledger-entry-value">
-        <RecordAmount record={record} />
+        <RecordAmount record={amount} />
         {hasImage && !thumbnail && <span className="ro-image-count" aria-label={`${record.images.length} 张凭证图片`}><ImageIcon size={12} aria-hidden />{record.images.length}</span>}
       </span>
     </button>;
@@ -141,6 +174,7 @@ export function RecordRow({ record, onOpen, compact = false, recent = false, gro
           <RecordAmount record={record} />
         </span>
         <span className="record-subtitle">
+          {recordTime(record) && <time>{recordTime(record)}</time>}
           {record.type === 'transfer' ? (
             <>
               <span>{account?.name || '未指定账户'}</span>
@@ -166,14 +200,10 @@ export function RecordRow({ record, onOpen, compact = false, recent = false, gro
 }
 
 export function RecordGroups({ records, currency, totalRecords = records }: { records: AccountRecord[]; currency?: string; totalRecords?: AccountRecord[] }) {
-  const groups = new Map<string, AccountRecord[]>();
-  for (const record of records) {
-    const date = record.date.slice(0, 10);
-    groups.set(date, [...(groups.get(date) || []), record]);
-  }
+  const groups = groupRecordsByDay(records);
   return (
     <div className="record-groups">
-      {[...groups.entries()].map(([date, items]) => {
+      {groups.map(([date, items]) => {
         const dayRecords = totalRecords.filter(item => item.date.slice(0, 10) === date);
         const currencies = [...new Set(dayRecords.map(item => item.currency))]
           .sort((a, b) => Number(b === currency) - Number(a === currency));

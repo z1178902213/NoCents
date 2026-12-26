@@ -13,7 +13,7 @@ import { compareAmounts, formatMoney, sumAmounts } from '../utils/money';
 import { categoryMatches } from '../utils/categoryReport';
 import { categoryChoices } from '../utils/recordCategories';
 import { tagChoices } from '../utils/taxonomyTree';
-import { filterRecords, netExpense } from '../utils/records';
+import { filterRecords, groupRecordsByDay, netExpense } from '../utils/records';
 import type { AccountRecord, RecordQuery, RecordType } from '../types';
 
 const recordTypes = [{ value: '', label: '全部' }, { value: 'expense', label: '支出' }, { value: 'income', label: '收入' }, { value: 'transfer', label: '转账/还款' }, { value: 'refund', label: '退款' }];
@@ -72,16 +72,7 @@ export function RecordsScreen() {
   const categoryTotal = useMemo(() => allocations && filtered.length ? netExpense(filtered, allocations) : undefined, [allocations, filtered]);
   const splitAmounts = useMemo(() => allocations && filtered.some(row => compareAmounts(allocations.get(row.id) ?? row.amount, row.amount) !== 0),
     [allocations, filtered]);
-  const dayGroups = useMemo(() => {
-    const groups = new Map<string, AccountRecord[]>();
-    for (const record of filtered) {
-      const day = record.date.slice(0, 10);
-      const group = groups.get(day);
-      if (group) group.push(record);
-      else groups.set(day, [record]);
-    }
-    return [...groups];
-  }, [filtered]);
+  const dayGroups = useMemo(() => groupRecordsByDay(filtered), [filtered]);
   const clear = () => { setQuery({}); setSearch(''); };
   const hasFilters = Boolean(search || Object.entries(query).some(([key, value]) => key !== 'query' && value));
   const datesInvalid = Boolean(draftRange?.start && draftRange.end && draftRange.start > draftRange.end);

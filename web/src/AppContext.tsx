@@ -6,8 +6,8 @@ import { readBookData, readMainData, type SummaryQuery } from './api/mainRefresh
 import { deletePendingRecognition, listPendingRecognitions, pendingFiles, savePendingRecognition } from './api/offline';
 import type { BusinessApi } from './api/client';
 import { demoApi } from './demo/demoApi';
-import { applyTheme } from './theme/themes';
-import { loadAppearance } from './theme/appearance';
+import { useColorMode } from './theme/useColorMode';
+import { loadAppearance, loadColorMode } from './theme/appearance';
 import { loadDisplaySize, standardDisplaySize } from './theme/displaySize';
 import { newId } from './utils/money';
 import { historyAfterNavigation, isMainPage, pageMotion } from './utils/mainNavigation';
@@ -21,7 +21,7 @@ const defaultPreferences: AppPreferences = {
   serverUrl: import.meta.env.VITE_DEFAULT_SERVER_URL || '',
   accessKey: '',
   theme: 'ro',
-  appearance: loadAppearance(null),
+  appearance: loadAppearance(null), colorMode: 'light', reduceTransparency: false,
   displaySize: standardDisplaySize,
   selectedBookId: '',
   demoMode: false,
@@ -84,7 +84,8 @@ const SharedContext = createContext<Omit<AppContextValue, 'route'> | null>(null)
 function loadPreferences(): AppPreferences {
   try {
     const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
-    return { ...defaultPreferences, ...saved, displaySize: loadDisplaySize(saved?.displaySize), appearance: loadAppearance(saved?.appearance) };
+    return { ...defaultPreferences, ...saved, displaySize: loadDisplaySize(saved?.displaySize), appearance: loadAppearance(saved?.appearance),
+      colorMode: loadColorMode(saved?.colorMode), reduceTransparency: saved?.reduceTransparency === true };
   } catch {
     return defaultPreferences;
   }
@@ -160,16 +161,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     document.documentElement.style.fontSize = `${preferences.displaySize / 16 * 100}%`;
   }, [preferences.displaySize]);
 
-  useLayoutEffect(() => {
-    document.documentElement.dataset.appearance = preferences.appearance;
-  }, [preferences.appearance]);
+  useColorMode(preferences);
 
   useLayoutEffect(() => {
     realApi.configure(preferences.serverUrl, preferences.accessKey);
   }, [preferences.serverUrl, preferences.accessKey]);
 
   useEffect(() => {
-    applyTheme(preferences.theme);
     try {
       localStorage.setItem(PREFS_KEY, JSON.stringify(preferences));
     } catch {
@@ -218,7 +216,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     restoreScroll.current = null;
     const direction = motion.current;
     motion.current = null;
-    if (!direction || preferences.appearance === 'classic' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!direction || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     // WebView can keep reporting the starting transform to accessibility services
     // after a page slide. Keep the controls at their final coordinates throughout.
     const page = document.querySelector<HTMLElement>(isMainPage(route.name) ? '.main-page-viewport' : '.route-background > .page');

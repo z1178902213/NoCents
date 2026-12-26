@@ -16,6 +16,10 @@ import './styles/pages.css';
 import './styles/service-appearance.css';
 import './styles/receipt-appearance.css';
 import './styles/sheet-appearance.css';
+import './styles/appearance-controls.css';
+import './styles/aurora.css';
+import './styles/dark.css';
+import './styles/materials.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

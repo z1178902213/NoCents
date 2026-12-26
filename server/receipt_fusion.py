@@ -6,6 +6,8 @@ import json
 import re
 import unicodedata
 
+from .receipt_dates import clear_shared_times
+
 
 _FIELDS = ("type", "currency", "amount", "date", "account_id", "to_account_id",
            "to_amount", "category_id", "images")
@@ -40,8 +42,11 @@ def _score(a: dict, b: dict) -> int:
             # Unique anonymous receipt. For a statement this low score will
             # either lose to a stronger match or tie, leaving it unassigned.
             return int(left == right)
+    # A transaction clock may distinguish repeated purchases. The screenshot clock cannot.
+    same_time = (a.get("time_source") == b.get("time_source") == "explicit"
+                 and a.get("transaction_time") == b.get("transaction_time"))
     # A closer text match must be able to beat a swapped amount on a statement.
-    return 5 * title + 5 * merchant + 3 * price + 2 * (left == right) + day + (a["type"] == b["type"])
+    return 5 * title + 5 * merchant + 3 * price + 2 * (left == right) + day + same_time + (a["type"] == b["type"])
 
 
 def _best(scores) -> int | None:
@@ -104,6 +109,30 @@ def _winner(rows: list[dict], *fields: str) -> dict:
     return max(rows, key=support)
 
 
+def _fuse_date_time(rows: list[dict], compatible: list[dict], result: dict, conflicts: list[str]) -> None:
+    # A payment date from the chosen receipt outranks repeated votes for the capture day.
+    same = [row for row in compatible if row["amount"] == result["amount"]
+            and set(row["images"]) == set(result["images"])]
+    reported = [row for row in same if row["date"] and row["date_source"] in ("explicit", "relative")]
+    dates = [row for row in rows if row["date"]]
+    dated = [row for row in dates if row["date_source"] not in ("unknown", "local")]
+    date = _winner(reported or dated or dates or rows, "date")
+    result.update(date=date["date"], date_source=date["date_source"])
+    # Keep a rejected transaction date from contributing its own clock.
+    votes = [row for row in same if row.get("transaction_time")
+             and (row not in reported or row["date"][:10] == date["date"][:10])]
+    for sources in (("explicit",), ("exif", "media", "capture", "filename"), ("status_bar",)):
+        timed = [row for row in votes if row.get("time_source") in sources]
+        if timed:
+            if len({row["transaction_time"] for row in timed}) > 1:
+                conflicts.append("transaction_time")
+            best = _winner(timed, "transaction_time")
+            result.update(transaction_time=best["transaction_time"], time_source=best["time_source"])
+            return
+    if "transaction_time" in result:
+        result.update(transaction_time=None, time_source="unknown")
+
+
 def _fuse(rows: list[dict], source_id: str) -> dict:
     conflicts = [field for field in _FIELDS
                  if any(_value(row, field) != _value(rows[0], field) for row in rows[1:])]
@@ -120,10 +149,8 @@ def _fuse(rows: list[dict], source_id: str) -> dict:
         result["fusion_amounts"] = [list(pair) for pair in amounts]
     if "date" in conflicts:
         result["fusion_dates"] = list(dict.fromkeys(row["date"][:10] for row in rows))
-    dates = [row for row in rows if row["date"]]
-    dated = [row for row in dates if row["date_source"] not in ("unknown", "local")]
-    date = _winner(dated or dates or rows, "date")
-    result.update(date=date["date"], date_source=date["date_source"], images=_winner(rows, "images")["images"])
+    result["images"] = _winner(rows, "images")["images"]
+    _fuse_date_time(rows, compatible, result, conflicts)
     classified = [row for row in typed if row["category_id"] not in (None, "other")]
     primary = _winner(classified or typed, "category_id")["category_id"]
     category = _winner([row for row in typed if row["category_id"] == primary], "additional_category_ids", "tags")
@@ -152,6 +179,8 @@ def _fuse(rows: list[dict], source_id: str) -> dict:
     # generated the original duplicate hint.
     identity = ("type", "currency", "amount", "date", "account_id", "to_account_id", "to_amount", "title", "merchant")
     result["duplicate_id"] = next((row["duplicate_id"] for row in rows if row.get("duplicate_id")
+                                   and row.get("transaction_time") == result.get("transaction_time")
+                                   and (result.get("time_source") != "explicit" or row.get("time_source") == "explicit")
                                    and all(_value(row, k) == _value(result, k) for k in identity)), None)
     uncertain = [field for row in rows for field in row["uncertain"]]
     result["uncertain"] = list(dict.fromkeys(uncertain + conflicts))
@@ -170,4 +199,6 @@ def fuse_candidates(batches: list[list[dict]], task_id: str) -> list[dict]:
     for group in groups:
         if first not in group and _confirmed_extra(group, accepted):
             accepted.append(group)
-    return [_fuse(list(group.values()), f"{task_id}:{index}") for index, group in enumerate(accepted)]
+    rows = [_fuse(list(group.values()), f"{task_id}:{index}") for index, group in enumerate(accepted)]
+    clear_shared_times(rows)
+    return rows

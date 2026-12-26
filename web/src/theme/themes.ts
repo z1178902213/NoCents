@@ -21,10 +21,19 @@ export const themes: ThemeOption[] = [
   { id: 'white', name: '白', accent: '#343a43', soft: '#f0f1f3', primary: '#ffffff', primaryText: '#25282d', border: '#747d89' },
 ];
 
-export function applyTheme(id: string) {
+export function applyTheme(id: string, dark = false) {
   const theme = themes.find((item) => item.id === id) || themes[0];
   const root = document.documentElement;
-  root.dataset.theme = theme.id;
+  root.dataset.accent = theme.id;
+  if (dark) {
+    const neutral = ['ro', 'black', 'white'].includes(theme.id);
+    root.style.setProperty('--accent', neutral ? '#f2f2f4' : theme.soft);
+    root.style.setProperty('--accent-soft', '#303035');
+    root.style.setProperty('--primary-bg', neutral ? '#f4f4f6' : theme.soft);
+    root.style.setProperty('--primary-text', '#171719');
+    root.style.setProperty('--accent-border', '#67676e');
+    return;
+  }
   root.style.setProperty('--accent', theme.accent);
   root.style.setProperty('--accent-soft', theme.soft);
   root.style.setProperty('--primary-bg', theme.primary);

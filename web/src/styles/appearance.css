@@ -1,6 +1,6 @@
 /* A single moving plane of controls sits above quiet, neutral reading surfaces. */
 .ro-settings-row > .settings-symbol { display: none; }
-[data-appearance="glacier"], [data-appearance="tide"] {
+[data-appearance="glacier"], [data-appearance="aurora"] {
   --ink: #171719;
   --caption: #565659;
   --detail: #262628;
@@ -15,34 +15,13 @@
   --control-edge: inset 0 1.5px 1px #fff, inset 0 0 0 1px #fff9, inset 0 -1px 1px #ffffffd1,
     0 1px 2px #00000008, 0 4px 14px -4px #00000021;
 }
-[data-appearance="tide"] {
-  --surface: #ffffffb8;
-  --edge: inset 0 1px 2px white, 0 0 0 1px #1717190c, 0 3px 14px -8px #1717192b;
-  --curve: 25px;
-}
-[data-appearance="glacier"] {
+[data-appearance="glacier"], [data-appearance="aurora"] {
   --summary-surface: linear-gradient(137deg, #ffffffa6, #f1f1f291 67%, #ffffff9e);
   --summary-edge: inset 1px 1px 1px #fff, inset -1px -1px 1px #fffb,
     inset 0 0 12px #ffffff66, 0 0 0 1px #1717190d, 0 6px 16px -9px #1717192b, 0 1px 3px #1111;
 }
-[data-appearance="paper"] {
-  --ink: #29271e;
-  --caption: #635f55;
-  --detail: #445f50;
-  --progress: #546a53;
-  --divide: #76643e2b;
-  --surface: #fffefa;
-  --edge: inset 0 0 0 1px #76643e20;
-  --curve: 14px;
-}
-
-:root[data-appearance="classic"] :is(.overview-summary, .overview-budget, .overview-list, .asset-summary,
-  .asset-actions, .asset-list, .asset-credit, .achievement-card, .ro-settings-group, .ro-trend-card,
-  .ro-dimension-card > .bar-list, .ro-dimension-card > .value-list) {
-  box-shadow: inset 0 0 0 1px var(--line);
-}
 .main-page-viewport { background: var(--canvas); }
-:root:is([data-appearance="glacier"],[data-appearance="tide"],[data-appearance="paper"]) {
+:root[data-appearance] {
   --income-tone: #bc2635;
   --expense-tone: #08744b;
   --gutter: clamp(12px, 4.1vw, 20px);
@@ -78,7 +57,7 @@
     border-color: transparent; box-shadow: var(--edge); font-size: max(13px,.94rem);
   }
   .ro-home-actions .icon-button { width: 44px; }
-  .main-page-panel :is(.overview-budget, .overview-list, .asset-actions, .asset-list, .asset-credit,
+  .main-page-panel :is(.overview-budget, .overview-list, .asset-actions, .asset-list, .asset-credit, .gold-summary,
     .ro-settings-group, .ro-trend-card, .ro-dimension-card > .bar-list, .ro-dimension-card > .value-list) {
     background: var(--surface); border-radius: var(--curve); box-shadow: var(--edge);
   }
@@ -120,7 +99,7 @@
   .overview-budget[data-over=true] .overview-budget-remaining { color: #a52c20; }
   .ro-trend-scrubber { color: var(--detail); }
   .overview-heading { margin: 0 2px 4px; }
-  .overview-heading h2, .asset-group > h2, .ro-trend-heading h2 { font-size: max(15px,1.1rem); }
+  .overview-heading h2, .asset-group :is(h2,.asset-account-name), .ro-trend-heading h2 { font-size: max(15px,1.1rem); }
   .overview-heading .overview-all { color: var(--detail); gap: 2px; }
   .ledger-home .overview-list { padding-inline: var(--gutter); }
   .overview-list .ledger-entry .ro-record-title strong { font-size: max(14px,1.04rem); font-weight: 600; }
@@ -149,7 +128,7 @@
   .entry-marker { display: none; }
 }
 
-:root:is([data-appearance="glacier"],[data-appearance="tide"]) {
+:root[data-appearance] {
   --frost: linear-gradient(155deg, #ffffffa1, #ffffff16 54%, #fff8), #ffffff41;
   .ledger-home.ro-home-page .home-topline {
     position: sticky; top: 0; z-index: 3;
@@ -182,7 +161,7 @@
   }
   .ledger-home .overview-summary { padding: 16px 18px 14px; }
   .ledger-home .overview-split:not(.today-tiles) { padding-top: 10px; margin-top: 10px; }
-  .overview-heading h2, .hy-accounts .asset-group > h2 { font-size: max(17px,1.24rem); font-weight: 680; }
+  .overview-heading h2, .hy-accounts .asset-group :is(h2,.asset-account-name) { font-size: max(17px,1.24rem); font-weight: 680; }
   .overview-heading .overview-all { color: var(--caption); font-weight: 500; }
   .overview-split strong { font-size: clamp(15px,4.7vw,1.35rem); }
   .overview-top { gap: 5px 8px; }
@@ -258,44 +237,6 @@
 }
 .trend-peak strong { font-weight: 600; color: var(--detail); }
 .trend-peak[aria-pressed=true] strong { text-decoration: underline; text-underline-offset: 3px; }
-:root[data-appearance="tide"] {
-  .ledger-home .overview-today:not(.overview-stacked) {
-    margin: 10px -8px -4px; padding: 9px 8px;
-    border-top: none; border-radius: 18px; background: #00000009;
-  }
-  .overview-summary .overview-net, .ro-report-page .overview-top, .asset-summary > strong, .asset-summary h2 { text-align: center; justify-content: center; }
-  .overview-split:not(.overview-stacked) > *, .asset-split:not(.asset-stacked) > div { text-align: center; padding-inline: 0; }
-}
-:root[data-appearance="paper"] {
-  .main-page-panel :is(.overview-summary,.asset-summary,.achievement-card) {
-    background: transparent; box-shadow: none; border-radius: 0;
-    padding-inline: 4px; padding-block: 10px 14px;
-  }
-  .main-page-panel .achievement-card { padding-inline: 16px; }
-  .overview-summary .overview-net, .asset-summary > strong {
-    margin-top: 6px; font-family: Georgia, 'Times New Roman', serif; font-weight: 500;
-    letter-spacing: -.015em;
-  }
-  .overview-split:not(.overview-stacked) { margin-top: 8px; padding-top: 6px; }
-  .ledger-home .overview-today:not(.overview-stacked) { padding-top: 4px; }
-  .overview-split > button { min-height: 44px; }
-  .overview-split:not(.overview-stacked) > * {
-    display: flex; align-items: baseline; flex-wrap: wrap;
-    gap: 2px 4px; justify-content: space-between; align-content: center;
-  }
-  .overview-split:not(.overview-stacked) > :first-child { padding-right: 10px; }
-  .overview-split:not(.overview-stacked) > :last-child { padding-left: 10px; }
-  .overview-split strong { margin-top: 0; font-size: max(14px,1.03rem); }
-  .ledger-home .overview-list, .main-page-panel .asset-list, .ro-settings-page .ro-settings-group {
-    background: transparent; box-shadow: none; padding-inline: 2px; border-radius: 0;
-    border-top: 1px solid var(--divide);
-  }
-  .ledger-home .overview-list .ledger-entry { padding-block: 10px; }
-  .overview-heading h2 { font-size: 1.18rem; }
-  .overview-budget { padding: 12px 16px; gap: 6px; }
-  .asset-credit-track { margin-top: 12px; }
-  .ro-settings-row .settings-symbol { display: none; }
-}
 @media (max-width: 350px) {
   :root[data-appearance] .ledger-home .overview-budget { padding-inline: 12px; }
 }
@@ -322,9 +263,6 @@
 .surface-sample[data-appearance="glacier"] i {
   height: 12px; border-radius: 4px; background: var(--summary-surface); box-shadow: var(--summary-edge); opacity: 1;
 }
-.surface-sample[data-appearance="tide"] { text-align: center; }
-.surface-sample[data-appearance="paper"] { font-family: Georgia, serif; }
-.surface-sample[data-appearance="classic"] { color: #141414; }
 @media (prefers-reduced-motion: reduce) {
   :root[data-appearance] .main-navigation :is(.main-page-panel button,.bottom-nav > button:not(.nav-add) > svg) {
     transition: none;

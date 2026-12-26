@@ -68,6 +68,7 @@ CREATE TABLE IF NOT EXISTS records (
     amount TEXT NOT NULL,
     currency TEXT NOT NULL,
     date TEXT NOT NULL,
+    transaction_time TEXT,
     account_id TEXT REFERENCES accounts(id),
     to_account_id TEXT REFERENCES accounts(id),
     to_amount TEXT,
@@ -154,6 +155,14 @@ def init_db() -> None:
             if name not in task_columns:
                 connection.execute(f"ALTER TABLE recognition_tasks ADD COLUMN {name} TEXT")
         record_columns = {row["name"] for row in connection.execute("PRAGMA table_info(records)")}
+        if "transaction_time" not in record_columns:
+            connection.execute("ALTER TABLE records ADD COLUMN transaction_time TEXT")
+            # Legacy ISO datetimes retain their original seconds and offset in date.
+            # Extract their wall clock directly, without converting to the server's zone.
+            connection.execute(
+                "UPDATE records SET transaction_time=substr(date,12,5) "
+                "WHERE date GLOB '????-??-??[T ][0-2][0-9]:[0-5][0-9]*' AND substr(date,12,2)<'24'"
+            )
         if "meal_kcal" not in record_columns:
             connection.execute("ALTER TABLE records ADD COLUMN meal_kcal INTEGER")
         if "additional_category_ids_json" not in record_columns:

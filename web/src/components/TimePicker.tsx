@@ -1,4 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { Clock3 } from 'lucide-react';
+import { localMinute } from '../utils/transactionTime';
 import { Button, Sheet } from './ui';
 
 const digits = (n: number) => String(n).padStart(2, '0');
@@ -42,7 +44,32 @@ function TimeColumn({ label, count, initial, selected, onChange }: {
   );
 }
 
-export function TimePicker({ initialTime, onClose, onConfirm }: {
+export function TransactionTimeField({ value, onChange, hint, compact, disabled }: {
+  value?: string | null;
+  onChange: (time: string | null) => void;
+  hint?: string;
+  compact?: boolean;
+  disabled?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const save = (time: string | null) => {
+    setOpen(false);
+    onChange(time);
+  };
+  return <>
+    <button type="button" disabled={disabled} className={compact ? undefined : 'choice-trigger date-trigger'}
+      aria-label={`交易时间 ${value || '未指定'}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
+      {compact ? <><span className="receipt-date"><Clock3 size={15} aria-hidden />{value || '添加时间'}</span>
+        {value && hint && <small>{hint}</small>}</> : <><span>{value || '未指定'}</span><Clock3 size={16} aria-hidden /></>}
+    </button>
+    {open && <TimePicker title="交易时间" initialTime={value || localMinute()} onClose={() => setOpen(false)}
+      onConfirm={save} onClear={value ? () => save(null) : undefined} />}
+  </>;
+}
+
+export function TimePicker({ initialTime, onClose, onConfirm, title = '提醒时间', onClear }: {
+  title?: string;
+  onClear?: () => void;
   initialTime: string;
   onClose: () => void;
   onConfirm: (time: string) => void;
@@ -51,8 +78,11 @@ export function TimePicker({ initialTime, onClose, onConfirm }: {
   const [hour, setHour] = useState(initialHour);
   const [minute, setMinute] = useState(initialMinute);
   return (
-    <Sheet open title="提醒时间" onClose={onClose}
-      footer={<Button size="large" onClick={() => onConfirm(`${digits(hour)}:${digits(minute)}`)}>保存时间</Button>}>
+    <Sheet open title={title} onClose={onClose}
+      footer={<div className={onClear ? 'draft-exit-actions' : undefined}>
+        {onClear && <Button size="large" variant="secondary" onClick={onClear}>清空时间</Button>}
+        <Button size="large" onClick={() => onConfirm(`${digits(hour)}:${digits(minute)}`)}>保存时间</Button>
+      </div>}>
       <div className="reminder-time-picker" data-no-popup-drag>
         <TimeColumn label="小时" count={24} initial={initialHour} selected={hour} onChange={setHour} />
         <span aria-hidden>:</span>

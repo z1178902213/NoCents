@@ -12,6 +12,8 @@ import { changeRecordAmount, flowTitle, normalizeRecordInput } from '../utils/re
 import { ChoiceField, ChoiceSheet } from './ChoiceField';
 import { RecordCategoryFields } from './RecordCategoryFields';
 import { tagChoices } from '../utils/taxonomyTree';
+import { localMinute, recordTime } from '../utils/transactionTime';
+import { TransactionTimeField } from './TimePicker';
 import { DatePicker } from './DatePicker';
 import { ImageGrid } from './Images';
 import { Button, Field, Segmented, Sheet } from './ui';
@@ -23,7 +25,7 @@ export function emptyRecord(currency = 'CNY', type: RecordType = 'expense'): Rec
     title: type === 'transfer' ? '账户转账' : type === 'refund' ? '退款' : '',
     amount: '',
     currency,
-    date: todayISO(),
+    date: todayISO(), transaction_time: localMinute(),
     account_id: null,
     to_account_id: null,
     to_amount: null,
@@ -67,9 +69,9 @@ function RecordTags({ presets, selected, onChange }: {
   </div>;
 }
 
-export function RecordFields({ value, onChange, onDateSelected, attachments, invalidField, allowFlow = true }: {
+export function RecordFields({ value, onChange, onDateSelected, onTimeSelected, attachments, invalidField, allowFlow = true }: {
   allowFlow?: boolean; value: RecordInput; onChange: (value: RecordInput) => void;
-  onDateSelected?: () => void; attachments?: ReactNode; invalidField?: keyof RecordInput;
+  onDateSelected?: () => void; onTimeSelected?: () => void; attachments?: ReactNode; invalidField?: keyof RecordInput;
 }) {
   const { book, accounts, notify } = useApp();
   const [more, setMore] = useState(Boolean(value.merchant || value.note || value.tags.length));
@@ -135,14 +137,21 @@ export function RecordFields({ value, onChange, onDateSelected, attachments, inv
         <input name="title" placeholder={value.fund_flow ? flowTitle({ ...value, title: '' }) : undefined} aria-invalid={invalidField === 'title' || undefined} value={value.title} onChange={(event) => update('title', event.target.value)} autoComplete="off" />
       </Field>
       {attachments}
-      <div className={isTransfer || borrowed ? '' : 'entry-date-account'}>
+      <div className="entry-date-account">
         <Field label="日期">
           <DatePicker label="日期" value={value.date.slice(0, 10)} onChange={date => {
             onDateSelected?.();
-            update('date', date);
+            onChange({ ...value, date, transaction_time: recordTime(value) || null });
           }} />
         </Field>
-        {!borrowed && <div className={isTransfer ? 'field-row' : ''}>
+        <Field label="时间">
+          <TransactionTimeField value={recordTime(value)} onChange={time => {
+            onTimeSelected?.();
+            onChange({ ...value, date: value.date.slice(0, 10), transaction_time: time });
+          }} />
+        </Field>
+      </div>
+      {!borrowed && <div className={isTransfer ? 'field-row' : ''}>
           <Field label={sourceLabel} error={fromAccount && fromAccount.currency !== value.currency ? '账户与金额币种不同，请重新选择' : undefined}>
             <ChoiceField label={sourceLabel} name="account_id" invalid={invalidField === 'account_id'}
               value={value.account_id || ''} onChange={changeSource}
@@ -165,8 +174,7 @@ export function RecordFields({ value, onChange, onDateSelected, attachments, inv
               />
             </Field>
           )}
-        </div>}
-      </div>
+      </div>}
       {crossCurrency && (
         <Field label={`实际转入金额（${toAccount.currency === 'CNY' ? '人民币' : toAccount.currency}）`}>
           <input name="to_amount" aria-invalid={invalidField === 'to_amount' || undefined} inputMode="decimal" value={value.to_amount || ''} onChange={(event) => update('to_amount', amountInput(event.target.value))} placeholder="0.00" />

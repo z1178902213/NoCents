@@ -80,7 +80,7 @@ export function modelFeedback(task: Pick<RecognitionTask, 'model_runs' | 'status
 }
 
 const conflictNames = new Map(Object.entries({
-  type: '收支类型', currency: '币种', amount: '金额', date: '日期', account_id: '账户',
+  type: '收支类型', currency: '币种', amount: '金额', date: '日期', transaction_time: '时间', account_id: '账户',
   to_account_id: '转入账户', to_amount: '转入金额', category_id: '分类', images: '凭证',
 }));
 

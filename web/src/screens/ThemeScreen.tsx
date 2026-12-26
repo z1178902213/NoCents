@@ -3,7 +3,7 @@ import { Check, Palette } from 'lucide-react';
 import { useApp } from '../AppContext';
 import { themes } from '../theme/themes';
 import { appearances } from '../theme/appearance';
-import { TopBar } from '../components/ui';
+import { Segmented, TopBar } from '../components/ui';
 
 export function ThemeScreen() {
   const { launcher, preferences, updatePreferences } = useApp();
@@ -22,6 +22,15 @@ export function ThemeScreen() {
           </button>
         ))}
       </div>
+      <section className="scheme-controls" aria-label="显示效果">
+        <Segmented label="明暗模式" value={preferences.colorMode}
+          options={[{ value: 'light', label: '浅色' }, { value: 'dark', label: '深色' }, { value: 'system', label: '跟随系统' }]}
+          onChange={colorMode => updatePreferences({ colorMode })} />
+        <button type="button" role="switch" aria-checked={preferences.reduceTransparency} className="transparency-option"
+          onClick={() => updatePreferences({ reduceTransparency: !preferences.reduceTransparency })}>
+          降低透明度<i aria-hidden />
+        </button>
+      </section>
       <h2 className="appearance-title">应用图标</h2>
       <div className="launcher-options" role="group" aria-label="应用图标">
         {(Object.keys(icons) as IconId[]).map(id => (

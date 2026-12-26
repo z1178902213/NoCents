@@ -35,7 +35,7 @@ def receipt(account_id, amount="15", id="repay-1"):
 def test_split_repay_and_delete(client, ledger):
     path, data = ledger
     recipient = make_account(client, path.split("/")[-1], "微信")["id"]
-    payload = dict(data, personal_amount="23.56", category_id="food")
+    payload = dict(data, personal_amount="23.56", category_id="food", transaction_time="13:40")
     result = client.post(path + "/advances", json=payload)
     assert result.status_code == 200, result.text
     main = result.json()
@@ -44,14 +44,16 @@ def test_split_repay_and_delete(client, ledger):
     assert "advance_request_hash" not in main
     assert client.post(path + "/advances", json=payload).json() == main
     assert client.post(path + "/advances", json=dict(payload, amount="109")).status_code == 409
-    assert len(client.get(path + "/records").json()) == 2
+    assert client.post(path + "/advances", json=dict(payload, transaction_time="13:41")).status_code == 409
+    assert [r["transaction_time"] for r in client.get(path + "/records").json()] == ["13:40", "13:40"]
     assert client.get(path + "/records", params={"query": "同事"}).json() == [main]
     pending = main["to_account_id"]
     assert balances(client, path) == {data["account_id"]: "900.00", recipient: "0.00", pending: "76.44"}
     repayment = path + "/advances/advance-1/repayments"
-    part = receipt(recipient)
+    part = dict(receipt(recipient), transaction_time="16:05")
     returned = client.post(repayment, json=part).json()
     assert returned["advance_id"] == main["id"] and returned["account_id"] == pending
+    assert returned["transaction_time"] == "16:05"
     assert client.post(repayment, json=part).json() == returned
     assert client.post(repayment, json=receipt(recipient, "61.45", "repay-2")).status_code == 400
     assert client.post(repayment, json=receipt(recipient, "61.44", "repay-2")).status_code == 200
@@ -73,7 +75,7 @@ def test_in_place_conversion(client, ledger):
     path, data = ledger
     old = expense_payload(
         data["account_id"], id="old", amount="100", source_id="receipt:1", merchant="商家",
-        note="原备注", category_id="food", tags=["同事"], meal_kcal=320,
+        note="原备注", category_id="food", tags=["同事"], meal_kcal=320, transaction_time="12:20",
         items=[{"title": "拌面", "amount": "100.00", "category_id": "food", "tags": []}],
         images=[f"/api/files/{path.split('/')[-1]}/meal.jpg"],
     )
@@ -83,7 +85,7 @@ def test_in_place_conversion(client, ledger):
     result = client.post(path + "/advances", json=payload)
     assert result.status_code == 200, result.text
     current = result.json()
-    for key in ("id", "date", "merchant", "note", "tags", "images", "source_id"):
+    for key in ("id", "date", "transaction_time", "merchant", "note", "tags", "images", "source_id"):
         assert old[key] == current[key]
     assert current["amount"] == "71.69"
     assert current["items"] == [] and current["advance_original_items"] == old["items"]
@@ -95,6 +97,7 @@ def test_in_place_conversion(client, ledger):
     assert all(not row.get("meal_kcal") for row in records)
     expense = next(item for item in records if item["type"] == "expense")
     assert expense["category_id"] == "food" and expense["amount"] == "28.31"
+    assert expense["transaction_time"] == old["transaction_time"]
     assert not expense["source_id"]
 
 

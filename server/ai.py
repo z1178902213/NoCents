@@ -33,7 +33,7 @@ from .models import MAX_MEAL_KCAL
 from .money import decimal_value, money_text
 from .receipt_accounts import resolve_receipt_account
 from .receipt_categories import decode_category_keys, prompt_catalog, receipt_categories, suggested_tags
-from .receipt_dates import parse_date_context, resolve_receipt_date
+from .receipt_dates import clear_shared_times, parse_date_context, resolve_receipt_date, resolve_receipt_time
 
 router = APIRouter()
 
@@ -223,6 +223,7 @@ def _candidate(
         uncertain_field("images")
     indices = [i for i, url in enumerate(task_images, 1) if url in images] if "images" not in uncertain else []
     date, date_source, review_date = resolve_receipt_date(raw, indices, date_context)
+    transaction_time, time_source = resolve_receipt_time(raw, indices, date_context)
     if review_date:
         uncertain_field("date")
     accounts = connection.execute(
@@ -288,9 +289,13 @@ def _candidate(
 
     merchant = str(raw.get("merchant") or "").strip()
     title = str(raw.get("title") or "").strip() or merchant
+    # A screenshot may be taken well after payment. Only a transaction clock rules out a match.
+    paid_at = transaction_time if time_source == "explicit" else None
     duplicate_id = raw.get("duplicate_id") or None
     if duplicate_id and not connection.execute(
-        "SELECT 1 FROM records WHERE id=? AND book_id=?", (duplicate_id, task["book_id"])
+        "SELECT 1 FROM records WHERE id=? AND book_id=? "
+        "AND (? IS NULL OR transaction_time IS NULL OR transaction_time=?)",
+        (duplicate_id, task["book_id"], paid_at, paid_at),
     ).fetchone():
         duplicate_id = None
     if not duplicate_id and amount and date:
@@ -298,10 +303,12 @@ def _candidate(
         # This only flags a possible match; the user decides whether to attach images.
         existing = connection.execute(
             "SELECT id FROM records WHERE book_id=? AND type=? AND amount=? AND currency=? "
-            "AND date=? AND account_id IS ? "
+            "AND substr(date,1,10)=? AND account_id IS ? "
+            "AND (? IS NULL OR transaction_time IS NULL OR transaction_time=?) "
             "AND ((?<>'' AND TRIM(title)=?) OR (?<>'' AND TRIM(merchant)=?)) "
-            "ORDER BY created_at DESC LIMIT 1",
-            (task["book_id"], kind, amount, currency, date, account_id, title, title, merchant, merchant),
+            "ORDER BY (transaction_time=?) DESC,created_at DESC LIMIT 1",
+            (task["book_id"], kind, amount, currency, date[:10], account_id, paid_at, paid_at,
+             title, title, merchant, merchant, paid_at),
         ).fetchone()
         if existing:
             duplicate_id = existing["id"]
@@ -313,6 +320,8 @@ def _candidate(
         "currency": currency,
         "date": date,
         "date_source": date_source,
+        "transaction_time": transaction_time,
+        "time_source": time_source,
         "account_id": account_id,
         "to_account_id": to_account_id,
         **({"account_suggestion": suggestion} if suggestion else {}),
@@ -394,6 +403,11 @@ def recognize_task(connection: sqlite3.Connection, task: sqlite3.Row) -> list[di
         "支出取付款日，收入取到账日，退款取退款日，排除下单、发货等无关日期。"
         "date_text 只抄本笔日期原文，保留今天、昨天、前天或缺年份的月日，勿自行换算或补年。"
         "date 仅在有完整年月日时填 YYYY-MM-DD，其他情况留空。没有日期时两项都填空字符串。"
+        "transaction_time 只填本笔实际支付、转账成功、到账或退款成功时间，按24小时制 HH:mm，秒数舍去。"
+        "排除下单、发货、预计到账等无关时间，退款不取原付款时间。"
+        "请留意截图左上角状态栏，它只有时间没有日期。把清晰可见的时分单独填入 status_bar_time，"
+        "仅供缺少实际交易时间和截图或照片拍摄时间时参考，不得填入 transaction_time、date 或 date_text。"
+        "不要跨图、跨笔借用时间，一图多笔不填状态栏时间。两项时间各自无依据时填 null，勿补当前时间或默认零点。"
         "local_day 是手机发起识别时的当地日期，只用于理解补充文字，不能代替截图中的交易日期。"
         "账户只能使用给定 ID，标签只能使用给定标签。不同付款分别输出。"
         "book.categories 包含当前账本全部可选分类，空键列出顶层，其余键给出该父类的子类列表。"
@@ -421,6 +435,7 @@ def recognize_task(connection: sqlite3.Connection, task: sqlite3.Row) -> list[di
         "不得按金额推断热量，不要将同一餐重复估算或将其他凭证的菜品算在本笔。"
         "仅返回 JSON 对象：{\"records\":[{\"type\":\"expense|income|transfer|refund\","
         "\"title\":\"\",\"amount\":\"\",\"currency\":\"\",\"date\":\"\",\"date_text\":\"\","
+        "\"transaction_time\":null,\"status_bar_time\":null,"
         "\"account_id\":null,\"account_text\":\"\",\"to_account_id\":null,\"to_account_text\":\"\","
         "\"to_amount\":null,\"category_id\":null,\"additional_category_ids\":[],"
         "\"tags\":[],\"items\":[],\"image_indices\":[],\"meal_kcal\":null,\"merchant\":\"\",\"note\":\"\",\"uncertain\":[]}]}。"
@@ -436,10 +451,12 @@ def recognize_task(connection: sqlite3.Connection, task: sqlite3.Row) -> list[di
     def normalize(rows: list[dict]) -> list[dict]:
         for row in rows:
             decode_category_keys(row, category_keys)
-        return [
+        candidates = [
             _candidate(connection, task, raw, index, date_context=date_context, multi_payment=len(rows) > 1)
             for index, raw in enumerate(rows)
         ]
+        clear_shared_times(candidates)
+        return candidates
 
     if len(models) == 1:
         return normalize(request_rows(model))

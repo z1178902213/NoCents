@@ -2,7 +2,7 @@ import type { Candidate, ImageDay, RecognitionTask, RecordInput } from '../types
 import { todayISO } from './date';
 
 export function receiptInput(candidate: Candidate): RecordInput {
-  const { uncertain: _uncertain, duplicate_id: _duplicate, mergedSourceIds: _merged, date_source: _source,
+  const { uncertain: _uncertain, duplicate_id: _duplicate, mergedSourceIds: _merged, date_source: _source, time_source: _timeSource,
     fusion_votes: _votes, fusion_conflicts: _conflicts,
     fusion_amounts: _amounts, fusion_dates: _dates,
     account_suggestion: _account, to_account_suggestion: _target, skippedAccountSides: _skipped, ...input } = candidate;
@@ -12,6 +12,30 @@ export function receiptInput(candidate: Candidate): RecordInput {
 export function withConfirmedDate(candidate: Candidate, date: string): Candidate {
   return { ...candidate, date, date_source: 'manual', uncertain: candidate.uncertain.filter(field => field !== 'date'),
     duplicate_id: candidate.date === date ? candidate.duplicate_id : null };
+}
+
+export function withConfirmedTime(candidate: Candidate, time: string | null): Candidate {
+  return { ...candidate, transaction_time: time, time_source: 'manual',
+    duplicate_id: time && time !== candidate.transaction_time ? null : candidate.duplicate_id,
+    uncertain: candidate.uncertain.filter(field => field !== 'transaction_time') };
+}
+
+type TimeHint = Pick<Candidate, 'transaction_time' | 'time_source'>;
+const unknownTime: TimeHint = { transaction_time: null, time_source: 'unknown' };
+
+export function mergeReceiptTime(rows: Candidate[]): TimeHint {
+  if (new Set(rows.map(row => row.date.slice(0, 10))).size !== 1) return unknownTime;
+  const rank = (row: Candidate) => {
+    if (row.time_source === 'manual') return 4;
+    if (!row.transaction_time) return 0;
+    if (row.time_source === 'explicit') return 3;
+    return row.time_source === 'status_bar' ? 1 : 2;
+  };
+  const best = Math.max(...rows.map(rank));
+  const options = rows.filter(row => rank(row) === best);
+  if (!best || new Set(options.map(row => row.transaction_time)).size !== 1) return unknownTime;
+  const { transaction_time, time_source } = options[0];
+  return { transaction_time, time_source };
 }
 
 export function mergeReceiptDate([first, ...others]: Candidate[]) {
@@ -41,6 +65,18 @@ function imageDay(images: string[], task: ReceiptSources) {
     uncertain: !hint || !trusted || days.length < images.length };
 }
 
+function imageTime(images: string[], task: ReceiptSources): TimeHint {
+  const hints = images.map(src => task.date_context?.image_days[task.images.indexOf(src)]);
+  const first = hints[0];
+  if (!first?.time || first.source === 'modified' || hints.some(hint => !hint || hint.source === 'modified'
+    || hint.day !== first.day || hint.time !== first.time)) return unknownTime;
+  return { transaction_time: first.time, time_source: first.source };
+}
+
+export function manualReceiptDate(images: string[], task: ReceiptSources) {
+  return { date: imageDay(images, task).date, transaction_time: imageTime(images, task).transaction_time };
+}
+
 export function withReceiptDate(row: Candidate, task: ReceiptSources): Candidate {
   if (row.date || row.date_source === 'manual' || row.mergedSourceIds?.length) return row;
   const { date, date_source } = imageDay(row.images, task);
@@ -50,9 +86,12 @@ export function withReceiptDate(row: Candidate, task: ReceiptSources): Candidate
 export function withReceiptImages(candidate: Candidate, images: string[], task?: ReceiptSources): Candidate {
   const row = { ...candidate, images, uncertain: candidate.uncertain.filter(field => field !== 'images') };
   const source = candidate.date_source;
+  if (images.length === candidate.images.length && images.every(src => candidate.images.includes(src))) return row;
+  if (candidate.time_source && !['explicit', 'manual', 'unknown'].includes(candidate.time_source)) {
+    Object.assign(row, task ? imageTime(images, task) : unknownTime);
+  }
   if (!task?.date_context || !source || source === 'manual' || source === 'explicit' ||
-      (!candidate.date && candidate.mergedSourceIds?.length) ||
-      (images.length === candidate.images.length && images.every(src => candidate.images.includes(src)))) return row;
+      (!candidate.date && candidate.mergedSourceIds?.length)) return row;
   // A relative date depends on the original screenshot's text. Do not silently
   // replace it with the capture date when that screenshot changes.
   if (source === 'relative') return { ...row, uncertain: [...new Set([...row.uncertain, 'date'])] };

@@ -30,7 +30,7 @@ describe('服务器响应与安卓首次启动', () => {
       await new RealApi().recognize('book', [file], '咖啡', ['existing']);
       expect(JSON.parse(String(body.get('date_context')))).toEqual({
         local_day: '2026-12-19',
-        image_days: [null, { day: '2026-12-18', source: 'filename' }],
+        image_days: [null, { day: '2026-12-18', time: '18:30', source: 'filename' }],
       });
       expect(body.get('note')).toBe('咖啡');
       expect(body.get('images')).toBe('["existing"]');

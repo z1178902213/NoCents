@@ -1,19 +1,3 @@
-.gold-account > button {
-  width: 100%;
-  border: 0;
-  background: transparent;
-  padding: 0;
-  text-align: left;
-}
-.gold-heading {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: calc(15 * var(--ro-px));
-  font-weight: 600;
-  margin-bottom: calc(12 * var(--ro-px));
-}
-.gold-heading > svg:last-child { flex: none; margin-left: auto; color: #97979c; }
 .gold-summary, .gold-sheet {
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
@@ -29,7 +13,9 @@
   background: var(--card);
   padding: calc(18 * var(--ro-px)) var(--asset-inset);
   border-radius: calc(18 * var(--ro-px));
+  border: 1px solid rgb(31 31 32 / .12);
 }
+:root[data-theme="dark"] .gold-account .gold-summary { border-color: rgb(255 255 255 / .22); }
 .gold-figures, .gold-quote, .gold-day > div {
   display: flex;
   flex-wrap: wrap;
@@ -37,10 +23,10 @@
   justify-content: space-between;
   gap: 3px 12px;
 }
-.gold-figures { color: #78787e; }
+.gold-figures { color: var(--muted); }
 .gold-figures strong {
   display: block;
-  color: #1c1c1e;
+  color: var(--text);
   margin-top: 3px;
   font-size: calc(17 * var(--ro-px));
   font-weight: 600;
@@ -51,5 +37,120 @@
 .gold-day + .gold-day { border-top: 1px solid var(--line); }
 .gold-day:last-child { padding-bottom: 0; }
 .gold-day > div + div { color: var(--muted); font-size: 1rem; margin-top: 4px; }
-.gold-figures .gold-gain, .gold-day .gold-gain { color: #d63b3f; }
-.gold-figures .gold-loss, .gold-day .gold-loss { color: #2f855a; }
+.gold-figures .gold-gain, .gold-sheet .gold-gain { color: var(--income-tone, #bc2635); }
+.gold-figures .gold-loss, .gold-sheet .gold-loss { color: var(--expense-tone, #08744b); }
+.gold-overview { --gold-stroke: #956112; container-type: inline-size; }
+:root[data-theme="dark"] .gold-overview { --gold-stroke: #f8c971; }
+.gold-date {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: -6px -9px 6px;
+  font-size: 1rem;
+  text-align: center;
+  font-weight: 580;
+}
+.gold-date button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: none;
+  border: none;
+  color: var(--text);
+}
+.gold-date button:active:enabled { background: var(--surface-inset); }
+.gold-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 4px;
+  gap: 4px;
+  border-radius: 19px;
+  background: var(--surface-inset);
+}
+.gold-metrics button {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  padding: 10px;
+  min-height: 48px;
+  text-align: left;
+  color: var(--muted);
+  font-size: max(13px, .95rem);
+  overflow-wrap: anywhere;
+}
+.gold-metrics [aria-pressed=true] {
+  font-weight: 620;
+  color: var(--text);
+  background: var(--card);
+  box-shadow: var(--control-edge, var(--edge));
+  border-color: var(--line);
+}
+:root[data-theme="dark"] .gold-metrics [aria-pressed=true] { background: var(--surface-hover); }
+.gold-metrics strong {
+  display: block;
+  margin-top: 2px;
+  color: var(--text);
+  line-height: 1.3;
+  font-size: clamp(max(16px, 1.12rem), 5.1vw, 1.55rem);
+  letter-spacing: -.02em;
+}
+.gold-metrics[data-long=true] { grid-template-columns: minmax(0, 1fr); }
+.gold-metrics[data-long=true] button {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.gold-metrics[data-long=true] strong { font-size: max(15px, 1.1rem); }
+.gold-overview .gold-quote {
+  margin: 10px 4px 6px;
+  font-size: max(12px, .93rem);
+  color: var(--muted);
+}
+.gold-chart {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(42%);
+  grid-template-rows: 140px auto;
+  grid-template-rows: clamp(112px, 19dvh, 156px) auto;
+  gap: 6px 12px;
+  margin: 14px 2px 14px 6px;
+  font-size: max(12px, .85rem);
+  color: var(--muted);
+  line-height: 1.3;
+}
+.gold-chart[data-single=true] { grid-template-rows: 84px auto; }
+.gold-chart-track {
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  min-width: 0;
+  cursor: crosshair;
+}
+.gold-chart-track > svg { display: block; overflow: visible; }
+.gold-chart-track:focus-visible { border-radius: 8px; outline: 2px solid var(--accent); outline-offset: 4px; }
+.gold-grid { stroke: var(--line); }
+.gold-zero, .gold-cursor { stroke: var(--muted); stroke-width: 1; }
+.gold-cursor { stroke-dasharray: 3 3; }
+.gold-chart-scale { display: grid; align-items: start; text-align: right; }
+.gold-chart-scale span { grid-area: 1 / 1; position: relative; transform: translateY(-50%); }
+.gold-chart-dates { display: flex; justify-content: space-between; gap: 4px; container-type: inline-size; }
+@container (max-width: 18rem) {
+  .gold-chart-dates span:nth-child(2) { display: none; }
+}
+.gold-chart-note { margin: -4px 0 10px; font-size: max(12px,.88rem); color: var(--muted); }
+.gold-no-trend { padding: 18px 0 20px; color: var(--muted); text-align: center; }
+.gold-sheet .gold-periods > button { padding-inline: 2px; min-width: 44px; min-height: 44px; font-size: max(13px, .96rem); }
+@container (max-width: 15rem) {
+  .gold-metrics { grid-template-columns: minmax(0, 1fr); }
+  .gold-sheet .gold-periods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-radius: 22px; }
+}
+@media (max-width: 355px) {
+  .gold-chart-dates span:nth-child(2) { display: none; }
+  .gold-metrics button { padding-inline: 7px; }
+}
+@media (prefers-contrast: more), (forced-colors: active) {
+  .gold-account .gold-summary, .gold-metrics [aria-pressed=true] { border-color: currentColor; }
+}

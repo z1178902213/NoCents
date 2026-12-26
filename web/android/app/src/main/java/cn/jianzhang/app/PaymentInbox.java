@@ -103,6 +103,7 @@ final class PaymentInbox {
         }
         String id = UUID.randomUUID().toString();
         JSONObject row = new JSONObject().put("id",id).put("at",at).put("fingerprint",fingerprint)
+            .put("transactionTime",parsed.transactionTime).put("transactionDay",parsed.transactionDay)
             .put("source",parsed.source).put("type",parsed.type).put("amount",parsed.amount)
             .put("merchant",parsed.merchant).put("account",parsed.account).put("sample",sample);
         if (rows.length() >= LIMIT) { cancel(c,rows.getJSONObject(0)); rows.remove(0); }

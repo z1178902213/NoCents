@@ -10,6 +10,7 @@ export function SmartImage({ src, alt, className = '', readablePortrait = false,
 }) {
   const { preferences } = useApp();
   const placeholder = useRef<HTMLSpanElement>(null);
+  const ambient = useRef<HTMLCanvasElement>(null);
   const [image, setImage] = useState<ImageHandle>();
   const [failed, setFailed] = useState(false);
   const [cleared, setCleared] = useState(0);
@@ -61,12 +62,20 @@ export function SmartImage({ src, alt, className = '', readablePortrait = false,
       </span>
     );
   }
-  return image ? <img className={className} src={image.url} alt={alt} decoding="async"
-    onLoad={readablePortrait ? event => {
-      const { naturalWidth, naturalHeight } = event.currentTarget;
-      event.currentTarget.toggleAttribute('data-long-portrait', naturalWidth > 0 && naturalHeight / naturalWidth > 2.5);
-    } : undefined}
-    onError={() => { image.invalidate(); setFailed(true); onFailure?.(); }} /> : <span ref={placeholder} className={`image-placeholder ${className}`} />;
+  if (!image) return <span ref={placeholder} className={`image-placeholder ${className}`} />;
+  return <>
+    {readablePortrait && preferences.appearance === 'aurora' &&
+      <canvas ref={ambient} className="image-ambient" width={12} height={12} aria-hidden="true" />}
+    <img className={className} src={image.url} alt={alt} decoding="async"
+      onLoad={readablePortrait ? event => {
+        const photo = event.currentTarget;
+        const veil = ambient.current;
+        // Extend just the edge colours into the margins, using the already decoded image.
+        if (veil?.offsetWidth) veil.getContext('2d')?.drawImage(photo, 0, 0, veil.width, veil.height);
+        photo.toggleAttribute('data-long-portrait', photo.naturalWidth > 0 && photo.naturalHeight / photo.naturalWidth > 2.5);
+      } : undefined}
+      onError={() => { image.invalidate(); setFailed(true); onFailure?.(); }} />
+  </>;
 }
 
 export function ImageGrid({ images, title = '账目图片', className = '', compact = false, featured = false, onRemove }: { images: string[]; title?: string; className?: string; compact?: boolean; featured?: boolean; onRemove?: (index: number) => void }) {

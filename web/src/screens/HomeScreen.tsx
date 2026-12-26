@@ -134,9 +134,8 @@ export function HomeScreen({ active = true }: { active?: boolean }) {
   const currency = book?.currency || 'CNY';
   const connected = connection === 'online' || preferences.demoMode;
   const ready = Boolean(book && summary && !summaryLoading && !error && connected);
-  const tiles = preferences.appearance === 'glacier';
-  const week = useMemo(() => tiles && book && connected && !loading
-    ? recentWeek(records, book.id, currency, today) : null, [tiles, book, connected, loading, records, currency, today]);
+  const week = useMemo(() => book && connected && !loading
+    ? recentWeek(records, book.id, currency, today) : null, [book, connected, loading, records, currency, today]);
   const day = useMemo(() => week ? week[6] : book && connected && !loading
     ? dayOverview(records, book.id, currency, today) : null, [week, book, connected, loading, records, currency, today]);
   const recent = useMemo(() => recentRecords(records, book?.id || ''), [records, book?.id]);
@@ -158,19 +157,18 @@ export function HomeScreen({ active = true }: { active?: boolean }) {
   const dayIncome = money(day?.income);
   const dayExpense = money(day?.expense.replace(/^-/, ''));
   const netRefund = day?.expense.startsWith('-');
-  const modern = preferences.appearance !== 'classic';
   const monthPicker = <button type="button" className="overview-month" aria-label="选择账单月份" onClick={() => setMonthOpen(true)}>
     {monthLabel}<ChevronDown size={13} aria-hidden />
   </button>;
   const todayCards = (
-    <div className={`overview-split overview-today ${tiles ? 'today-tiles' : ''} ${Math.max(dayIncome.length, dayExpense.length) > 12 ? 'overview-stacked' : ''}`}
+    <div className={`overview-split overview-today today-tiles ${Math.max(dayIncome.length, dayExpense.length) > 12 ? 'overview-stacked' : ''}`}
       role="group" aria-label={`今天 ${today}`} aria-busy={loading}>
       <button type="button" disabled={!day} onClick={() => navigate('records', undefined, { start: today, end: today, type: 'income' })}>
-        今日收入{tiles && <ChevronRight size={15} aria-hidden />}<strong className="overview-in">{dayIncome}</strong>
+        今日收入<ChevronRight size={15} aria-hidden /><strong className="overview-in">{dayIncome}</strong>
         {week && <WeekBars week={week} field="income" />}
       </button>
       <button type="button" disabled={!day} onClick={() => navigate('records', undefined, { start: today, end: today, type: day?.expenseType })}>
-        {netRefund ? '今日净退款' : '今日支出'}{tiles && <ChevronRight size={15} aria-hidden />}
+        {netRefund ? '今日净退款' : '今日支出'}<ChevronRight size={15} aria-hidden />
         <strong className={netRefund ? 'overview-in' : 'overview-out'}>{dayExpense}</strong>
         {week && <WeekBars week={week} field="expense" />}
       </button>
@@ -188,10 +186,9 @@ export function HomeScreen({ active = true }: { active?: boolean }) {
       </header>
       <div className="ro-home-content">
         {!firstBook && <>
-          {!modern && monthPicker}
-          <section className="overview-summary" aria-label={monthLabel + (tiles ? '收支' : '与今日收支')}>
+          <section className="overview-summary" aria-label={monthLabel + '收支'}>
             <div className="overview-top">
-              {modern ? <span className="overview-period">{monthPicker}净收入</span> : <span>净收入</span>}
+              <span className="overview-period">{monthPicker}净收入</span>
               <button type="button" className="overview-balance" disabled={!book} onClick={() => navigate('accounts')}>
                 账户总余额 <span>{money(total)}</span>
               </button>
@@ -208,9 +205,8 @@ export function HomeScreen({ active = true }: { active?: boolean }) {
                 {period}支出<strong className="overview-out">{expense}</strong>
               </button>
             </div>
-            {!tiles && todayCards}
           </section>
-          {tiles && todayCards}
+          {todayCards}
         </>}
         {budget && <button className="overview-budget" data-over={budget.overBudget} type="button" onClick={() => navigate('budget')}>
           <span className="overview-budget-top">

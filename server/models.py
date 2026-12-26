@@ -1,11 +1,18 @@
 from __future__ import annotations
 
+import re
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 MAX_MEAL_KCAL = 10_000
 MealKcal = Annotated[int, Field(strict=True, gt=0, le=MAX_MEAL_KCAL)]
+TRANSACTION_TIME_PATTERN = r"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$"
+TransactionTime = Annotated[str, StringConstraints(strip_whitespace=False, pattern=TRANSACTION_TIME_PATTERN)]
+
+
+def valid_transaction_time(value: object) -> bool:
+    return isinstance(value, str) and re.fullmatch(TRANSACTION_TIME_PATTERN, value) is not None
 
 
 class InputModel(BaseModel):
@@ -75,6 +82,7 @@ class RecordInput(InputModel):
     amount: str
     currency: str = "CNY"
     date: str
+    transaction_time: TransactionTime | None = None
     account_id: str | None = None
     to_account_id: str | None = None
     to_amount: str | None = None
@@ -89,6 +97,10 @@ class RecordInput(InputModel):
     source_id: str | None = None
     merged_source_ids: list[str] = Field(default_factory=list)
 
+    def record_payload(self) -> dict:
+        # Omission allows a legacy ISO datetime to supply the local time. An explicit null clears it.
+        return self.model_dump(exclude={"transaction_time"} - self.model_fields_set)
+
 
 class RecordPatch(InputModel):
     meal_kcal: MealKcal | None = None
@@ -97,6 +109,7 @@ class RecordPatch(InputModel):
     amount: str | None = None
     currency: str | None = None
     date: str | None = None
+    transaction_time: TransactionTime | None = None
     account_id: str | None = None
     to_account_id: str | None = None
     to_amount: str | None = None

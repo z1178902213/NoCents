@@ -5,6 +5,16 @@ import org.junit.Test;
 
 public class PaymentParserTest {
     private static final String WX = "com.tencent.mm", ALI = "com.eg.android.AlipayGphone";
+    @Test public void readsOnlyUnambiguousTransactionClocks() {
+        PaymentParser row = PaymentParser.parse(ALI,"支付成功","实付18元，交易时间：2026年12月25日 8:23:15");
+        assertEquals("08:23", row.transactionTime);
+        assertEquals("2026-12-25", row.transactionDay);
+        assertEquals("00:00", PaymentParser.parse(ALI,"支付成功","实付18元，付款时间 00:00").transactionTime);
+        for (String text : new String[]{"活动截止时间 12:30","付款时间 24:01","支付时间 23:14:89","交易时间 14:30 支付时间 14:32"})
+            assertNull(PaymentParser.parse(ALI,"支付成功","实付18元，"+text).transactionTime);
+        assertNull(PaymentParser.parse(ALI,"退款成功","退款成功18元，原支付时间 22:12").transactionTime);
+    }
+
     @Test public void extractsBankWithoutBalance() {
         PaymentParser item = PaymentParser.parse("com.bankcomm.Bankcomm","交易提醒",
             "尾号1234储蓄卡在示例咖啡店消费人民币18.50元，余额100.00元");

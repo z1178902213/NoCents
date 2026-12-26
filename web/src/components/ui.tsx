@@ -1,7 +1,7 @@
 import { useId, useImperativeHandle, useLayoutEffect, useRef } from 'react';
 import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertCircle, ArrowLeft, ChevronLeft, Check, CheckCircle2, Info, LoaderCircle, X } from 'lucide-react';
+import { AlertCircle, ChevronLeft, Check, CheckCircle2, Info, LoaderCircle, X } from 'lucide-react';
 import { useApp } from '../AppContext';
 import { bindPopupDrag } from '../utils/popupGesture';
 
@@ -55,12 +55,10 @@ export function IconButton({ label, children, className = '', ...props }: Button
 }
 
 export function BackButton({ journal = false }: { journal?: boolean }) {
-  const { goBack, preferences } = useApp();
-  const Icon = !journal && preferences.appearance === 'classic' ? ArrowLeft : ChevronLeft;
-  if (journal && preferences.appearance === 'classic') return <button type="button" aria-label="返回" className="journal-back" onClick={goBack}><Icon size={23} aria-hidden /></button>;
+  const { goBack } = useApp();
   return (
     <IconButton label="返回" onClick={goBack} className={journal ? 'journal-back' : 'back-button'}>
-      <Icon size={24} strokeWidth={2.25} aria-hidden />
+      <ChevronLeft size={24} strokeWidth={2.25} aria-hidden />
     </IconButton>
   );
 }

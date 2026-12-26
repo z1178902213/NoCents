@@ -1,6 +1,7 @@
 import type { AccountRecord, Book, Category, RecordQuery, RecordType } from '../types';
 import { categoryMatches, categorySums } from './categoryReport';
 import { isDateInRange } from './date';
+import { recordTime } from './transactionTime';
 import { subtractAmounts, sumAmounts } from './money';
 
 export { descendantCategoryIds } from './categoryReport';
@@ -15,6 +16,22 @@ function newestEntry(a: AccountRecord, b: AccountRecord): number {
 
 export function recentRecords(records: AccountRecord[], bookId: string) {
   return records.filter(row => row.book_id === bookId).sort(newestEntry).slice(0, 4);
+}
+
+export function compareTransactionDate(a: AccountRecord, b: AccountRecord): number {
+  return b.date.slice(0, 10).localeCompare(a.date.slice(0, 10))
+    || recordTime(b).localeCompare(recordTime(a)) || newestEntry(a, b);
+}
+
+export function groupRecordsByDay(records: AccountRecord[]) {
+  const groups = new Map<string, AccountRecord[]>();
+  for (const record of records) {
+    const day = record.date.slice(0, 10);
+    const group = groups.get(day);
+    if (group) group.push(record);
+    else groups.set(day, [record]);
+  }
+  return [...groups];
 }
 
 export function visibleRecentTags(widths: number[], available: number, gap: number, more: number): number[] {
@@ -57,7 +74,7 @@ export function filterRecords(
         .filter(Boolean)
         .some((value) => value!.toLocaleLowerCase().includes(needle));
     })
-    .sort((a, b) => b.date.localeCompare(a.date) || newestEntry(a, b));
+    .sort(compareTransactionDate);
 }
 
 export function netExpense(records: AccountRecord[], allocations?: Map<string, string>): string {

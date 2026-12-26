@@ -57,9 +57,14 @@ final class ReceiptMetadata {
         try {
             String original = new ExifInterface(input).getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL);
             if (original != null && original.length() >= 10) {
-                // Preserve the local calendar day at capture, even when viewed in another time zone.
+                // EXIF carries the camera's local wall clock. Keep it even across time zones.
                 String day = original.substring(0, 10).replace(':', '-');
-                image.put("metadata", image.getJSObject("metadata").put("exifDay", day));
+                JSObject metadata = image.getJSObject("metadata").put("exifDay", day);
+                if (original.length() >= 16 && original.charAt(10) == ' ') {
+                    String time = original.substring(11, 16);
+                    if (time.matches("(?:[01][0-9]|2[0-3]):[0-5][0-9]")) metadata.put("exifTime", time);
+                }
+                image.put("metadata", metadata);
             }
         } catch (IOException | RuntimeException ignored) {}
     }

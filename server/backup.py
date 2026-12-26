@@ -16,6 +16,7 @@ from fastapi.responses import Response
 from .ai import AIWorker
 from .config import get_data_dir
 from .db import connect, database_path, init_db
+from .models import valid_transaction_time
 
 router = APIRouter()
 _RESTORE_LOCK = threading.RLock()
@@ -86,6 +87,10 @@ def _validate_database(path: Path) -> None:
             columns = {row[1] for row in connection.execute(f"PRAGMA table_info({table})").fetchall()}
             if not required.issubset(columns):
                 raise HTTPException(status_code=400, detail="备份数据库缺少必要字段或不是简账数据库")
+            if table == "records" and "transaction_time" in columns:
+                times = connection.execute("SELECT DISTINCT transaction_time FROM records WHERE transaction_time IS NOT NULL")
+                if any(not valid_transaction_time(row[0]) for row in times):
+                    raise HTTPException(status_code=400, detail="备份数据库包含无效的交易时间")
     except sqlite3.DatabaseError:
         raise HTTPException(status_code=400, detail="备份数据库无法读取") from None
     finally:

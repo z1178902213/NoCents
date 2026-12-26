@@ -1,9 +1,12 @@
 import { HelpBubble } from './HelpBubble';
-import { useState } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { GoldAccount } from '../types';
 import { compareAmounts, formatMoney } from '../utils/money';
+import { beijingDay, goldDays, type GoldMetric, type GoldPeriod } from '../utils/goldTrend';
+import { formatDate } from '../utils/date';
 import { AccountIcon } from './AccountIcon';
+import { GoldTrend } from './GoldTrend';
 import { Button, Field, Sheet } from './ui';
 import '../styles/gold-account.css';
 
@@ -27,7 +30,7 @@ function money(value: string | null) {
 }
 
 function quote(price: string | null, stale: boolean, day?: string | null) {
-  return price == null ? '暂无报价' : `${money(price)}/克${stale ? ' · ' + (day?.slice(5) || '旧价') : ''}`;
+  return price == null ? '暂无报价' : `${money(price)}/克${stale ? ' · 旧价' + (day ? ' ' + day.slice(5) : '') : ''}`;
 }
 
 function Profit({ value }: { value: string | null }) {
@@ -56,16 +59,63 @@ function GoldSummary({ account }: { account: GoldAccount }) {
   );
 }
 
+const periods: { id: GoldPeriod; title: string }[] = [
+  { id: 'week', title: '7天' }, { id: 'month', title: '1个月' },
+  { id: 'halfYear', title: '半年' }, { id: 'year', title: '1年' },
+];
+
+function GoldOverview({ account }: { account: GoldAccount }) {
+  const [period, setPeriod] = useState<GoldPeriod>('week');
+  const [metric, setMetric] = useState<GoldMetric>('balance');
+  const [selected, setSelected] = useState<string | null>(null);
+  const today = beijingDay();
+  const points = useMemo(() => goldDays(account, period, today), [account, period, today]);
+  const longAmount = useMemo(() => points.some(({ day }) => day && (
+    money(day.balance).length > 12 || money(day.profit).length > 11)), [points]);
+  const last = points.length - 1;
+  const match = selected ? points.findIndex(point => point.date === selected) : -1;
+  const index = match < 0 ? last : match;
+  const { day, date } = points[index];
+  const select = (i: number) => setSelected(i === last ? null : points[i].date);
+  return <section className="gold-overview" aria-label="持仓走势">
+    <div className="gold-date">
+      <button type="button" aria-label="前一天" disabled={!index} onClick={() => select(index - 1)}>
+        <ChevronLeft size={18} aria-hidden />
+      </button>
+      <time dateTime={date}>{index === last && '今天 · '}{formatDate(date, true)}</time>
+      <button type="button" aria-label="后一天" disabled={index === last} onClick={() => select(index + 1)}>
+        <ChevronRight size={18} aria-hidden />
+      </button>
+    </div>
+    <div className="gold-metrics" data-long={longAmount} role="group" aria-label="走势指标">
+      <button type="button" aria-pressed={metric === 'balance'} onClick={() => setMetric('balance')}>
+        总市值<strong>{money(day?.balance ?? null)}</strong>
+      </button>
+      <button type="button" aria-pressed={metric === 'profit'} onClick={() => setMetric('profit')}>
+        每日盈亏<Profit value={day?.profit ?? null} />
+      </button>
+    </div>
+    <div className="gold-quote">
+      {day ? <><span>{day.grams} 克</span><span>{quote(day.price, day.stale, date === today ? account.source_day : null)}</span></>
+        : <span>当天暂无持仓记录</span>}
+    </div>
+    <GoldTrend points={points} metric={metric} index={index} select={select} />
+    <div className="gold-periods segmented" role="group" aria-label="走势时段">
+      {periods.map(({ id, title }) => (
+        <button type="button" key={id} className={period === id ? 'selected' : ''} aria-pressed={period === id}
+          onClick={() => { setPeriod(id); setSelected(null); }}>{title}</button>
+      ))}
+    </div>
+  </section>;
+}
+
 function GoldHistory({ account }: { account: GoldAccount }) {
   const { history } = account;
   const [limit, setLimit] = useState(30);
   if (!history.length) return null;
   return (
     <section className="gold-history">
-      <h3>每日盈亏<HelpBubble label="黄金盈亏怎么算">
-        按上金所 Au99.99 延时报价估算，休市时沿用最近收盘价。北京时间零点结算前一天，增减持本身不计盈亏，也不计入日常收支。
-        {account.fetched_at && <div>采集于 {account.fetched_at.slice(0, 16).replace('T', ' ')}</div>}
-      </HelpBubble></h3>
+      <h3>历史明细</h3>
       {history.slice(0, limit).map(day => (
         <div key={day.date} className="gold-day">
           <div><time dateTime={day.date}>{day.date}</time><Profit value={day.profit} /></div>
@@ -84,8 +134,8 @@ export function GoldCard({ account, onEdit }: { account: GoldAccount; onEdit: ()
   const [open, setOpen] = useState(false);
   return (
     <section className="asset-group gold-account">
-      <button type="button" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        <span className="gold-heading">
+      <button type="button" className="asset-account-link" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        <span className="asset-account-name">
           <AccountIcon id={account.icon || 'gold'} size={26} />
           <span>{account.name}</span>
           <ChevronRight size={15} aria-hidden />
@@ -93,8 +143,12 @@ export function GoldCard({ account, onEdit }: { account: GoldAccount; onEdit: ()
         <GoldSummary account={account} />
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title={account.name} className="gold-sheet"
+        headingAction={<HelpBubble label="黄金盈亏怎么算">
+          按上金所 Au99.99 延时报价估算，休市时沿用最近收盘价。北京时间零点结算前一天，增减持本身不计盈亏，也不计入日常收支。
+          {account.fetched_at && <div>采集于 {account.fetched_at.slice(0, 16).replace('T', ' ')}（北京时间）</div>}
+        </HelpBubble>}
         footer={<Button size="large" onClick={() => { setOpen(false); onEdit(); }}>编辑黄金账户</Button>}>
-        <GoldSummary account={account} />
+        <GoldOverview account={account} />
         <GoldHistory account={account} />
       </Sheet>
     </section>

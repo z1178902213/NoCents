@@ -1,9 +1,17 @@
 export const appearances = [
   { id: 'glacier', name: '清透' },
-  { id: 'tide', name: '柔雾' },
-  { id: 'paper', name: '素笺' },
-  { id: 'classic', name: '原版' },
+  { id: 'aurora', name: '凝光' },
 ] as const;
+
+export type ColorMode = 'light' | 'dark' | 'system';
+
+export function loadColorMode(value: unknown): ColorMode {
+  return value === 'dark' || value === 'system' ? value : 'light';
+}
+
+export function isDark(mode: ColorMode, systemDark: boolean) {
+  return mode === 'system' ? systemDark : mode === 'dark';
+}
 
 export type Appearance = typeof appearances[number]['id'];
 

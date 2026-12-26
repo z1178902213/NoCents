@@ -22,19 +22,36 @@ describe('原图日期', () => {
       file('downloaded.png', Date.now()),
     ];
     expect(receiptDateContext(files).image_days).toEqual([
-      { day: '2024-02-29', source: 'filename' }, { day: '2026-12-16', source: 'filename' },
+      { day: '2024-02-29', time: '00:07', source: 'filename' }, { day: '2026-12-16', time: '15:09', source: 'filename' },
       null, null, { day: '2026-12-18', source: 'modified' }, null, null,
+    ]);
+  });
+
+  it('文件名只取完整有效的时分秒，修改时间即使精确到秒也不推断交易时间', () => {
+    expect(receiptDateContext([
+      file('IMG_20261217090205.jpg'),
+      file('截图2026-12-17_246003.png'),
+      file('Screenshot_20261217_120099.png'),
+      file('IMG_20261217_1234567.jpg'),
+      file('download.png', new Date(2026, 11, 17, 8, 30).getTime()),
+    ]).image_days).toEqual([
+      { day: '2026-12-17', time: '09:02', source: 'filename' },
+      { day: '2026-12-17', source: 'filename' },
+      { day: '2026-12-17', source: 'filename' },
+      { day: '2026-12-17', source: 'filename' },
+      { day: '2026-12-17', source: 'modified' },
     ]);
   });
 
   it('追加图片时按已有图片地址配对，重排或缺图时不误用其他图片的日期', () => {
     const context = receiptDateContext([file('Screenshot_20261219_000000.png')], ['b', 'other', 'a'], {
       id: 'uploaded', images: ['a', 'b'], created_at: '2026-12-16T16:02:00Z',
-      date_context: { local_day: '2026-12-17', image_days: [{ day: '2026-12-15', source: 'exif' }, null] },
+      date_context: { local_day: '2026-12-17', image_days: [{ day: '2026-12-15', time: '22:33', source: 'exif' }, null] },
     });
     expect(context).toEqual({
       local_day: '2026-12-17',
-      image_days: [null, null, { day: '2026-12-15', source: 'exif' }, { day: '2026-12-19', source: 'filename' }],
+      image_days: [null, null, { day: '2026-12-15', time: '22:33', source: 'exif' },
+        { day: '2026-12-19', time: '00:00', source: 'filename' }],
     });
   });
 
@@ -43,7 +60,7 @@ describe('原图日期', () => {
       id: 'local-old', bookId: 'offline-test', note: '', existingImages: ['uploaded'],
       createdAt: '2026-12-17T10:00:00Z',
       dateContext: { local_day: '2026-12-17', image_days: [
-        { day: '2026-12-11', source: 'media' }, { day: '2026-12-14', source: 'exif' }, null,
+        { day: '2026-12-11', time: '00:01', source: 'media' }, { day: '2026-12-14', time: '23:59', source: 'exif' }, null,
       ] },
       files: ['a', 'b'].map(name => ({ name, type: 'image/png', blob: file(name) })),
     });
@@ -54,7 +71,7 @@ describe('原图日期', () => {
     expect(context).toEqual({
       local_day: '2026-12-17',
       image_days: [
-        { day: '2026-12-11', source: 'media' }, { day: '2026-12-14', source: 'exif' }, null,
+        { day: '2026-12-11', time: '00:01', source: 'media' }, { day: '2026-12-14', time: '23:59', source: 'exif' }, null,
         { day: '2026-12-18', source: 'filename' },
       ],
     });

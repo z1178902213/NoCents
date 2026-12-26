@@ -11,6 +11,7 @@ import {
   syncDailyReminderSource,
 } from './api/reminder';
 import { AboutScreen } from './screens/AboutScreen';
+import { AccountDetailScreen } from './screens/AccountDetailScreen';
 import { AccountsScreen } from './screens/AccountsScreen';
 import { AiScreen } from './screens/AiScreen';
 import { BackupScreen } from './screens/BackupScreen';
@@ -115,6 +116,7 @@ function RoutedApp() {
     case 'recognition': screen = <RecognitionScreen />; break;
     case 'books': break;
     case 'accounts': screen = <AccountsScreen />; break;
+    case 'account': screen = <AccountDetailScreen key={backgroundRoute.current.id} />; break;
     case 'taxonomy': screen = <TaxonomyScreen />; break;
     case 'budget': screen = <BudgetScreen />; break;
     case 'reminder': screen = <ReminderScreen />; break;

@@ -181,3 +181,53 @@ def test_missing_fields_are_not_votes_against_a_resolved_account_category_or_dat
     incomplete = row("a", category_id=None, account_id=None, date="2026-01-03", date_source="local")
     result, = fuse_candidates([[incomplete], [incomplete], [row("c")]], "t")
     assert (result["category_id"], result["account_id"], result["date"]) == ("food", "wallet", "2026-01-02")
+
+
+def test_actual_transaction_time_wins_over_repeated_capture_hints():
+    screenshot = row("a", transaction_time="10:02", time_source="media", duplicate_id="stale")
+    status = row("b", transaction_time="10:03", time_source="status_bar")
+    actual = row("c", transaction_time="09:59", time_source="explicit")
+    result, = fuse_candidates([[screenshot], [screenshot], [actual]], "t")
+    assert (result["transaction_time"], result["time_source"]) == ("09:59", "explicit")
+    assert not result["fusion_conflicts"] and result["duplicate_id"] is None
+    result, = fuse_candidates([[status], [screenshot], [status]], "t")
+    assert (result["transaction_time"], result["time_source"]) == ("10:02", "media")
+    result, = fuse_candidates([[screenshot], [dict(actual, transaction_time="10:02")]], "t")
+    assert result["time_source"] == "explicit" and result["duplicate_id"] is None
+
+
+def test_explicit_time_disagreement_requires_review_and_follows_consensus():
+    a = row("a", transaction_time="12:16", time_source="explicit")
+    b = row("b", transaction_time="12:18", time_source="explicit")
+    result, = fuse_candidates([[a], [b], [b]], "t")
+    assert result["transaction_time"] == "12:18"
+    assert result["fusion_conflicts"] == result["uncertain"] == ["transaction_time"]
+
+
+def test_payment_day_beats_screenshot_day_and_an_unrelated_time_is_not_combined():
+    photo = row("photo", date="2026-01-03", date_source="media", transaction_time="00:02", time_source="media")
+    paid = row("paid", date="2026-01-02", transaction_time="23:59", time_source="explicit")
+    result, = fuse_candidates([[photo], [photo], [paid]], "t")
+    assert (result["date"], result["transaction_time"]) == ("2026-01-02", "23:59")
+    no_time = row("another", date="2026-01-01", transaction_time=None, time_source="unknown")
+    result, = fuse_candidates([[paid], [no_time], [no_time]], "t")
+    assert (result["date"], result["transaction_time"]) == ("2026-01-01", None)
+
+
+def test_same_merchant_repeated_purchases_are_aligned_by_their_own_time():
+    a = row("a", transaction_time="09:18", time_source="explicit")
+    b = row("b", transaction_time="12:18", time_source="explicit")
+    rows = fuse_candidates([[a, b], [b, a]], "t")
+    assert [(r["transaction_time"], r["fusion_votes"]) for r in rows] == [("09:18", 2), ("12:18", 2)]
+    shared = row("c", transaction_time="12:20", time_source="media")
+    other = row("d", title="面包", merchant="烘焙店", transaction_time=None, time_source="unknown")
+    rows = fuse_candidates([[shared], [shared, other], [shared, other]], "t")
+    assert len(rows) == 2 and all(r["transaction_time"] is None for r in rows)
+
+
+def test_fusion_does_not_copy_a_time_from_a_different_amount_or_image_set():
+    bare = row("main", transaction_time=None, time_source="unknown")
+    extra = row("extra", transaction_time="11:51", time_source="explicit")
+    for other in (dict(extra, amount="26.00"), dict(extra, images=["a", "b"])):
+        result, = fuse_candidates([[bare], [other]], "t")
+        assert (result["transaction_time"], result["time_source"]) == (None, "unknown")

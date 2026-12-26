@@ -1,0 +1,323 @@
+/* 凝光 uses one Regular layer under each group of controls. The reading
+   surface, the search morph and the moving sheet stay opaque throughout. */
+:root[data-appearance="aurora"] {
+  --tool-rgb: 255 255 255;
+  --bar-rgb: 255 255 255;
+  --tool-highlight: #ffffffed;
+  --tool-rim: #29374721;
+  --tool-shadow: #192d4821;
+  --tool-pressed: #25334612;
+  --control-edge: inset 0 1px 1px var(--tool-highlight), inset 0 0 0 1px var(--tool-rim),
+    0 2px 3px -1px var(--shadow-soft-ink), 0 7px 15px -7px var(--tool-shadow);
+  --popup-surface: #fcfbf8;
+  --popup-shadow: inset 0 1px 0 var(--tool-highlight), 0 1px 3px #18243310,
+    0 7px 16px -6px #17213224, 0 22px 52px -15px #1924373d;
+  --nav-glass-tint: 226 232 240;
+  --nav-glass-blur: 20px;
+  --nav-glass-saturation: 1.35;
+  --nav-glass-opacity: .68;
+  --nav-glass-sheen: .42;
+  --nav-active-height: calc(100% + 4px);
+  --nav-active-width: calc(100% + 2px);
+  --nav-active-shadow: .16;
+  --nav-label: #393f4b;
+  --nav-shell-stroke: #727e902e;
+  --nav-active-face: #ffffffed;
+  --nav-active-stroke: #fff;
+}
+
+/* Dark glass uses a denser tint to keep pale glyphs visible over white receipts.
+   The existing light 清透 values remain in nav-glass.css and appearance.css. */
+:root[data-theme="dark"] {
+  --tool-rgb: 51 53 60;
+  --bar-rgb: 18 19 23;
+  --tool-highlight: #ffffff29;
+  --tool-rim: #ffffff21;
+  --tool-shadow: #0006;
+  --tool-pressed: #ffffff1c;
+  --popup-surface: #24252a;
+  --popup-scrim: rgb(0 0 0 / .54);
+  --popup-shadow: inset 0 1px 0 #ffffff0c, 0 3px 8px #0003, 0 18px 44px -8px #0009;
+  --control-edge: inset 0 1px 0 var(--tool-highlight), inset 0 0 0 1px var(--tool-rim),
+    0 2px 4px #0002, 0 6px 12px -6px var(--tool-shadow);
+  --nav-glass-tint: 30 31 36;
+  --nav-glass-opacity: .86;
+  --nav-glass-brightness: .84;
+  --nav-glass-sheen: .045;
+  --nav-label: #d4d6de;
+  --nav-shell-stroke: #ffffff38;
+  --nav-active-face: #ffffff22;
+  --nav-active-stroke: #ffffff30;
+}
+:root[data-appearance="aurora"][data-theme="dark"] {
+  --nav-glass-tint: 38 41 50;
+  --nav-glass-sheen: .09;
+  --nav-active-face: #565b69f5;
+  --nav-active-stroke: #ffffff36;
+}
+
+:root:is([data-appearance="aurora"], [data-theme="dark"]) {
+  --frost: rgb(var(--tool-rgb));
+  --bar-fill: var(--canvas);
+  --bubble-fill: var(--card);
+  --tool-filter: none;
+  --popup-rim: var(--tool-rim);
+  --media-fill: #21252d;
+  --media-filter: none;
+  --media-ambient: none;
+}
+
+/* Start from solid controls, including on older Android WebViews. */
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  @media not ((prefers-reduced-transparency: reduce) or (prefers-contrast: more) or (forced-colors: active)) {
+    :root:is([data-appearance="aurora"], [data-theme="dark"]):not([data-reduce-transparency="true"]) {
+      --frost: linear-gradient(150deg, rgb(var(--tool-rgb) / .95), rgb(var(--tool-rgb) / .62) 67%, rgb(var(--tool-rgb) / .8));
+      --bar-fill: linear-gradient(rgb(var(--bar-rgb) / .96), rgb(var(--bar-rgb) / .78) 68%, rgb(var(--bar-rgb) / .69));
+      --bubble-fill: rgb(var(--tool-rgb) / .91);
+      --tool-filter: blur(16px) saturate(1.18);
+    }
+    :root[data-appearance="aurora"]:not([data-reduce-transparency="true"]) {
+      --media-fill: linear-gradient(145deg, rgb(30 35 43 / .68), rgb(12 16 24 / .62));
+      --media-filter: blur(10px) saturate(1.2);
+      --media-ambient: block;
+    }
+  }
+}
+
+/* Sticky titles read through a single fading scroll edge. Buttons above it
+   do not start a second backdrop pass. */
+:root:is([data-appearance="aurora"], [data-theme="dark"]) .route-background > .page {
+  --bar-surface: var(--bar-fill);
+  --bar-rim: var(--control-edge);
+}
+:root:is([data-appearance="aurora"], [data-theme="dark"]) .ledger-home.ro-home-page .home-topline::before,
+:root:is([data-appearance="aurora"], [data-theme="dark"]) .route-background > .page :is(.top-bar, .journal-tools, .tree-tools, .receipt-header)::before {
+  background: var(--bar-fill);
+  -webkit-backdrop-filter: var(--tool-filter);
+  backdrop-filter: var(--tool-filter);
+}
+:root:is([data-appearance="aurora"], [data-theme="dark"]) .ro-home-actions :is(.button, .icon-button),
+:root:is([data-appearance="aurora"], [data-theme="dark"]) .page.receipt-review .receipt-home,
+:root:is([data-appearance="aurora"], [data-theme="dark"]) .ro-report-page .ro-period-trigger {
+  background: var(--frost);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root:is([data-appearance="aurora"], [data-theme="dark"]) .route-background > .page
+  :is(.top-bar-action button, .back-button, .journal-back, .journal-date, .journal-filter):enabled:active,
+:root:is([data-appearance="aurora"], [data-theme="dark"]) .page.receipt-review .receipt-home:enabled:active,
+:root:is([data-appearance="aurora"], [data-theme="dark"]) .ro-report-page .ro-period-trigger:active {
+  background-color: var(--surface-track);
+}
+:root[data-appearance="aurora"] .home-topline .ro-home-actions {
+  gap: 0;
+  border-radius: 999px;
+  background: var(--frost);
+  box-shadow: var(--control-edge);
+}
+:root[data-appearance="aurora"] .home-topline .ro-home-actions > button {
+  box-shadow: none;
+  background: transparent;
+}
+:root[data-appearance="aurora"] .home-topline .ro-home-actions > .button { position: relative; padding-left: 12px; }
+:root[data-appearance="aurora"] .home-topline .ro-home-actions > .button::before {
+  content: "";
+  position: absolute;
+  inset: 28% auto 28% 0;
+  width: 1px;
+  background: var(--tool-rim);
+}
+:root[data-appearance="aurora"] .home-topline .ro-home-actions > button:enabled:active {
+  background: var(--tool-pressed);
+  transform: none;
+}
+:root[data-theme="dark"][data-appearance="glacier"] .ro-home-actions > button:enabled:active { background-color: var(--surface-track); }
+
+/* The SVG keeps the same live outline, measured hit targets and drag path. */
+:root:is([data-appearance="aurora"], [data-theme="dark"]) .bottom-nav .nav-glass-outline path { stroke: var(--nav-shell-stroke); }
+:root:is([data-appearance="aurora"], [data-theme="dark"]) .bottom-nav .nav-liquid path {
+  fill: var(--nav-active-face);
+  stroke: var(--nav-active-stroke);
+}
+:root[data-appearance="aurora"] .bottom-nav .nav-glass-outline {
+  filter: drop-shadow(0 2px 2px var(--shadow-ink)) drop-shadow(0 7px 10px var(--tool-shadow));
+}
+:root[data-appearance="aurora"] .bottom-nav .nav-glass-outline path { fill: rgb(var(--tool-rgb) / .16); }
+:root:is([data-appearance="aurora"], [data-theme="dark"]) .main-navigation .bottom-nav > button:not(.nav-add, .active) { color: var(--nav-label); }
+:root[data-appearance="aurora"] .main-navigation .bottom-nav > button.active { color: var(--accent); }
+:root[data-appearance="aurora"] .bottom-nav .nav-add,
+:root[data-appearance="aurora"] .page.receipt-review .recognition-submit-bar > .button {
+  background-image: linear-gradient(154deg, #ffffff2b, transparent 60%);
+  box-shadow: inset 0 1px 1px #ffffff61, 0 0 0 1px var(--tool-rim),
+    0 2px 4px var(--shadow-ink), 0 9px 18px -7px var(--tool-shadow);
+}
+
+/* Sheet and search share depth, but never sample the background. Leave the
+   transparent morph host and the gesture transforms to their components. */
+:root:is([data-appearance="aurora"], [data-theme="dark"]) .sheet {
+  --popup-surface: inherit;
+  --popup-rim: inherit;
+  --popup-shadow: inherit;
+  background: var(--popup-surface);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root[data-appearance="aurora"] .sheet .sheet-footer {
+  box-shadow: inset 0 1px 0 var(--tool-highlight), 0 -4px 12px -9px var(--tool-shadow);
+}
+:root:is([data-appearance="aurora"], [data-theme="dark"]) .overview-search {
+  --overview-search-surface: var(--popup-surface);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root[data-theme="dark"] .overview-search::backdrop { background: rgb(0 0 0 / .35); }
+:root:is([data-appearance="aurora"], [data-theme="dark"]) .help-popover,
+:root[data-appearance="aurora"] .toast,
+:root[data-appearance="aurora"] .pull-refresh:is([data-pulling], [data-busy], [data-ready]) {
+  color: var(--ink);
+  background: var(--bubble-fill);
+  border: 1px solid var(--tool-rim);
+  box-shadow: inset 0 1px 0 var(--tool-highlight), 0 2px 5px var(--shadow-soft-ink), 0 9px 24px -7px var(--tool-shadow);
+  -webkit-backdrop-filter: var(--tool-filter);
+  backdrop-filter: var(--tool-filter);
+}
+:root[data-appearance="aurora"] .pull-refresh:is([data-ready], [data-busy]) { color: var(--accent); }
+
+/* Clear is confined to short media controls. An extremely small colour sample
+   fills letterbox margins and the space below the image, never the image itself. */
+:root[data-appearance="aurora"] .ledger-evidence-lead,
+:root[data-appearance="aurora"] .ledger-image-sheet .image-viewer {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--surface-inset);
+}
+:root[data-appearance="aurora"] .image-ambient {
+  display: var(--media-ambient);
+  position: absolute;
+  inset: -24px;
+  z-index: -1;
+  width: calc(100% + 48px);
+  height: calc(100% + 48px);
+  pointer-events: none;
+  filter: blur(22px) saturate(.88);
+  opacity: .58;
+}
+:root[data-appearance="aurora"] .ledger-image-stage { background: transparent; }
+:root[data-appearance="aurora"] .ledger-evidence-expand,
+:root[data-appearance="aurora"] .ledger-image-sheet .viewer-actions,
+:root[data-appearance="aurora"] .page.receipt-review .candidate-images .ro-attachment-remove svg {
+  background: var(--media-fill);
+  color: white;
+  border: 1px solid #ffffff57;
+  box-shadow: inset 0 1px 0 #ffffff2e, 0 1px 3px #070a1021, 0 6px 16px -6px #070a105c;
+  -webkit-backdrop-filter: var(--media-filter);
+  backdrop-filter: var(--media-filter);
+}
+:root[data-theme="dark"] .page.receipt-review .candidate-images .ro-attachment-remove { color: white; }
+:root[data-appearance="aurora"] .ledger-evidence-expand { padding: 7px 11px; font-size: max(12px, .88rem); }
+:root[data-appearance="aurora"] .ledger-image-sheet .viewer-actions {
+  align-self: center;
+  max-width: calc(100% - 16px);
+  flex-wrap: wrap;
+  min-height: 54px;
+  gap: 2px;
+  padding: 4px;
+  margin: 10px 0 14px;
+  border-radius: 28px;
+}
+:root[data-appearance="aurora"] .sheet.ledger-image-sheet .viewer-actions > button {
+  color: inherit;
+  box-shadow: none;
+  background: none;
+}
+:root[data-appearance="aurora"] .sheet.ledger-image-sheet .viewer-actions > button:enabled:active { background: #ffffff27; }
+:root[data-appearance="aurora"] .viewer-actions > .ledger-zoom { margin: 0; padding-inline: 14px; }
+:root[data-appearance="aurora"] .viewer-actions > span { font-size: 1rem; font-weight: 600; }
+:root[data-appearance="aurora"] .viewer-actions > button:focus-visible {
+  outline: 2px solid white;
+  outline-offset: -3px;
+}
+
+/* Mirror the existing system preference rules for the in-app switch. This
+   includes 清透's older hard-coded filters, not just the new material tokens. */
+:root[data-reduce-transparency="true"] {
+  --surface: var(--card);
+  --summary-surface: var(--card);
+  --frost: var(--card);
+  --control-edge: inset 0 0 0 1px var(--line-strong);
+  --nav-active-face: var(--surface-track);
+  --nav-shell-stroke: var(--line-strong);
+  --nav-active-stroke: var(--line-strong);
+  --tool-rim: var(--line-strong);
+}
+:root[data-reduce-transparency="true"] .sheet {
+  --summary-fill: var(--card);
+  --field-fill: var(--card);
+  --control-surface: var(--card);
+  --popup-rim: var(--line-strong);
+  background: var(--popup-surface);
+}
+:root[data-reduce-transparency="true"] .route-background > .page {
+  --bar-surface: var(--canvas);
+  --input-face: var(--card);
+  --bar-rim: var(--control-edge);
+}
+:root[data-reduce-transparency="true"] .ledger-home.ro-home-page .home-topline,
+:root[data-reduce-transparency="true"] .page.receipt-review .receipt-header { background: var(--canvas); }
+:root[data-reduce-transparency="true"] .ledger-home.ro-home-page .home-topline::before,
+:root[data-reduce-transparency="true"] .page.receipt-review .receipt-header::before,
+:root[data-reduce-transparency="true"] .nav-glass-surface::before { display: none; }
+:root[data-reduce-transparency="true"] .route-background > .page :is(.top-bar, .journal-tools, .tree-tools)::before {
+  bottom: 0;
+  -webkit-mask-image: none;
+  mask-image: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: var(--canvas);
+}
+:root[data-reduce-transparency="true"] .nav-glass-surface,
+:root[data-reduce-transparency="true"] .ro-report-page .ro-period-trigger,
+:root[data-reduce-transparency="true"] .page.receipt-review .receipt-home,
+:root[data-appearance="glacier"][data-reduce-transparency="true"] .ro-home-actions :is(.button, .icon-button) {
+  background: var(--card);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root[data-reduce-transparency="true"] .bottom-nav .nav-glass-outline path { fill: none; stroke: var(--line-strong); }
+:root[data-reduce-transparency="true"] .bottom-nav .nav-liquid path { fill: var(--surface-track); stroke: var(--line-strong); }
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root[data-appearance] {
+    --nav-active-face: var(--surface-track);
+    --nav-active-stroke: var(--line-strong);
+    --nav-shell-stroke: var(--line-strong);
+    --tool-rim: var(--line-strong);
+    --control-edge: inset 0 0 0 1px var(--line-strong);
+  }
+  :root[data-appearance] .main-page-panel .ro-home-actions > :is(.button, .icon-button) {
+    background: var(--card);
+    border: none;
+  }
+  :root[data-appearance="aurora"] .main-page-panel .ro-home-actions > button { background: none; }
+  :root[data-appearance] .bottom-nav .nav-glass-outline path { fill: none; }
+  :root[data-appearance] .sheet {
+    --summary-fill: var(--card);
+    --field-fill: var(--card);
+    --control-surface: var(--card);
+  }
+}
+@media (forced-colors: active) {
+  :root[data-appearance] .bottom-nav .nav-liquid path { fill: Canvas; stroke: Highlight; stroke-width: 2px; }
+  :root[data-appearance] .bottom-nav .nav-glass-outline path { stroke: CanvasText; }
+  :root[data-appearance] :is(.sheet, .help-popover, .viewer-actions, .overview-search:not([data-morphing])) { border-color: CanvasText; }
+  :root[data-appearance] :is(.back-button, .journal-back, .nav-add, .receipt-home, .ro-home-actions > button) {
+    outline: 1px solid ButtonText;
+    outline-offset: -1px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-appearance] .toast { animation: none; }
+  :root[data-appearance] .help-trigger svg,
+  :root[data-appearance] .ledger-image-sheet .viewer-actions button { transition: none; }
+}

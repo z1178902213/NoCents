@@ -10,7 +10,7 @@ import uuid
 import zipfile
 import xml.etree.ElementTree as ET
 from collections import Counter
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -18,18 +18,20 @@ from typing import Any
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 from openpyxl import Workbook, load_workbook
+from openpyxl.styles.numbers import is_datetime
 from openpyxl.utils.datetime import from_excel
 
 from .config import get_data_dir
 from .db import get_connection
 from .ledger import book_to_dict, list_records, normalize_currency, require_book, save_batch
 from .money import decimal_value, money_text, normalize_date
-from .models import ImportCommit, MAX_MEAL_KCAL
+from .models import ImportCommit, MAX_MEAL_KCAL, valid_transaction_time
 
 router = APIRouter()
 
 HEADER_ALIASES = {
-    "date": {"日期", "时间", "交易时间", "记账日期", "交易日期", "date", "datetime"},
+    "date": {"日期", "记账日期", "交易日期", "date", "datetime"},
+    "transaction_time": {"时间", "交易时间", "交易时分", "时分", "time", "transaction_time"},
     "type": {"类型", "收支类型", "交易类型", "收支", "收/支", "收支类别", "type"},
     "account": {"账户", "收支账户", "付款账户", "支付账户", "支出账户", "账号", "转出账户", "account"},
     "to_account": {"转入账户", "到账账户", "收款账户", "目标账户", "toaccount"},
@@ -108,6 +110,9 @@ def _find_header(rows: list[Any]) -> tuple[int, dict[str, int]]:
             for key, aliases in NORMALIZED_ALIASES.items():
                 if header in aliases and key not in mapping:
                     mapping[key] = column
+        # Older spreadsheets used a single 时间 / 交易时间 column for the whole datetime.
+        if "date" not in mapping and "transaction_time" in mapping:
+            mapping["date"] = mapping.pop("transaction_time")
         score = len(mapping) + 3 * int("date" in mapping) + 3 * int(
             "amount" in mapping or "income_amount" in mapping or "expense_amount" in mapping
         )
@@ -130,17 +135,23 @@ def _cell_text(row: Any, mapping: dict[str, int], key: str) -> str:
     return str(value).strip()
 
 
-def _parse_excel_date(value: Any, epoch: datetime) -> str:
-    if isinstance(value, datetime):
-        return value.isoformat(timespec="seconds")
-    if isinstance(value, date):
-        return value.isoformat()
+def _parse_excel_date(cell: Any, epoch: datetime) -> str:
+    value = cell.value
     if isinstance(value, (int, float)) and not isinstance(value, bool):
-        converted = from_excel(value, epoch=epoch)
-        if isinstance(converted, datetime):
-            return converted.isoformat(timespec="seconds")
-        return converted.isoformat()
-    return normalize_date(str(value).strip())
+        value = from_excel(value, epoch=epoch)
+    # Excel usually represents a date-only cell as a datetime at midnight.
+    if isinstance(value, datetime) and value.time() == time.min and is_datetime(cell.number_format.lower()) != "datetime":
+        return value.date().isoformat()
+    return normalize_date(value)
+
+
+def _parse_excel_time(value: Any) -> str | None:
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value < 1:
+        value = from_excel(value)
+    if isinstance(value, time):
+        return value.isoformat(timespec="minutes")
+    text = str(value).strip()
+    return text if valid_transaction_time(text) else None
 
 
 def _parse_amount(value: Any) -> Decimal:
@@ -272,7 +283,15 @@ def parse_sheet(
         if not date_value and any(re.search(r"合计|总计|小计", value) for value in text_values):
             continue
         try:
-            normalized_date = _parse_excel_date(date_value, epoch)
+            normalized_date = _parse_excel_date(row[mapping["date"]], epoch)
+            transaction_time = normalized_date[11:16] or None
+            if _cell_text(row, mapping, "transaction_time"):
+                clock = _parse_excel_time(row[mapping["transaction_time"]].value)
+                if clock is None:
+                    warnings.append(f"第{row_number}行交易时间无效，已忽略该单元格")
+                elif clock != transaction_time:
+                    normalized_date = normalized_date[:10]
+                    transaction_time = clock
             income_value = row[mapping["income_amount"]].value if "income_amount" in mapping else None
             expense_value = row[mapping["expense_amount"]].value if "expense_amount" in mapping else None
             income = _parse_amount(income_value) if income_value not in {None, ""} else None
@@ -332,6 +351,7 @@ def parse_sheet(
                 "amount": money_text(amount),
                 "currency": currency,
                 "date": normalized_date,
+                "transaction_time": transaction_time,
                 "account_id": account_id,
                 "to_account_id": to_account_id,
                 "to_amount": to_amount,
@@ -417,7 +437,7 @@ def import_commit(book_id: str, payload: ImportCommit):
         raise HTTPException(status_code=404, detail="导入会话不存在或已失效") from None
     if metadata.get("book_id") != book_id or not workbook_path.is_file():
         raise HTTPException(status_code=404, detail="导入会话不属于当前账本")
-    rows = [row.model_dump() for row in payload.rows] if payload.rows is not None else metadata["rows"]
+    rows = [row.record_payload() for row in payload.rows] if payload.rows is not None else metadata["rows"]
     id_map = metadata.get("id_map", {})
     for row in rows:
         if row.get("refund_of") in id_map:
@@ -438,7 +458,7 @@ def import_commit(book_id: str, payload: ImportCommit):
 EXPORT_HEADERS = [
     "日期", "收支类型", "收支账户", "转入账户", "商品类别", "商品名称", "金额", "转入金额",
     "币种", "标签", "商家", "备注", "退款原记录", "来源ID", "账目ID", "图片", "商品明细",
-    "餐食热量（千卡）", "关联分类",
+    "餐食热量（千卡）", "关联分类", "交易时间",
 ]
 
 
@@ -465,6 +485,7 @@ def _export_rows(connection: sqlite3.Connection, book_id: str) -> list[list[Any]
             record["source_id"] or "", record["id"], json.dumps(record["images"], ensure_ascii=False),
             json.dumps(record["items"], ensure_ascii=False), record["meal_kcal"],
             _category_cell([categories.get(key, key) for key in record["additional_category_ids"]]),
+            record["transaction_time"] or "",
         ])
     return [[_safe_cell(value) for value in row] for row in rows]
 

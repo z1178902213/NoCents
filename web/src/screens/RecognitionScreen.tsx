@@ -31,7 +31,8 @@ import type { Candidate, RecognitionTask, RecordInput } from '../types';
 import { formatMoney, isPositiveAmount, newId, sumAmounts } from '../utils/money';
 import { flowTitle, normalizeRecordInput } from '../utils/recordForm';
 import { categoryReviewField, mergeReceiptCategories, receiptCategoryText } from '../utils/recordCategories';
-import { keepReviewedTask, mergeReceiptDate, receiptInput, reviewCandidates, withConfirmedDate, withReceiptDate, withReceiptImages } from '../utils/receiptImages';
+import { TransactionTimeField } from '../components/TimePicker';
+import { manualReceiptDate, mergeReceiptTime, withConfirmedTime, keepReviewedTask, mergeReceiptDate, receiptInput, reviewCandidates, withConfirmedDate, withReceiptDate, withReceiptImages } from '../utils/receiptImages';
 import { fusionNotice, mergeFusionReview, missingReceiptFields, modelFeedback, needsFusionReview, pendingFusionReviews,
   recognitionFeedback, recognitionProgress, reviewKey } from '../utils/recognitionStatus';
 import { applyReceiptAccount, defaultReceiptLimit, missingRequiredAccount, receiptAccountPlan, receiptPosting, receiptSides, sharedSuggestion, withMatchedReceiptAccounts, type AccountSide } from '../utils/receiptAccounts';
@@ -75,6 +76,11 @@ function ModelResults({ task }: { task: RecognitionTask }) {
     </ul>
   </details>;
 }
+
+const timeHints: Record<NonNullable<Candidate['time_source']>, string> = {
+  explicit: '交易时间', exif: '拍摄时间', media: '相册时间', capture: '拍摄时间',
+  filename: '文件名', status_bar: '状态栏', manual: '手动选择', unknown: '',
+};
 
 const dateHints: Record<NonNullable<Candidate['date_source']>, string> = {
   explicit: '票面日期', relative: '按图推算', exif: '照片日期', media: '相册日期', capture: '拍摄日期',
@@ -148,6 +154,7 @@ function RecognitionReview() {
   const note = draftNote ?? task?.note ?? '';
   const [editing, setEditing] = useState<Candidate | null>(null);
   const dateSelected = useRef(false);
+  const timeSelected = useRef(false);
   const [editForm, setEditForm] = useState<RecordInput | null>(null);
   const [discardEdit, setDiscardEdit] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -260,6 +267,7 @@ function RecognitionReview() {
   };
   const openEditor = (candidate: Candidate) => {
     dateSelected.current = false;
+    timeSelected.current = false;
     setEditing(candidate);
     setEditForm(receiptInput(candidate));
   };
@@ -288,7 +296,8 @@ function RecognitionReview() {
     }
     updated.skippedAccountSides = receiptSides.filter(side => !updated[side] &&
       (editing[side] || editing.skippedAccountSides?.includes(side)));
-    const saved = dateSelected.current ? withConfirmedDate({ ...updated, date: editing.date }, updated.date) : updated;
+    let saved = dateSelected.current ? withConfirmedDate({ ...updated, date: editing.date }, updated.date) : updated;
+    if (timeSelected.current) saved = withConfirmedTime({ ...saved, transaction_time: editing.transaction_time }, updated.transaction_time ?? null);
     setResult(task.result.map(candidate => candidate.id === editing.id ? saved : candidate));
     if (isPositiveAmount(updated.amount)) setSelected((previous) => new Set(previous).add(updated.id));
     closeEditor();
@@ -321,6 +330,7 @@ function RecognitionReview() {
       fusion_amounts: undefined, fusion_dates: undefined,
       date: mergedDate.date,
       date_source: mergedDate.date_source,
+      ...mergeReceiptTime(candidates),
       meal_kcal: null,
       id: newId(),
       skippedAccountSides: receiptSides.filter(side => candidates.some(item => item.skippedAccountSides?.includes(side))),
@@ -551,6 +561,9 @@ function RecognitionReview() {
                     <span className="receipt-date"><CalendarDays size={15} aria-hidden />{candidate.date.slice(0, 10) || '选择日期'}</span>
                     {dateHint && candidate.date && <small>{dateHint}</small>}
                   </DatePicker>
+                  <TransactionTimeField compact value={candidate.transaction_time} disabled={submitting}
+                    hint={candidate.time_source && timeHints[candidate.time_source]}
+                    onChange={time => setResult(task.result.map(item => item.id === candidate.id ? withConfirmedTime(item, time) : item))} />
                   {(account || destination || candidate.fund_flow === 'borrow_spend') && <span>
                     <Wallet size={15} aria-hidden />{candidate.fund_flow === 'borrow_spend' ? '借款' : candidate.type === 'transfer'
                       ? `${account?.name || '待选'} → ${destination?.name || '待选'}` : account?.name}
@@ -644,14 +657,16 @@ function RecognitionReview() {
           setAccountSelection(null);
         }} />}
       <Sheet open={Boolean(editing)} onClose={closeEditor} beforeDismiss={beforeDismissEditor} title="编辑候选" wide footer={<Button size="large" onClick={saveEdit}>保存候选</Button>}>
-        {editForm && <RecordFields value={editForm} onChange={setEditForm} onDateSelected={() => { dateSelected.current = true; }} />}
+        {editForm && <RecordFields value={editForm} onChange={setEditForm}
+          onTimeSelected={() => { timeSelected.current = true; }} onDateSelected={() => { dateSelected.current = true; }} />}
         {!isPositiveAmount(editForm?.amount || '') && <InlineNotice tone="warning">请填写金额后再提交。</InlineNotice>}
       </Sheet>
       <DiscardRecordChanges open={discardEdit} onContinue={() => setDiscardEdit(false)} onDiscard={closeEditor} />
       {picking && <ReceiptPicker title={picking === 'manual' ? '手动记账' : picking.title} sources={picking === 'manual' ? photos : task.images}
         initial={picking === 'manual' ? [] : picking.images} onSave={chooseImages} onClose={() => setPicking(null)} />}
       <RecordFormSheet open={manualImages !== null} onClose={() => setManualImages(null)}
-        preset={{ note: task.note, images: task.images.filter(src => manualImages?.includes(src)) }}
+        preset={{ ...manualReceiptDate(manualImages ?? [], { images: photos, date_context: task.date_context }),
+          note: task.note, images: task.images.filter(src => manualImages?.includes(src)) }}
         initialFiles={draft?.files.filter((_, i) => manualImages?.includes(draft.previews[i]))}
         onSaved={(_, keptAll) => {
           if (keptAll && manualImages?.length === photos.length) finishRecognitionTasks([task]);

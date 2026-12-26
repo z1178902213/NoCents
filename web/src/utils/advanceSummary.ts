@@ -1,3 +1,4 @@
+import { compareTransactionDate } from './records';
 import type { AccountRecord, RecordInput } from '../types';
 // The advance API accepts up to ten decimal places. Keep all ten when a
 // repayment arrives in parts, including sub-cent adjustments.
@@ -32,7 +33,7 @@ export interface AdvanceEntry {
 export function advanceEntry(advance: AccountRecord, records: AccountRecord[]): AdvanceEntry {
   const repayments = records.filter(row => row.type === 'transfer' && row.advance_id === advance.id &&
     row.book_id === advance.book_id && row.currency === advance.currency)
-    .sort((a, b) => b.date.localeCompare(a.date));
+    .sort(compareTransactionDate);
   const paid = repayments.reduce((sum, row) => sum + units(row.amount), 0n);
   const left = units(advance.amount) - paid;
   return { advance, repayments, received: amount(paid), remaining: amount(left), settled: left <= 0n };
@@ -60,7 +61,7 @@ export function advanceSummary(records: AccountRecord[], bookId: string, loan = 
       related.set(row.advance_id, payments);
     } else if (row.advance_party != null && isLoan(row) === loan) advances.push(row);
   }
-  const entries = advances.sort((a, b) => b.date.localeCompare(a.date))
+  const entries = advances.sort(compareTransactionDate)
     .map(row => advanceEntry(row, related.get(row.id) || []));
   const totals = new Map<string, { remaining: string; received: string }>();
   for (const { advance, remaining, received } of entries) {

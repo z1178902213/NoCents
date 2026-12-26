@@ -52,3 +52,21 @@ def test_matching_merchant_can_flag_a_differently_worded_title(client):
     with get_connection() as connection:
         result = _candidate(connection, task, {**payload, 'title': '餐饮消费'}, 0)
     assert result['duplicate_id'] == original['id']
+
+
+def test_duplicate_hint_distinguishes_explicit_times_but_allows_a_later_screenshot(client):
+    book = make_book(client)
+    url = f"/api/books/{book['id']}/records"
+    payload = expense_payload(None, merchant='某餐厅')
+    original = client.post(url, json=dict(payload, date='2026-11-18T12:05:29+08:00')).json()
+    task = {'id': 'test-task', 'book_id': book['id'], 'images_json': '["a"]'}
+    def match(**kwargs):
+        with get_connection() as connection:
+            return _candidate(connection, task, dict(payload, **kwargs), 0)['duplicate_id']
+
+    assert match(transaction_time='12:05') == original['id']
+    assert match(transaction_time='12:15') is None
+    assert match(transaction_time='12:15', duplicate_id=original['id']) is None
+    assert match(status_bar_time='12:15') == original['id']
+    client.post(url, json=payload).raise_for_status()
+    assert match(transaction_time='12:05') == original['id']

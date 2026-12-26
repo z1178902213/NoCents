@@ -1,6 +1,6 @@
 /* Sheets are portals, outside .route-background. Keep their base opaque during drag.
    Match the active page's contours and controls without filtering over another sheet. */
-:root:is([data-appearance="glacier"], [data-appearance="tide"], [data-appearance="paper"]) .sheet {
+:root[data-appearance] .sheet {
   --text: var(--ink);
   --muted: var(--caption);
   --income: var(--income-tone);
@@ -57,7 +57,7 @@
   }
 }
 
-:root:is([data-appearance="glacier"], [data-appearance="tide"]) .sheet {
+:root[data-appearance] .sheet {
   --popup-rim: #ffffffcb;
   --popup-shadow: inset 0 1px 0 #fff, 0 12px 40px -8px #211e1d42, 0 2px 6px #17171912;
   --field-edge: inset 0 1px 2px #211d1808;
@@ -116,17 +116,8 @@
 :root[data-appearance="glacier"] .sheet {
   --summary-fill: var(--summary-surface), var(--surface-inset);
 }
-:root[data-appearance="tide"] .sheet {
-  --popup-surface: #f6f4ef;
-  --summary-fill: linear-gradient(145deg, #fff, #fdfbf7);
-}
-:root[data-appearance="paper"] .sheet {
-  --popup-surface: #faf7f0;
-  --popup-shadow: 0 6px 18px #28221821;
-  .ro-detail-summary .record-amount, .amount-input { font-family: Georgia, 'Times New Roman', serif; }
-}
 @media (max-width: 355px) {
-  :root:is([data-appearance="glacier"], [data-appearance="tide"], [data-appearance="paper"]) .sheet {
+  :root[data-appearance] .sheet {
     .ro-detail-actions { gap: 6px; }
     .ro-detail-actions .button, .entry-save-actions .button { padding-inline: 5px; }
     .entry-date-account { grid-template-columns: minmax(0, 1fr); }
@@ -136,7 +127,7 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  :root:is([data-appearance="glacier"], [data-appearance="tide"]) .sheet
+  :root[data-appearance] .sheet
   :is(.icon-button, .button, .to-advance, .choice-done, .choice-trigger, .entry-file-button,
       .book-icon-choice, .date-nav > button, .medal-view button, .segmented > button, .rank-head) {
     transition: transform .2s cubic-bezier(.2,.8,.26,1.3);
@@ -144,12 +135,12 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  :root[data-appearance]:not([data-appearance="classic"]) .sheet .button:active:not(:disabled) {
+  :root[data-appearance] .sheet .button:active:not(:disabled) {
     transform: none; transition: none;
   }
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
-  :root:is([data-appearance="glacier"], [data-appearance="tide"], [data-appearance="paper"]) .sheet {
+  :root[data-appearance] .sheet {
     --field-fill: #fff;
     --field-edge: inset 0 0 0 1px var(--line-strong);
     --control-surface: #fff;

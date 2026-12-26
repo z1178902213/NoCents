@@ -50,7 +50,7 @@ from .models import (
 )
 from .money import ZERO, decimal_value, money_text, normalize_date
 
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 DEFAULT_CATEGORIES, DEFAULT_TAGS = extend_presets([
     {"id": "food", "name": "餐饮", "icon": "utensils", "color": "#F59E0B", "parent_id": None},
     {"id": "transport", "name": "交通", "icon": "bus", "color": "#3B82F6", "parent_id": None},
@@ -339,14 +339,14 @@ def get_records(
 @router.post("/books/{book_id}/records")
 def create_record(book_id: str, payload: RecordInput):
     with get_connection() as connection:
-        results, _ = save_batch(connection, book_id, [payload.model_dump()])
+        results, _ = save_batch(connection, book_id, [payload.record_payload()])
         return results[0]
 
 
 @router.post("/books/{book_id}/receipt-records/batch")
 def create_receipt_batch(book_id: str, payload: ReceiptBatch):
     with get_connection() as connection:
-        results, _ = save_batch(connection, book_id, [row.model_dump() for row in payload.records])
+        results, _ = save_batch(connection, book_id, [row.record_payload() for row in payload.records])
         return results
 
 
@@ -354,7 +354,7 @@ def create_receipt_batch(book_id: str, payload: ReceiptBatch):
 @router.post("/books/{book_id}/records/batch")
 def create_record_batch(book_id: str, payload: BatchInput):
     with get_connection() as connection:
-        results, _ = save_batch(connection, book_id, [row.model_dump() for row in payload.records])
+        results, _ = save_batch(connection, book_id, [row.record_payload() for row in payload.records])
         return results
 
 
@@ -431,6 +431,8 @@ def create_app() -> FastAPI:
 
     @application.exception_handler(RequestValidationError)
     async def validation_error(request: Request, error: RequestValidationError):
+        if any(issue["loc"][-1:] == ("transaction_time",) for issue in error.errors()):
+            return JSONResponse(status_code=422, content={"detail": "交易时间须为 00:00 至 23:59 的时分，未知时请留空"})
         return JSONResponse(status_code=422, content={"detail": "请求参数无效，请检查必填字段和十进制金额字符串"})
 
     application.include_router(router, prefix="/api")

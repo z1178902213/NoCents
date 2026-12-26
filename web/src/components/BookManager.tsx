@@ -1,6 +1,6 @@
 import { squarePhoto } from '../utils/squarePhoto';
 import { useState } from 'react';
-import { ArrowLeft, BookOpen, BriefcaseBusiness, Check, ChevronLeft, Coffee, Heart, House, ImagePlus, Leaf, Pencil, Plane, Plus, ShoppingBag, Star, Trash2, Wallet } from 'lucide-react';
+import { BookOpen, BriefcaseBusiness, Check, ChevronLeft, Coffee, Heart, House, ImagePlus, Leaf, Pencil, Plane, Plus, ShoppingBag, Star, Trash2, Wallet } from 'lucide-react';
 import { useApp } from '../AppContext';
 import type { Book, BookIcon } from '../types';
 import { Button, Field, IconButton, Sheet } from './ui';
@@ -25,7 +25,7 @@ export function BookBadge({ book, large = false }: { book?: Pick<Book, 'icon' | 
 
 export function BookManager({ open, onClose, initialCreate = false }: { open: boolean; onClose: () => void; initialCreate?: boolean }) {
   const { api, books, book, switchBook, refreshBooks, updatePreferences, notify, preferences } = useApp();
-  const headerBack = !initialCreate && preferences.appearance !== 'classic';
+  const headerBack = !initialCreate;
   const [mode, setMode] = useState<'list' | 'edit' | 'delete'>(initialCreate ? 'edit' : 'list');
   const [editing, setEditing] = useState<Book | null>(null);
   const [draft, setDraft] = useState<Draft>(() => draftFor());
@@ -91,7 +91,6 @@ export function BookManager({ open, onClose, initialCreate = false }: { open: bo
         <IconButton label={`编辑${item.name}`} className="book-manager-edit" onClick={() => begin(item)}><Pencil size={18} strokeWidth={1.8} /></IconButton>
       </div>)}
     </div> : mode === 'edit' ? <div className="book-manager-editor">
-      {!initialCreate && !headerBack && <button type="button" className="book-manager-back" onClick={backToList} disabled={busy}><ArrowLeft size={17} /> 返回账本列表</button>}
       <div className="book-manager-cover"><BookBadge book={draft} large /><div><label className="book-cover-upload"><ImagePlus size={18} /> {draft.cover_image ? '更换图片' : '选择图片'}<input aria-label="选择账本图片" type="file" accept="image/*" disabled={busy} onChange={async event => {
         const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (!file) return;
         setBusy(true); setError('');

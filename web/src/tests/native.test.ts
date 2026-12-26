@@ -83,36 +83,41 @@ describe('相册、相机和系统分享', () => {
     const common = { name: '分享图片-1.jpg', mime: 'image/jpeg', data: btoa('sample') };
     const takenAt = new Date(2026, 11, 17, 0, 2).getTime();
     const files = sharedImageFiles([
-      { ...common, metadata: { exifDay: '2026-12-16', takenAt } },
+      { ...common, metadata: { exifDay: '2026-12-16', exifTime: '23:42', takenAt } },
       { ...common, metadata: { exifDay: '2026-02-29', takenAt } },
+      { ...common, metadata: { exifDay: '2026-12-15', exifTime: '24:00', takenAt } },
+      { ...common, metadata: { exifDay: '2026-12-17', exifTime: '14:60', takenAt } },
       { ...common, metadata: { displayName: 'Screenshot_20261214_080210.png', modifiedAt: takenAt } },
       { ...common, metadata: { takenAt: 0, modifiedAt: takenAt } },
       common,
     ]);
     vi.setSystemTime(new Date(2026, 11, 20));
     expect(receiptDateContext(files).image_days).toEqual([
-      { day: '2026-12-16', source: 'exif' }, { day: '2026-12-17', source: 'media' },
-      { day: '2026-12-14', source: 'filename' }, { day: '2026-12-17', source: 'modified' }, null,
+      { day: '2026-12-16', time: '23:42', source: 'exif' }, { day: '2026-12-17', time: '00:02', source: 'media' },
+      { day: '2026-12-15', source: 'exif' }, { day: '2026-12-17', time: '00:02', source: 'media' },
+      { day: '2026-12-14', time: '08:02', source: 'filename' }, { day: '2026-12-17', source: 'modified' }, null,
     ]);
   });
 
   it('相机保留拍摄时手机本地日，跨日再提交也不更改', () => {
     const captured = cameraReceipt(new File(['photo'], 'capture.jpg', { lastModified: Date.now() }));
     vi.setSystemTime(new Date(2026, 11, 20));
-    expect(receiptDateContext([captured]).image_days).toEqual([{ day: '2026-12-19', source: 'capture' }]);
+    expect(receiptDateContext([captured]).image_days).toEqual([{ day: '2026-12-19', time: '00:10', source: 'capture' }]);
   });
 
   it('无法打开相机而退回普通选图时，不把旧截图和旧照片标成今天拍摄', () => {
     const screenshot = cameraReceipt(new File(['a'], 'Screenshot_20261213_114040.png'));
     const oldPhoto = cameraReceipt(new File(['b'], 'photo.jpg', { lastModified: new Date(2026, 11, 18, 23, 58).getTime() }));
-    expect(receiptDateContext([screenshot, oldPhoto]).image_days).toEqual([
-      { day: '2026-12-13', source: 'filename' }, { day: '2026-12-18', source: 'modified' },
+    const today = cameraReceipt(new File(['c'], 'Screenshot_20261219.png'));
+    expect(receiptDateContext([screenshot, oldPhoto, today]).image_days).toEqual([
+      { day: '2026-12-13', time: '11:40', source: 'filename' }, { day: '2026-12-18', source: 'modified' },
+      { day: '2026-12-19', source: 'filename' },
     ]);
   });
 
   it('多选保留原图顺序、字节和日期，不把 URI 或原文件名作为上传文件名', async () => {
     native.pick.mockResolvedValue({ images: [
-      { uri: 'content://item/2', name: '相册图片-1.jpg', mime: 'image/jpeg', metadata: { exifDay: '2026-12-13' } },
+      { uri: 'content://item/2', name: '相册图片-1.jpg', mime: 'image/jpeg', metadata: { exifDay: '2026-12-13', exifTime: '19:02' } },
       { uri: 'content://item/1', name: '相册图片-2.png', mime: 'image/png', metadata: { displayName: '截图2026-12-16私人.png' } },
     ] });
     vi.stubGlobal('fetch', async (url: string) => new Response(url.endsWith('/2') ? 'first' : 'second'));
@@ -121,7 +126,7 @@ describe('相册、相机和系统分享', () => {
     expect(await Promise.all(selected.map(file => file.text()))).toEqual(['first', 'second']);
     expect(selected.map(file => file.name)).toEqual(['相册图片-1.jpg', '相册图片-2.png']);
     expect(receiptDateContext(selected).image_days).toEqual([
-      { day: '2026-12-13', source: 'exif' }, { day: '2026-12-16', source: 'filename' },
+      { day: '2026-12-13', time: '19:02', source: 'exif' }, { day: '2026-12-16', source: 'filename' },
     ]);
   });
 

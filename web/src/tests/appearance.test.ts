@@ -1,13 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { appearances, loadAppearance } from '../theme/appearance';
+import { appearances, loadAppearance, loadColorMode, isDark } from '../theme/appearance';
 import { panelOffset } from '../utils/mainNavigation';
 
 describe('界面风格', () => {
-  it('保留已选方案和原版，首次使用与未知值采用清透', () => {
-    expect(appearances.map(a => a.id)).toEqual(['glacier', 'tide', 'paper', 'classic']);
+  it('仅保留清透和凝光，首次使用和下线风格均采用清透', () => {
+    expect(appearances.map(a => a.id)).toEqual(['glacier', 'aurora']);
     for (const { id } of appearances) expect(loadAppearance(id)).toBe(id);
-    for (const value of [null, undefined, 'missing', {}, 1]) expect(loadAppearance(value)).toBe('glacier');
+    for (const value of [null, undefined, 'missing', 'classic', 'tide', 'paper', {}, 1]) expect(loadAppearance(value)).toBe('glacier');
   });
+});
+
+it('浅色为旧设备默认，系统模式才按系统变化', () => {
+  expect(loadColorMode('unrecognized')).toBe('light');
+  expect(isDark('light', true)).toBe(false);
+  expect(isDark('dark', false)).toBe(true);
+  expect(isDark('system', true)).toBe(true);
+  expect(isDark('system', false)).toBe(false);
 });
 
 describe('跨页点击', () => {

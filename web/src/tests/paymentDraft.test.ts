@@ -12,9 +12,16 @@ const account = { id: 'bank', book_id: 'b', name: '交通银行', type: 'bank', 
 describe('payment notification drafts', () => {
   it('uses posting day, a unique account, category and stable ID without a model', () => {
     expect(paymentPreset(draft, book, [account], []).preset).toMatchObject({
-      id: 'unique', date: '2026-12-31', type: 'expense', currency: 'CNY', amount: '18.50',
+      id: 'unique', date: '2026-12-31', transaction_time: '23:58', type: 'expense', currency: 'CNY', amount: '18.50',
       category_id: 'cafe', account_id: 'bank', merchant: '示例咖啡店',
     });
+  });
+  it('prefers the actual transaction minute and ignores invalid dates', () => {
+    const timed = { ...draft, transactionDay: '2026-12-30', transactionTime: '16:14' };
+    expect(paymentPreset(timed, book, [], []).preset).toMatchObject({ date: '2026-12-30', transaction_time: '16:14' });
+    expect(paymentPreset({ ...timed, transactionDay: '2026-11-31' }, book, [], []).preset)
+      .toMatchObject({ date: '2026-12-31', transaction_time: '23:58' });
+    expect(paymentHint(timed)).toEqual(paymentHint(draft));
   });
   it('sends no amount, tail, timestamp or account to AI and rejects invented options', () => {
     expect(paymentHint(draft)).toEqual({ merchant: draft.merchant, source: '支付宝', type: 'expense' });

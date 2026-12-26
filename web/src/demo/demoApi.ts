@@ -322,7 +322,8 @@ export class DemoApi implements BusinessApi {
     }
     const record: AccountRecord = { id: original?.id || input.id, book_id: bookId, type: 'transfer',
       created_at: original ? original.created_at : new Date().toISOString(),
-      title: input.title, amount, currency: account.currency, date: original?.date || input.date, tags: original?.tags || [], merchant: original?.merchant,
+      title: input.title, amount, currency: account.currency, date: original?.date || input.date,
+      transaction_time: original ? original.transaction_time : input.transaction_time, tags: original?.tags || [], merchant: original?.merchant,
       account_id: account.id, to_account_id: target.id, advance_party: input.party, images: original?.images || input.images || [],
       note: original?.note || input.note, source_id: original?.source_id };
     if (original) data.records.splice(data.records.indexOf(original), 1);

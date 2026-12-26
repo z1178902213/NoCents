@@ -7,6 +7,7 @@ import { ImageGrid } from '../components/Images';
 import { RecordFormSheet } from '../components/RecordForm';
 import { RecordAmount } from '../components/Records';
 import { Button, EmptyState, InlineNotice, LoadingBlock, Sheet } from '../components/ui';
+import { recordTime, localMinute } from '../utils/transactionTime';
 import { formatDate, todayISO } from '../utils/date';
 import { compareAmounts, formatMoney, sumAmounts } from '../utils/money';
 import { categoryChoices, recordCategories } from '../utils/recordCategories';
@@ -26,7 +27,7 @@ export function RecordDetailScreen() {
   const refundable = record ? sumAmounts([record.amount, `-${refunded}`]) : '0';
   const refundPreset = useMemo(() => record ? {
     type: 'refund' as const, title: `退款 · ${record.title}`, amount: refundable,
-    currency: record.currency, date: todayISO(), account_id: record.account_id,
+    currency: record.currency, date: todayISO(), transaction_time: localMinute(), account_id: record.account_id,
     category_id: record.category_id, additional_category_ids: record.additional_category_ids,
     tags: [...record.tags], refund_of: record.id, images: [],
   } : undefined, [record, refundable]);
@@ -79,7 +80,7 @@ export function RecordDetailScreen() {
       <div className="detail-page ro-detail-content">
         <section className="ro-detail-summary"><div><h2>{record.title || '未命名记录'}</h2><span>{{ expense: loan ? label : '支出', income: '收入', refund: '退款', transfer: label }[record.type]}{primary && ` · ${categoryName(primary)}`}</span></div><RecordAmount record={record} large /></section>
         <section className="ro-detail-information" aria-label="账目详情">
-          <div><span>日期</span><strong>{formatDate(record.date, true)}</strong></div>
+          <div><span>日期</span><strong>{formatDate(record.date, true)} {recordTime(record)}</strong></div>
           <div><span>{record.type === 'income' || record.type === 'refund' ? '入账账户' : record.type === 'transfer' ? '转出 → 转入' : '支付账户'}</span><strong>{account?.name || '未指定'}{record.type === 'transfer' && ` → ${targetAccount?.name || '未指定'}`}</strong></div>
           {others.length > 0 && <div><span>关联分类</span><strong>{others.map(categoryName).join('、')}</strong></div>}
           {record.advance_party && <div><span>{loan ? '出借人' : '垫付对象'}</span><strong>{record.advance_party}</strong></div>}

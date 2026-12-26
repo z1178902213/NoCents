@@ -40,7 +40,8 @@ def normalize_date(value: Any) -> str:
         return value.isoformat()
     text = str(value or "").strip()
     try:
-        if len(text) == 10:
+        # datetime.fromisoformat also accepts compact dates and would invent midnight.
+        if len(text) <= 10:
             return date.fromisoformat(text).isoformat()
         return datetime.fromisoformat(text.replace("Z", "+00:00")).isoformat(timespec="seconds")
     except ValueError:

@@ -1,11 +1,14 @@
 import type { Account, AccountRecord, Book, RecordInput } from '../types';
-import { toISODate } from './date';
+import { localMinute } from './transactionTime';
+import { fromISODate, toISODate } from './date';
 import { matchReceiptAccount } from './receiptAccounts';
 import { compareAmounts } from './money';
 
 export interface PaymentDraft {
   id: string;
   at: number;
+  transactionTime?: string;
+  transactionDay?: string;
   amount: string;
   source: string;
   merchant: string;
@@ -34,7 +37,11 @@ export function paymentHint(draft: PaymentDraft) {
 
 export function paymentPreset(draft: PaymentDraft, book: Book, accounts: Account[], records: AccountRecord[], ai?: Suggestion) {
   const account = draft.account && matchReceiptAccount(accounts, draft.account, 'CNY');
-  const date = toISODate(new Date(draft.at));
+  const arrival = new Date(draft.at);
+  const day = draft.transactionDay;
+  const validDay = day && /^\d{4}-\d{2}-\d{2}$/.test(day) && toISODate(fromISODate(day)) === day && day <= toISODate(arrival);
+  const hasTime = draft.transactionTime && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(draft.transactionTime) && (!day || validDay);
+  const date = hasTime && validDay ? day : toISODate(arrival);
   const merchant = draft.merchant;
   const valid = new Set(book.categories.map(item => item.id));
   const previous = merchant ? records.filter(r => r.book_id === book.id && r.merchant === merchant && r.type === draft.type
@@ -45,14 +52,14 @@ export function paymentPreset(draft: PaymentDraft, book: Book, accounts: Account
   const category = ai?.category_id && valid.has(ai.category_id) ? ai.category_id : learned?.category_id || local || null;
   const fallback = draft.type === 'refund' ? '退款' : '消费';
   const preset: Partial<RecordInput> = {
-    id: draft.id, type: draft.type, currency: 'CNY', amount: draft.amount, date, merchant,
+    id: draft.id, type: draft.type, currency: 'CNY', amount: draft.amount, date, transaction_time: hasTime ? draft.transactionTime : localMinute(arrival), merchant,
     title: ai?.title?.trim() || (merchant ? merchant + (draft.type === 'refund' ? '退款' : '') : draft.source + fallback),
     account_id: account ? account.id : null, category_id: category,
     additional_category_ids: [...new Set(ai?.additional_category_ids ?? [])].filter(id => id !== category && valid.has(id)),
     tags: [...new Set(ai?.tags ?? [])].filter(tag => book.tags.includes(tag)),
   };
   const possibleDuplicate = records.some(r => r.book_id === book.id && r.type === draft.type && r.currency === 'CNY'
-    && r.date === date && compareAmounts(r.amount, draft.amount) === 0
+    && r.date.slice(0, 10) === date && compareAmounts(r.amount, draft.amount) === 0
     && (!merchant || !r.merchant || r.merchant === merchant));
   return { preset, possibleDuplicate };
 }

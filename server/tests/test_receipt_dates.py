@@ -5,7 +5,7 @@ import zipfile
 
 import pytest
 
-from server.receipt_dates import parse_date_context, resolve_receipt_date
+from server.receipt_dates import parse_date_context, resolve_receipt_date, resolve_receipt_time
 from .conftest import PNG, expense_payload, make_book, wait_task
 from .test_backend import configure_ai
 
@@ -16,6 +16,7 @@ PHOTO = ("files", ("receipt.png", PNG, "image/png"))
     ({"date_text": "昨天支付", "date": "2026-12-18"}, ("2026-12-17", "relative", False)),
     ({"date_text": "支付时间：2026/12/15 下午 3:05"}, ("2026-12-15", "explicit", False)),
     ({"date_text": "2026-12-15 星期二 11:41", "date": "2026-12-15"}, ("2026-12-15", "explicit", False)),
+    ({"date_text": "2026-12-15 11:41:99"}, ("2026-12-15", "explicit", False)),
     ({"date_text": "2026 年 12 月 15 日（周二） 11时41分"}, ("2026-12-15", "explicit", False)),
     ({"date_text": "昨天 周四 12:03"}, ("2026-12-17", "relative", False)),
     ({"date_text": "", "date": "2021-12-17"}, ("2026-12-18", "media", True)),
@@ -25,6 +26,62 @@ PHOTO = ("files", ("receipt.png", PNG, "image/png"))
 def test_date_evidence_beats_guesses_but_preserves_legacy_dates(raw, expected):
     context = {"local_day": "2026-12-19", "image_days": [{"day": "2026-12-18", "source": "media"}]}
     assert resolve_receipt_date(raw, [1], context) == expected
+
+
+@pytest.mark.parametrize(("raw", "expected"), [
+    ({"transaction_time": "00:00", "status_bar_time": "14:17"}, "00:00"),
+    ({"transaction_time": "9：07：50"}, "09:07"),
+    ({"date_text": "昨天 周四 23:48:38"}, "23:48"),
+    ({"date_text": "支付时间：2026/12/15 下午 3:05"}, "15:05"),
+    ({"date_text": "到账时间：2026 年 12 月 15 日（周二） 11时41分"}, "11:41"),
+    ({"date_text": "退款时间：今天 凌晨12:10"}, "00:10"),
+    ({"date_text": "退款到账时间：昨天 16:07"}, "16:07"),
+    ({"date_text": "转账成功时间：2026-12-15 15:58"}, "15:58"),
+    ({"date": "2026-01-01T00:15:00+08:00"}, "00:15"),
+    ({"date": "2026-01-01T00:15:00+08:00", "date_text": ""}, "00:15"),
+])
+def test_actual_minute_beats_camera_and_status_bar_even_with_legacy_responses(raw, expected):
+    context = {"local_day": "2026-12-19", "image_days": [{"day": "2026-12-18", "time": "17:18", "source": "media"}]}
+    assert resolve_receipt_time(raw, [1], context) == (expected, "explicit")
+
+
+@pytest.mark.parametrize("value", ["24:01", "12:60", "1:02:99", "124:02", 1234, {}, None])
+def test_no_clock_guess_from_invalid_values_day_only_or_unrelated_labels(value):
+    raw = {"transaction_time": value, "status_bar_time": value, "date": "2026-12-12"}
+    assert resolve_receipt_time(raw, [1], None) == (None, "unknown")
+
+
+def test_legacy_dates_do_not_imply_midnight_or_fill_missing_minutes():
+    for raw in ({"date_text": "下单时间：12:31"}, {"date": "20261212"}, {"date": "2026-12-12T17"}):
+        assert resolve_receipt_time(raw, [1], None) == (None, "unknown")
+
+
+def test_context_discards_invalid_or_modified_times_without_discarding_valid_days():
+    plain = {"day": "2026-12-18", "source": "exif"}
+    hints = [dict(plain, time=time) for time in ("9:03", "08:03:01", "24:11", "14:60", [], None)]
+    hints += [dict(plain, source="modified", time="01:21"), dict(plain, time="00:03", path="private")]
+    result = parse_date_context(json.dumps({"local_day": "2026-12-19", "image_days": hints}), len(hints))
+    assert result["image_days"] == [plain] * 6 + [dict(plain, source="modified"), dict(plain, time="00:03")]
+
+
+def test_conflicting_capture_times_or_unattributed_status_bar_stay_unknown():
+    raw = {"status_bar_time": "09:50"}
+    first = {"day": "2026-12-18", "time": "09:40", "source": "media"}
+    second = dict(first, time="09:47", source="exif")
+    context = {"local_day": "2026-12-19", "image_days": [first, second, None]}
+    assert resolve_receipt_time(raw, [], context) == (None, "unknown")
+    assert resolve_receipt_time(raw, [1, 2], context) == (None, "unknown")
+    assert resolve_receipt_time(raw, [1, 3], context) == (None, "unknown")
+    assert resolve_receipt_time(raw, [1], context) == ("09:40", "media")
+    assert resolve_receipt_time({"time_source": "status_bar", "transaction_time": "09:50"}, [1], context) == ("09:40", "media")
+    assert resolve_receipt_time({"time_source": "media", "transaction_time": "09:50"}, [3], context) == (None, "unknown")
+    assert resolve_receipt_time(raw, [2], context) == ("09:47", "exif")
+    assert resolve_receipt_time(raw, [3], context) == ("09:50", "status_bar")
+    assert resolve_receipt_time(raw, [1, 2], None) == (None, "unknown")
+    second["time"] = first["time"]
+    assert resolve_receipt_time(raw, [1, 2], context) == ("09:40", "exif")
+    second["day"] = "2026-12-17"
+    assert resolve_receipt_time(raw, [1, 2], context) == (None, "unknown")
 
 
 def test_invalid_or_misaligned_metadata_cannot_shift_image_dates():
@@ -51,14 +108,14 @@ def test_dates_follow_final_source_attribution_and_survive_retry(client, provide
     context = {
         "local_day": "2026-01-03",
         "image_days": [
-            {"day": "2026-01-01", "source": "media"},
-            {"day": "2026-01-02", "source": "exif"},
+            {"day": "2026-01-01", "time": "00:03", "source": "media"},
+            {"day": "2026-01-02", "time": "14:58", "source": "exif"},
         ],
     }
     provider.response_content = json.dumps({"records": [
         expense_payload(None, date="2026-01-02", date_text="昨天 23:48", image_indices=[1]),
-        expense_payload(None, date="", image_indices=[2]),
-        expense_payload(None, date="", image_indices=[1, 2]),
+        expense_payload(None, date="", image_indices=[2], status_bar_time="15:00"),
+        expense_payload(None, date="", image_indices=[1, 2], status_bar_time="15:00"),
         expense_payload(None, date=""),
     ]})
     provider.failures_remaining = 1
@@ -74,17 +131,44 @@ def test_dates_follow_final_source_attribution_and_survive_retry(client, provide
     assert yesterday["date"] == "2025-12-31"
     assert yesterday["duplicate_id"] == original["id"]
     assert yesterday["date_source"] == "relative"
+    assert (yesterday["transaction_time"], yesterday["time_source"]) == ("23:48", "explicit")
     assert "date" not in yesterday["uncertain"]
     assert (photo["date"], photo["date_source"]) == ("2026-01-02", "exif")
+    assert (photo["transaction_time"], photo["time_source"]) == ("14:58", "exif")
     for candidate in (whole_batch, unassigned):
         assert not candidate["images"]
         assert (candidate["date"], candidate["date_source"]) == ("2026-01-03", "local")
+        assert (candidate["transaction_time"], candidate["time_source"]) == (None, "unknown")
         assert {"images", "date"} <= set(candidate["uncertain"])
     for state in (queued, failed, retried, task, client.get(f"{base}/tasks").json()[0]):
         assert state["date_context"] == context
     prompt = provider.requests[-1]["body"]["messages"][0]["content"][0]["text"]
     assert "date_text" in prompt and "2026-01-03" in prompt
+    assert "transaction_time" in prompt and "status_bar_time" in prompt and "HH:mm" in prompt
+    assert "截图左上角状态栏" in prompt and "只有时间没有日期" in prompt and "14:58" not in prompt
     assert client.get(f"{base}/records").json() == [original]
+
+
+def test_statement_does_not_copy_shared_clock_to_each_candidate(client, provider):
+    book_id = make_book(client)["id"]
+    configure_ai(client, provider)
+    context = {"local_day": "2026-12-19", "image_days": [
+        {"day": "2026-12-17", "time": "22:43", "source": "media"}, None,
+    ]}
+    provider.response_content = json.dumps({"records": [
+        expense_payload(None, date="", image_indices=[1], transaction_time="18:30"),
+        expense_payload(None, date="", image_indices=[1], status_bar_time="22:42"),
+        expense_payload(None, date="", image_indices=[2], date_text="12月14日", status_bar_time="07:31"),
+    ]})
+    queued = client.post(f"/api/books/{book_id}/recognize", files=[PHOTO, PHOTO], data={
+        "date_context": json.dumps(context),
+    }).json()
+    rows = wait_task(client, book_id, queued["id"])["result"]
+    assert [(row["date"], row["transaction_time"], row["time_source"]) for row in rows] == [
+        ("2026-12-17", "18:30", "explicit"),
+        ("2026-12-17", None, "unknown"),
+        ("2026-12-14", "07:31", "status_bar"),
+    ]
 
 
 def test_conflicting_image_days_do_not_default_to_first_image(client, provider):

@@ -1,0 +1,71 @@
+/* In 凝光 only controls float. Dense collections share a single paper surface. */
+:root[data-appearance="aurora"] {
+  --surface: #fff;
+  --summary-surface: linear-gradient(125deg, #fff 4%, #f6f6f5 68%, #fbfbfa);
+  --edge: inset 0 0 0 1px #18181514, 0 2px 6px #28281d05;
+  --summary-edge: inset 0 0 0 1px #21212011, inset 0 1px 1px #fff, 0 8px 16px -10px #34332923;
+  --curve: 20px;
+  --gutter: clamp(14px, 4.55vw, 22px);
+  --collection-line: #20202818;
+  --tile: #f6f6f7;
+  --tile-outline: #13131206;
+}
+:root[data-appearance="aurora"][data-theme="dark"] {
+  --collection-line: #ffffff23;
+  --tile: #1e1f23;
+  --tile-outline: #ffffff10;
+  --summary-surface: linear-gradient(128deg,#2a2b30,#1f2024);
+  --summary-edge: inset 0 1px 0 #ffffff12, inset 0 0 0 1px #ffffff0d, 0 8px 14px -10px #0004;
+}
+:root[data-appearance="aurora"] .main-page-panel {
+  :is(.overview-top, .asset-summary) { font-variant-numeric: tabular-nums; }
+  :is(.ledger-home .overview-summary,.hy-accounts .asset-summary) {
+    padding: clamp(15px,5vw,23px);
+    border-radius: calc(var(--curve) + 6px);
+  }
+  :is(.overview-net, .asset-summary > strong) {
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -.035em;
+  }
+  .ro-home-content > .today-tiles > button {
+    border-radius: var(--curve);
+    background: var(--tile);
+    box-shadow: inset 0 0 0 1px var(--tile-outline);
+  }
+  .overview-recent .overview-list {
+    border-radius: 0;
+    margin: 0 2px;
+    padding-inline: 0;
+    border-top: 1px solid var(--collection-line);
+    box-shadow: none;
+    background: var(--canvas);
+  }
+  .overview-list .ledger-entry { padding-block: 12px; }
+  :is(.ro-settings-group, .asset-list, .asset-credit, .overview-budget) {
+    border-radius: var(--curve);
+    background: var(--surface);
+    box-shadow: var(--edge);
+  }
+  :is(.overview-heading h2, .asset-group h2) {
+    font-weight: 650;
+    letter-spacing: .015em;
+  }
+}
+:root[data-appearance="aurora"] .account-detail .account-detail-card {
+  background: var(--summary-surface);
+  box-shadow: var(--summary-edge);
+  border-radius: calc(var(--curve) + 6px);
+}
+:root[data-appearance="aurora"] :is(button,input,textarea,select,[tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (prefers-contrast: more) {
+  :root[data-appearance] { --collection-line: currentColor; --line: var(--caption); }
+}
+@media (forced-colors: active) {
+  .surface-options [aria-pressed="true"], .transparency-option i, .transparency-option i::before {
+    outline: 1px solid ButtonText;
+  }
+}

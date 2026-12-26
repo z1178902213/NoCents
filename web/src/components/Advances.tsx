@@ -9,6 +9,8 @@ import { formatDate, todayISO } from '../utils/date';
 import { formatMoney, newId } from '../utils/money';
 import { ChoiceField } from './ChoiceField';
 import { categoryChoices } from '../utils/recordCategories';
+import { localMinute, recordTime } from '../utils/transactionTime';
+import { TransactionTimeField } from './TimePicker';
 import { DatePicker } from './DatePicker';
 import { ImageGrid } from './Images';
 import { DiscardRecordChanges } from './RecordForm';
@@ -48,7 +50,7 @@ export function AdvanceCenter({ account, onClose }: { account: Account; onClose:
         <button key={advance.id} type="button" className="advance-row" onClick={() => setSelectedId(advance.id)}>
           <span><strong>{[advance.advance_party, advance.title].filter(Boolean).join(' · ')}</strong>
             <strong>{settled ? '已结清' : pending + ' ' + money(remaining)}</strong></span>
-          <span><time>{formatDate(advance.date, true)}</time>
+          <span><time>{formatDate(advance.date, true)} {recordTime(advance)}</time>
             <span>{paid} {money(received)} / {money(advance.amount)}</span></span>
           <ChevronRight aria-hidden size={16} />
         </button>
@@ -71,14 +73,14 @@ function AdvanceDetail({ entry, onClose }: { entry: AdvanceEntry; onClose: () =>
         <div><span>{[advance.advance_party, advance.title].filter(Boolean).join(' · ')}</span><span>{settled ? '已结清' : loan ? '待还' : '待收'}</span></div>
         <div><strong>{display(advance.amount, advance.currency)}</strong><strong>{display(remaining, advance.currency)}</strong></div>
       </div>
-      <div className="advance-meta"><span>{formatDate(advance.date, true)}</span><span>{advance.fund_flow === 'borrow_spend' ? '借款支付' : name(loan ? advance.to_account_id : advance.account_id)}</span></div>
+      <div className="advance-meta"><span>{formatDate(advance.date, true)} {recordTime(advance)}</span><span>{advance.fund_flow === 'borrow_spend' ? '借款支付' : name(loan ? advance.to_account_id : advance.account_id)}</span></div>
       {advance.note && <p>{advance.note}</p>}
       <ImageGrid images={advance.images} compact title="凭证" />
       <h3 className="advance-meta"><span>{loan ? '还款记录' : '收回记录'}</span><strong>{display(received, advance.currency)}</strong></h3>
       {!repayments.length && <p className="advance-empty">暂无记录</p>}
       {repayments.map(row => <div key={row.id} className="advance-payment">
         <div className="advance-meta"><strong>{name(loan ? row.account_id : row.to_account_id)}</strong><strong>{display(row.amount, row.currency)}</strong></div>
-        <div className="advance-meta"><time>{formatDate(row.date, true)}</time>{row.note && <span>{row.note}</span>}</div>
+        <div className="advance-meta"><time>{formatDate(row.date, true)} {recordTime(row)}</time>{row.note && <span>{row.note}</span>}</div>
         <ImageGrid images={row.images} compact title="凭证" />
       </div>)}
     </Sheet>
@@ -106,6 +108,7 @@ function AdvanceEditor({ original, advance, onClose, onSaved }: Callbacks & { or
   const [form, setForm] = useState(() => ({
     id: newId(), account_id: original?.account_id || (funds.length === 1 ? funds[0].id : ''), title: original?.title || '', party: '',
     amount: original?.amount || remaining || '', personal_amount: '', category_id: original?.category_id || '',
+    transaction_time: original ? recordTime(original) : localMinute(),
     date: original?.date ?? todayISO(), note: original?.note || '',
   }));
   const initial = useRef(form);
@@ -155,6 +158,7 @@ function AdvanceEditor({ original, advance, onClose, onSaved }: Callbacks & { or
       const attachments = [...images, ...uploaded];
       if (uploaded.length) { setImages(attachments); setFiles([]); }
       const common: RepaymentInput = { id: form.id, account_id: account.id, date: form.date,
+        transaction_time: form.transaction_time || null,
         amount: form.amount, note: original?.note ?? form.note.trim(), images: attachments };
       if (advance) {
         await api.repayAdvance(book.id, advance.id, common);
@@ -200,7 +204,7 @@ function AdvanceEditor({ original, advance, onClose, onSaved }: Callbacks & { or
           <ChoiceField label="个人支出分类" value={form.category_id} onChange={id => update('category_id', id)}
             options={[{ value: '', label: '未分类' }, ...categoryChoices(book.categories)]} />
         </Field>}
-        <div className="advance-pair">
+        <div>
           <Field label={accountLabel} error={original?.account_id && !account ? '原账户不可用' : funds.length ? undefined : '暂无可用账户'}>
             {original?.account_id ? <input readOnly value={account?.name || '—'} /> :
               <ChoiceField label={accountLabel} value={form.account_id} onChange={id => update('account_id', id)}
@@ -208,8 +212,12 @@ function AdvanceEditor({ original, advance, onClose, onSaved }: Callbacks & { or
                 value: a.id, label: a.currency === 'CNY' ? a.name : a.name + ' · ' + a.currency, icon: resolveAccountIcon(a),
               }))]} />}
           </Field>
+        </div>
+        <div className="advance-pair">
           <Field label={dateLabel}>{original ? <input readOnly value={form.date.slice(0, 10)} /> :
             <DatePicker label={dateLabel} value={form.date} onChange={date => update('date', date)} />}</Field>
+          <Field label="时间">{original ? <input readOnly value={form.transaction_time || '未指定'} /> :
+            <TransactionTimeField value={form.transaction_time} onChange={time => update('transaction_time', time || '')} />}</Field>
         </div>
         {(!original || form.note) && <Field label="备注"><input value={form.note} readOnly={!!original} placeholder="选填"
           onChange={e => update('note', e.target.value)} /></Field>}

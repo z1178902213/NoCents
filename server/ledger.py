@@ -13,7 +13,7 @@ from fastapi import HTTPException
 
 from .config import get_data_dir
 from .db import utc_now
-from .models import MAX_MEAL_KCAL
+from .models import MAX_MEAL_KCAL, valid_transaction_time
 from .money import ZERO, date_only, decimal_value, money_text, normalize_date
 from .receipt_dates import parse_date_context
 from .receipt_accounts import bind_confirmed_accounts
@@ -26,6 +26,7 @@ RECORD_FIELDS = (
     "amount",
     "currency",
     "date",
+    "transaction_time",
     "account_id",
     "to_account_id",
     "to_amount",
@@ -155,6 +156,13 @@ def validate_record(
         normalized = normalize_date(payload.get("date"))
     except ValueError as error:
         raise bad_request(str(error)) from None
+    embedded_time = normalized[11:16] or None
+    transaction_time = payload.get("transaction_time", embedded_time)
+    if transaction_time is not None and not valid_transaction_time(transaction_time):
+        raise bad_request("交易时间须为 00:00 至 23:59 的时分")
+    if embedded_time != transaction_time:
+        # A changed or cleared time must not reappear from the old ISO datetime.
+        normalized = date_only(normalized)
     account = _get_account(connection, book_id, payload.get("account_id"))
     target = _get_account(connection, book_id, payload.get("to_account_id"))
     if not system_transfer and any(row is not None and row["type"] in ("receivable", "payable") for row in (account, target)):
@@ -262,6 +270,7 @@ def validate_record(
         "amount": money_text(amount),
         "currency": currency,
         "date": normalized,
+        "transaction_time": transaction_time,
         "account_id": account["id"] if account is not None else None,
         "to_account_id": target["id"] if target is not None else None,
         "to_amount": money_text(to_amount) if to_amount is not None else None,
@@ -365,14 +374,14 @@ def save_record(
         connection.execute(
             """
             INSERT INTO records (
-                id,book_id,type,title,amount,currency,date,account_id,to_account_id,to_amount,
+                id,book_id,type,title,amount,currency,date,transaction_time,account_id,to_account_id,to_amount,
                 category_id,additional_category_ids_json,tags_json,items_json,images_json,
                 merchant,note,refund_of,source_id,created_at,meal_kcal
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,
             (
                 data["id"], book_id, data["type"], data["title"], data["amount"], data["currency"],
-                data["date"], data["account_id"], data["to_account_id"], data["to_amount"],
+                data["date"], data["transaction_time"], data["account_id"], data["to_account_id"], data["to_amount"],
                 data["category_id"], json.dumps(data["additional_category_ids"], ensure_ascii=False),
                 json.dumps(data["tags"], ensure_ascii=False),
                 json.dumps(data["items"], ensure_ascii=False), json.dumps(data["images"], ensure_ascii=False),
@@ -455,15 +464,18 @@ def update_record(
     if row["advance_party"] is not None or row["advance_id"]:
         raise bad_request("往来记录不能通过普通账目编辑")
     merged = {**current, **changes, "id": record_id, "book_id": book_id}
+    if "transaction_time" not in changes and len((changes.get("date") or "").strip()) > 10:
+        # Older clients can still send a replacement ISO datetime as a single field.
+        merged.pop("transaction_time")
     data = validate_record(connection, book_id, merged, existing_id=record_id)
     connection.execute(
         """
-        UPDATE records SET type=?,title=?,amount=?,currency=?,date=?,account_id=?,to_account_id=?,
+        UPDATE records SET type=?,title=?,amount=?,currency=?,date=?,transaction_time=?,account_id=?,to_account_id=?,
             to_amount=?,category_id=?,additional_category_ids_json=?,tags_json=?,items_json=?,images_json=?,merchant=?,note=?,
             refund_of=?,source_id=?,meal_kcal=? WHERE id=? AND book_id=?
         """,
         (
-            data["type"], data["title"], data["amount"], data["currency"], data["date"],
+            data["type"], data["title"], data["amount"], data["currency"], data["date"], data["transaction_time"],
             data["account_id"], data["to_account_id"], data["to_amount"], data["category_id"],
             json.dumps(data["additional_category_ids"], ensure_ascii=False),
             json.dumps(data["tags"], ensure_ascii=False), json.dumps(data["items"], ensure_ascii=False),
@@ -509,7 +521,8 @@ def list_records(
 ) -> list[dict[str, Any]]:
     require_book(connection, book_id)
     rows = connection.execute(
-        "SELECT * FROM records WHERE book_id=? ORDER BY date DESC,created_at DESC,rowid DESC", (book_id,)
+        "SELECT * FROM records WHERE book_id=? "
+        "ORDER BY substr(date,1,10) DESC,transaction_time DESC,created_at DESC,rowid DESC", (book_id,)
     ).fetchall()
     # A refund's original may lie outside the requested date range.
     by_id = {row["id"]: row for row in rows} if category_id else {}

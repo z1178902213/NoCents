@@ -1,3 +1,5 @@
+import { stepDay, stepMonth } from './calendar';
+
 export type PeriodKey = 'week' | 'month' | 'quarter' | 'halfYear' | 'year' | 'all' | 'custom';
 
 export interface DateRange {
@@ -20,6 +22,15 @@ export function fromISODate(value: string): Date {
 
 export function todayISO(): string {
   return toISODate(new Date());
+}
+
+export type RecentPeriod = 'days7' | 'days30' | 'months3';
+
+export function recentRange(period: RecentPeriod, today = todayISO()): Required<DateRange> {
+  // Include today. The day three calendar months ago is the exclusive boundary.
+  const start = period === 'months3' ? stepDay(stepMonth(today, -3), 1)
+    : stepDay(today, period === 'days7' ? -6 : -29);
+  return { start, end: today };
 }
 
 export function currentMonth(): string {

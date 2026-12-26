@@ -1,5 +1,5 @@
 /* Receipt review is a full page. Only the pinned controls blur scrolling content. */
-:root:is([data-appearance="glacier"], [data-appearance="tide"], [data-appearance="paper"]) .page.receipt-review {
+:root[data-appearance] .page.receipt-review {
   --receipt-gutter: var(--gutter);
   --receipt-inset: #2222250b;
 
@@ -118,7 +118,7 @@
   }
 }
 
-:root:is([data-appearance="glacier"], [data-appearance="tide"]) .page.receipt-review {
+:root[data-appearance] .page.receipt-review {
   @supports (backdrop-filter: blur(1px)) and (mask-image: linear-gradient(black, transparent)) {
     .receipt-header { background: transparent; }
     .receipt-header::before {

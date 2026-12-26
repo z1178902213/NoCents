@@ -1,6 +1,6 @@
 /* Full-screen routes share the main pager's material. Portals and the local
    overview search have their own surfaces and dismissal lifecycles. */
-:root:is([data-appearance="glacier"],[data-appearance="tide"],[data-appearance="paper"]) {
+:root[data-appearance] {
   /* A long notification must never intercept the back button or the home action. */
   .route-background[data-layer="page"]:not([inert]) ~ .toast {
     top: calc(72px + env(safe-area-inset-top, 0px));
@@ -184,7 +184,7 @@
 
 /* The header fades out below the controls. Keep the backdrop filter off
    the title itself so scrolling text never doubles behind the label. */
-:root:is([data-appearance="glacier"],[data-appearance="tide"],[data-appearance="paper"])
+:root[data-appearance]
 .route-background > .page {
   :is(.top-bar,.journal-tools,.tree-tools)::before {
     content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
@@ -192,7 +192,7 @@
   }
 }
 @supports (backdrop-filter: blur(1px)) and (mask-image: linear-gradient(black, transparent)) {
-  :root:is([data-appearance="glacier"],[data-appearance="tide"]) .route-background > .page {
+  :root[data-appearance] .route-background > .page {
     --bar-surface: linear-gradient(var(--canvas), #ffffffaa 70%, #ffffff77);
     :is(.top-bar,.journal-tools,.tree-tools)::before {
       bottom: -6px; backdrop-filter: blur(13px) saturate(1.12);
@@ -205,14 +205,8 @@
     }
   }
 }
-:root[data-appearance="tide"] .budget-overview { text-align: center; }
-:root[data-appearance="paper"] .route-background > .page {
-  .budget-overview { padding-inline: 3px; background: none; box-shadow: none; }
-  .budget-overview > strong { font-family: Georgia, serif; }
-  .journal-day .overview-list { padding-inline: 2px; background: none; box-shadow: none; border-radius: 0; border-top: 1px solid var(--divide); }
-}
 @media (max-width: 365px) {
-  :root[data-appearance]:not([data-appearance="classic"]) .route-background > .page {
+  :root[data-appearance] .route-background > .page {
     .journal-tools .journal-top { gap: 6px; }
     .journal-top h1 { font-size: 18px; }
     .journal-tools .journal-date { padding-inline: 9px; }
@@ -226,13 +220,13 @@
   }
 }
 @media (max-height: 510px) {
-  :root[data-appearance]:not([data-appearance="classic"]) .route-background > .page {
+  :root[data-appearance] .route-background > .page {
     > .top-bar, > .journal-tools, .tree-tools { position: relative; top: auto; }
     :is(button, input, textarea, select, summary) { scroll-margin-block: 12px; }
   }
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
-  :root[data-appearance]:not([data-appearance="classic"]) .route-background > .page {
+  :root[data-appearance] .route-background > .page {
     --bar-surface: var(--canvas);
     --bar-rim: inset 0 0 0 1px var(--line-strong);
     --input-face: var(--card);
@@ -240,11 +234,11 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  :root[data-appearance]:not([data-appearance="classic"]) .route-background > .page {
+  :root[data-appearance] .route-background > .page {
     button, button:active:enabled { transition: none; transform: none; }
   }
 }
-:root:is([data-appearance="glacier"],[data-appearance="tide"],[data-appearance="paper"]) {
+:root[data-appearance] {
   .ro-category-context .ro-drill-back {
     min-width: 0; gap: 3px; padding: 5px 14px 5px 9px; border-radius: 24px;
     background: var(--frost, var(--surface)); box-shadow: var(--control-edge, var(--edge));

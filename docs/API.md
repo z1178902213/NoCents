@@ -10,12 +10,12 @@ type BookIcon = 'book'|'home'|'wallet'|'travel'|'coffee'|'heart'|'shopping'|'bri
 type Book = {id:string; name:string; currency:string; categories:Category[]; tags:string[]; budget:string; description:string; icon:BookIcon; cover_image:string|null};
 type Account = {id:string; book_id:string; name:string; type:'cash'|'bank'|'wallet'|'credit'|'asset'|'receivable'; currency:string; opening_balance:string; credit_limit:string; balance:string; available_credit:string};
 type Item = {title:string; amount:string; category_id?:string; tags?:string[]};
-type RecordInput = {id?:string; type:'expense'|'income'|'transfer'|'refund'; title:string; amount:string; meal_kcal?:number|null; currency:string; date:string; account_id?:string|null; to_account_id?:string|null; to_amount?:string|null; category_id?:string|null; tags:string[]; items?:Item[]; images:string[]; merchant?:string; note?:string; refund_of?:string|null; source_id?:string|null};
+type RecordInput = {id?:string; type:'expense'|'income'|'transfer'|'refund'; title:string; amount:string; meal_kcal?:number|null; currency:string; date:string; transaction_time?:string|null; account_id?:string|null; to_account_id?:string|null; to_amount?:string|null; category_id?:string|null; tags:string[]; items?:Item[]; images:string[]; merchant?:string; note?:string; refund_of?:string|null; source_id?:string|null};
 type Record = RecordInput & {id:string; book_id:string; created_at?:string; advance_party?:string; advance_id?:string; advance_original_items?:Item[]};
-type ImageDay = {day:string; source:'exif'|'media'|'capture'|'filename'|'modified'};
+type ImageDay = {day:string; time?:string; source:'exif'|'media'|'capture'|'filename'|'modified'};
 type DateContext = {local_day:string; image_days:(ImageDay|null)[]};
 type AccountSuggestion = {name:string; type:'credit'|'bank'|'wallet'|'cash'};
-type Candidate = RecordInput & {id:string; source_id:string; uncertain:string[]; duplicate_id?:string|null; date_source?:'explicit'|'relative'|ImageDay['source']|'local'|'unknown'; account_suggestion?:AccountSuggestion; to_account_suggestion?:AccountSuggestion};
+type Candidate = RecordInput & {id:string; source_id:string; uncertain:string[]; duplicate_id?:string|null; time_source?:'explicit'|'exif'|'media'|'capture'|'filename'|'status_bar'|'unknown'; date_source?:'explicit'|'relative'|ImageDay['source']|'local'|'unknown'; account_suggestion?:AccountSuggestion; to_account_suggestion?:AccountSuggestion};
 type Task = {id:string; book_id:string; status:'queued'|'processing'|'done'|'failed'; images:string[]; note:string; result:Candidate[]; error:string|null; created_at:string; date_context?:DateContext; no_candidates?:boolean};
 type Settings = {ai_base_url:string; ai_api_key:string; ai_key_set:boolean; ai_model:string; ai_fusion_models?:string[]; ai_provider:'direct'|'magpie'; magpie_url:string; magpie_admin_key:string; magpie_admin_key_set:boolean; magpie_workbuddy_agent:string};
 ```
@@ -61,6 +61,7 @@ Prices are CNY/g from the Shanghai Gold Exchange Au99.99 delayed table, falling 
 - 服务端 1.2.0 起，单笔、批量、编辑和识图候选均支持主分类 `category_id` 和可选的关联分类数组 `additional_category_ids`。数组默认 `[]`。编辑省略时保留原关联，传 `[]` 可清空。分类 ID 必须来自当前账本。保存时按顺序去重并去掉主分类，没有主分类时将第一项升为主分类。被流水或商品明细使用的分类不能删除。
 - 接口的 `category_id` 查询精确匹配主分类、关联分类或商品明细分类。一笔流水只返回一次。客户端本地筛选另含下级。未指定分类和商品的退款沿用原单分类，只有全额退款沿用商品分配。关联分类不改变账户、预算或普通汇总。Excel 通过「关联分类」列保存多选，旧表仍可导入。
 - POST `/books/{id}/records` RecordInput -> Record
+- 服务 1.5.0 起，普通流水、转账、垫付、收回和还款支持可空的 `transaction_time`，格式为本地时分 `HH:mm`（00:00–23:59），非法值返回 422。修改时省略该字段保留原时间，显式传 `null` 清除。兼容带时间的旧 ISO 日期，提取原文时分，不转换时区。纯日期旧账不补时分。账户流水与全部流水按交易日、交易时分、首次入账时间倒序，同日未知时分排在已知之后。
 - 自 1.1.3 起，记录响应中的 `created_at` 是服务端首次写入的只读 ISO 时间，保留微秒精度。修改或重复提交不会改变它。概览按该字段倒序取最近四笔，旧服务未返回时回退到交易日期。全部流水保留交易日期分组，交易时间相同再按入账时间排序。统计沿用交易日期。
 - 可选字段 `meal_kcal` 表示一笔餐食支出的估算热量，单位为千卡。传入 1 至 10000 的 JSON 整数或 `null`。非支出记录、历史未填写的记录均返回 `null`。编辑省略此字段保留原值，显式传 `null` 或改成非支出类型则清空。该值不参与收支、预算或账户余额计算。
 - POST `/books/{id}/records/batch` `{records:RecordInput[]}` -> Record[]; atomic; `source_id` unique within book, retries return prior record. Manual client supplies stable `id`.
@@ -119,19 +120,22 @@ AI uses OpenAI-compatible `/chat/completions` with selected model, base64 image 
 
 客户端轮询任务状态，按上传、排队、处理中和结果展示进度。用户确认取消失败或待核对的任务后，客户端清理本机对应待办、核对缓存及离线草稿，保留服务端历史任务、凭证和已提交记录。排队和处理中的任务不参与批量取消。
 
-### 图片识别日期
+### 图片识别日期与时间
 
 `POST /books/{id}/recognize` 可增加名为 `date_context` 的 multipart 文本字段，内容为 JSON。任务的创建、查询、列表和重试响应会返回校验后的同名对象。旧客户端可省略，旧任务和旧备份中缺少该字段时不补写日期。
 
 ```json
-{"local_day":"2026-12-19","image_days":[{"day":"2026-12-18","source":"media"},null]}
+{"local_day":"2026-12-19","image_days":[{"day":"2026-12-18","time":"13:06","source":"media"},null]}
 ```
 
 - 服务端 1.1.1 仅在模型直接返回空候选列表时提供 `no_candidates: true`，以便用户从概览找回图片并补录。重试时清除此标记。删除最后一笔候选不会设置该标记。
 - `local_day` 是手机首次发起识别时的本地日，`day` 是图片线索对应的本地日，均用 `YYYY-MM-DD`。已上传图片在前，新选文件在后。每张图片保留一个位置，未知时填 `null`。追加图片时按原图地址匹配并沿用旧线索，服务端重试沿用任务快照。
 - 日期来源为 EXIF 原始拍摄日（`exif`）、系统媒体库拍摄日（`media`）、相机拍摄日（`capture`）、文件名（`filename`）或文件修改日（`modified`）。仅保留约定字段。无效 JSON 或无效 `local_day` 时忽略整个对象，图片数量不符时忽略图片日期，单张无效时保留空位。日期无需服务器时区换算。
+- 从 1.7.0 起，每张图可另附本地时分 `time`，格式为 24 小时制 `HH:mm`。无效时分或 `modified` 来源的时分会被忽略，仍保留有效日期。手机只在本机解析原始文件名，`date_context` 不带文件名、路径或位置。离线重传和服务端重试沿用原图线索。
 - 识别提示中提供手机本地日并要求返回支付、到账或退款日期原文 `date_text`。服务端按每笔已核实的来源图计算日期，再执行查重。明确交易日优先（`explicit`）。相对日期（`relative`）以图片当天为参照。例中第一张图若写着“昨天”，交易日为 12 月 17 日。仅有月日时按不晚于参照日的最近本年或上年日期推算并提示核对。
 - 图上没有交易日时优先采用关联图片的日期。缺少图片日期、来源不明或多图日期冲突时用手机本地日（`local`）作为暂定参照。没有任何依据时留空（`unknown`）。文件名、修改日、本地日等弱线索和无法确定的日期在 `uncertain` 中标记 `date`。用户可在核对时更正，候选的 `date_source` 不写入正式账目。
+- 模型分别提取本笔交易时分 `transaction_time` 和截图左上角状态栏时分 `status_bar_time`。状态栏只提供时间，不能据此确定日期。候选的 `transaction_time` 优先取实际支付、转账成功、到账或退款成功时分（`time_source: "explicit"`），其次取截图或照片拍摄时分（`exif`、`media`、`capture`、`filename`），最后参考单张截图的状态栏（`status_bar`）。无依据时为 `null`，来源为 `unknown`。来源仅供核对，不写入正式流水。
+- 一图包含多笔时，每笔只用自身的交易时间。图片归属不明或多图时间冲突时不套用图片时间。多模型对同笔实际时分有分歧时，在 `fusion_conflicts` 和 `uncertain` 中标记 `transaction_time`。同日同金额查重时，明确交易时分不同的记录不视为重复，截图或拍照时间较晚也不会排除潜在重复。
 
 ### 通知 AI 填写
 
@@ -140,6 +144,8 @@ AI uses OpenAI-compatible `/chat/completions` with selected model, base64 image 
 响应包含 `title`、`category_id`、`additional_category_ids` 和 `tags`，仅返回当前账本存在的分类与标签。金额、币种、账户与日期由手机本地填写。该接口不存储通知、不生成识图任务、不写入流水。用户提交时沿用普通记账接口和稳定的草稿 UUID。
 
 ## Excel / export / backup
+
+服务 1.5.0 的 Excel 与 CSV 导出增加「交易时间」列，未知留空。Excel 导入可分别识别日期和时分，兼容原有单列日期时间。升级和恢复旧版备份时自动迁移。
 
 - POST `/books/{id}/imports/preview` multipart `file` and optional `sheet` -> `{session_id:string,sheets:string[],sheet:string,rows:RecordInput[],warnings:string[],errors:{row:number,error:string}[]}`. Stores upload in book directory. Recognize original headers automatically. Skip summary/formula rows; surface missing mappings/errors. Mixed column names supported from provided workbook. Do not import member/weight. Avoid auto-combining overlapping sheets.
 - POST `/books/{id}/imports/commit` `{session_id:string,rows?:RecordInput[]}` -> `{imported:number,skipped:number,warnings:string[]}`. Stable source IDs file+sheet+row protect repeat.

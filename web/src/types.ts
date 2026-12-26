@@ -1,5 +1,5 @@
 import type { DisplaySize } from './theme/displaySize';
-import type { Appearance } from './theme/appearance';
+import type { Appearance, ColorMode } from './theme/appearance';
 
 export type RecordType = 'expense' | 'income' | 'transfer' | 'refund';
 export type AccountType = 'cash' | 'bank' | 'wallet' | 'credit' | 'asset' | 'receivable' | 'payable';
@@ -81,6 +81,7 @@ export interface RecordItem {
 }
 
 export interface RecordInput {
+  transaction_time?: string | null;
   fund_flow?: 'advance' | 'borrow' | 'borrow_spend' | 'repay' | null;
   advance_party?: string | null;
   id?: string;
@@ -105,6 +106,7 @@ export interface RecordInput {
 }
 
 export interface RepaymentInput {
+  transaction_time?: string | null;
   id: string;
   account_id: string;
   amount: string;
@@ -130,6 +132,7 @@ export interface AccountRecord extends RecordInput {
 }
 
 export interface ImageDay {
+  time?: string;
   day: string;
   source: 'exif' | 'media' | 'capture' | 'filename' | 'modified';
 }
@@ -150,6 +153,7 @@ export interface ReceiptPosting extends RecordInput {
 }
 
 export interface Candidate extends RecordInput {
+  time_source?: Exclude<ImageDay['source'], 'modified'> | 'explicit' | 'status_bar' | 'unknown' | 'manual';
   fusion_conflicts?: string[];
   fusion_votes?: number;
   fusion_amounts?: [string, string][];
@@ -302,6 +306,7 @@ export interface MagpieRoute {
 
 /** Picker details stay on the device. Only DateContext goes into the recognition request. */
 export interface ReceiptMetadata {
+  exifTime?: string;
   exifDay?: string;
   takenAt?: number;
   modifiedAt?: number;
@@ -321,6 +326,8 @@ export interface AppPreferences {
   accessKey: string;
   theme: string;
   appearance: Appearance;
+  colorMode: ColorMode;
+  reduceTransparency: boolean;
   selectedBookId: string;
   demoMode: boolean;
 }
@@ -328,6 +335,7 @@ export interface AppPreferences {
 export type MainPage = 'home' | 'report' | 'accounts' | 'settings';
 export type PageName =
   | MainPage
+  | 'account'
   | 'records'
   | 'record'
   | 'recognition'

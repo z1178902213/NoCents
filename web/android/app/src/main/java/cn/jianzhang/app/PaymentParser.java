@@ -7,8 +7,19 @@ import java.util.regex.Pattern;
 
 /** Pure, conservative extraction. Never pass a whole notification to the WebView. */
 final class PaymentParser {
-    final String source, amount, merchant, account, type;
-    private PaymentParser(String source, String amount, String merchant, String account, boolean refund) {
+    final String source, amount, merchant, account, type, transactionTime, transactionDay;
+    private PaymentParser(String source, String amount, String merchant, String account, boolean refund, String text) {
+        // A timestamp must be tied to this payment, never a promotion or the original order of a refund.
+        Matcher clock = (refund ? REFUND_TIME : PAYMENT_TIME).matcher(text);
+        String minute = null, day = null;
+        if (clock.find()) {
+            minute = clock.group(4) + ":" + clock.group(5);
+            if (minute.length() == 4) minute = "0" + minute;
+            if (clock.group(1) != null) day = clock.group(1) + "-" + clock.group(2) + "-" + clock.group(3);
+            if (clock.find()) { minute = null; day = null; }
+        }
+        transactionTime = minute;
+        transactionDay = day;
         this.source = source;
         this.amount = amount;
         this.merchant = merchant;
@@ -45,6 +56,10 @@ final class PaymentParser {
         }
     }
 
+    private static final String CLOCK = "时间\\s*:?\\s*(?:(20\\d{2})[-/年](\\d\\d)[-/月](\\d\\d)日?[ T]*)?"
+        + "([01]?\\d|2[0-3]):([0-5]\\d)(?::[0-5]\\d)?(?![:\\d])";
+    private static final Pattern PAYMENT_TIME = Pattern.compile("(?:交易|支付|付款|消费|扣款)" + CLOCK);
+    private static final Pattern REFUND_TIME = Pattern.compile("(?:退款|到账|退回)" + CLOCK);
     private static final Pattern SKIP = Pattern.compile(
         "验证码|校验码|动态码|口令|密码|安全码|授权码|取件码|登录|风险|异常|失败|未成功|待付|待支付|未付款|尚未支付|请支付|"
         + "支付提醒.{0,6}请|待扣|将于|即将|预约|预授权|撤销|已取消|退款中|申请退款|退款申请|退款审核|待退款|"
@@ -120,6 +135,6 @@ final class PaymentParser {
             else if (text.contains("支付宝余额")) account = "支付宝余额";
             else if (text.contains("花呗")) account = "花呗";
         }
-        return new PaymentParser(source, amount, merchant, account, refund);
+        return new PaymentParser(source, amount, merchant, account, refund, text);
     }
 }

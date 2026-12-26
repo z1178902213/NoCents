@@ -1,5 +1,5 @@
 ﻿/* Keep connection settings and model choices in two independent, scan-friendly groups. */
-:root:is([data-appearance="glacier"], [data-appearance="tide"], [data-appearance="paper"]) {
+:root[data-appearance] {
   .route-background[data-page="ai"] > .page .card.ai-settings-form {
     background: transparent;
     box-shadow: none;
@@ -79,7 +79,7 @@
   }
 }
 
-:root:is([data-appearance="glacier"], [data-appearance="tide"]) {
+:root[data-appearance] {
   .route-background:is([data-page="ai"],[data-page="server"],[data-page="magpie"]) {
     .page :is(.service-check > .button, .vision-source .text-button, .route-list .icon-button,
         .section-heading > .button, .auth-code .icon-button) {
@@ -110,7 +110,7 @@
 }
 
 @media (max-width: 355px) {
-  :root:is([data-appearance="glacier"], [data-appearance="tide"], [data-appearance="paper"]) {
+  :root[data-appearance] {
     .route-background[data-page="ai"] .ai-settings-form .vision-source .text-button {
       padding-inline: 8px; font-size: max(13px,.84rem);
     }
@@ -124,7 +124,7 @@
   }
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
-  :root:is([data-appearance="glacier"], [data-appearance="tide"], [data-appearance="paper"]) .route-background:is([data-page="ai"],[data-page="server"],[data-page="magpie"]) {
+  :root[data-appearance] .route-background:is([data-page="ai"],[data-page="server"],[data-page="magpie"]) {
     --service-field: var(--card);
     --frost: var(--card);
   }
