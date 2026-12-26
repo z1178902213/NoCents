@@ -10,16 +10,6 @@
     isolation: isolate;
     background: var(--canvas);
   }
-  .route-background[data-layer="page"]::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    max-width: var(--container);
-    margin-inline: auto;
-    background: var(--wall);
-    z-index: -1;
-    pointer-events: none;
-  }
   .route-background > .page {
     --bar-height: 68px;
     --bar-top: calc(var(--bar-height) + env(safe-area-inset-top, 0px));
@@ -203,7 +193,7 @@
 }
 @supports (backdrop-filter: blur(1px)) and (mask-image: linear-gradient(black, transparent)) {
   :root:is([data-appearance="glacier"],[data-appearance="tide"]) .route-background > .page {
-    --bar-surface: linear-gradient(var(--canvas), #f1f1efaa 70%, #f1f1ef77);
+    --bar-surface: linear-gradient(var(--canvas), #ffffffaa 70%, #ffffff77);
     :is(.top-bar,.journal-tools,.tree-tools)::before {
       bottom: -6px; backdrop-filter: blur(13px) saturate(1.12);
       mask-image: linear-gradient(black calc(100% - 13px), transparent);

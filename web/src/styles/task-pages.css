@@ -80,7 +80,7 @@
 .entry-fields > .segmented { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); margin: 0; }
 .entry-fields > .segmented > button { min-width: 0; padding-inline: .25rem; }
 .entry-fields > .segmented > button > svg { display: none; }
-.entry-amount { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: .7rem; padding: 1.05rem 1.15rem; border-radius: 20px; background: var(--page); }
+.entry-amount { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: .7rem; padding: 1.05rem 1.15rem; border-radius: 20px; background: var(--surface-inset); }
 .entry-amount .amount-input-wrap { border: 0; border-radius: 0; padding: 0; gap: .4rem; background: transparent; }
 .entry-amount .amount-input-wrap > span { color: var(--text); font-size: 1.3rem; }
 .entry-amount .amount-input-wrap > input { font-size: clamp(2rem,8vw,2.65rem); font-weight: 670; letter-spacing: -.045em; font-variant-numeric: tabular-nums; min-height: 46px; padding: 0; }

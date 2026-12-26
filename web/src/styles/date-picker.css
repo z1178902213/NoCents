@@ -75,5 +75,5 @@
 }
 .date-actions button { padding-inline: 14px; font-weight: 600; }
 .date-actions button:last-child { margin-left: auto; }
-.date-actions button:active, .date-nav button:active { background: var(--page); }
+.date-actions button:active, .date-nav button:active { background: var(--surface-inset); }
 .date-sheet .sheet-body { padding-bottom: 8px; }

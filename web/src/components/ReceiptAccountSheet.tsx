@@ -3,8 +3,10 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { useApp } from '../AppContext';
 import type { Account, AccountSuggestion, Candidate } from '../types';
 import { resolveAccountIcon } from '../utils/accountIcons';
-import { defaultReceiptLimit, matchingReceiptAccounts, receiptAccountTypes, sameReceiptAccount, type AccountSide } from '../utils/receiptAccounts';
+import { defaultReceiptLimit, matchingReceiptAccounts, receiptAccountPlan, receiptAccountTypes, sameReceiptAccount, type AccountSide } from '../utils/receiptAccounts';
 import { AccountIcon } from './AccountIcon';
+import { CardTailField } from './CardTailField';
+import { cardNameInput, isCardType, splitCardName } from '../utils/cardName';
 import { ChoiceField } from './ChoiceField';
 import { Button, Field, InlineNotice, Segmented, Sheet } from './ui';
 
@@ -24,9 +26,11 @@ export function ReceiptAccountSheet({ selection: { candidate, side }, onUse, onC
   const options = available.filter(item => item.id !== excluded);
   const matches = suggestion ? matchingReceiptAccounts(options, suggestion, currency) : [];
   const [mode, setMode] = useState<'new' | 'existing'>(() =>
-    !options.length || (suggestion && !candidate[side] && !matches.length) ? 'new' : 'existing');
+    !options.length || receiptAccountPlan(candidate, side, available).action === 'create' ? 'new' : 'existing');
   const [selected, setSelected] = useState(candidate[side] || (matches.length === 1 ? matches[0].id : ''));
-  const [name, setName] = useState(suggestion?.name ?? '');
+  const initial = splitCardName(suggestion?.name ?? '', suggestion?.type ?? 'bank');
+  const [name, setName] = useState(initial.name);
+  const [tail, setTail] = useState(initial.tail);
   const [type, setType] = useState<AccountSuggestion['type']>(suggestion?.type ?? 'bank');
   const [limit, setLimit] = useState(() => defaultReceiptLimit(suggestion, currency));
   const [busy, setBusy] = useState(false);
@@ -37,7 +41,8 @@ export function ReceiptAccountSheet({ selection: { candidate, side }, onUse, onC
     return () => { active.current = false; };
   }, []);
   const account = options.find(item => item.id === selected);
-  const input = { name: name.trim(), type, currency };
+  const title = cardNameInput(name, type, tail);
+  const input = { name: title.name, type, currency };
   const duplicate = available.some(a => sameReceiptAccount(a, input));
   const validLimit = type !== 'credit' || !limit || /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(limit);
   const creating = mode === 'new';
@@ -52,7 +57,7 @@ export function ReceiptAccountSheet({ selection: { candidate, side }, onUse, onC
   const save = async () => {
     if (!book || busy) return;
     if (!creating) return account && useAccount(account);
-    if (!input.name || duplicate || !validLimit) return;
+    if (!input.name || title.error || duplicate || !validLimit) return;
     setBusy(true);
     setError('');
     try {
@@ -75,7 +80,7 @@ export function ReceiptAccountSheet({ selection: { candidate, side }, onUse, onC
   return <Sheet open title={role} className="receipt-account-sheet" dismissDisabled={busy} onClose={onClose}
     headingAction={creating && <HelpBubble label="新账户余额说明">期初余额为 0{currency === 'CNY' ? ' 元' : ' ' + currency}，可在资产页修改。</HelpBubble>}
     footer={<Button size="large" loading={busy} onClick={save}
-      disabled={creating ? !input.name || duplicate || !validLimit : !account}>
+      disabled={creating ? !input.name || title.error !== undefined || duplicate || !validLimit : !account}>
       {creating ? '创建并选中' : '使用此账户'}
     </Button>}>
     <fieldset className="entry-fieldset" disabled={busy}>
@@ -93,6 +98,7 @@ export function ReceiptAccountSheet({ selection: { candidate, side }, onUse, onC
           <ChoiceField label="账户类型" value={type} options={receiptAccountTypes}
             onChange={value => setType(value as AccountSuggestion['type'])} />
         </Field>
+        {isCardType(type) && <CardTailField value={tail} onChange={setTail} error={title.error} />}
         {type === 'credit' && <Field label="信用总额度（选填）" error={validLimit ? undefined : '请输入非负金额'}>
           <input name="credit_limit" inputMode="decimal" value={limit} placeholder="可稍后在资产页填写"
             onChange={event => setLimit(event.target.value)} />

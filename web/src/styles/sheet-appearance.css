@@ -43,8 +43,6 @@
   .account-icon-trigger { padding: 10px 12px; }
   .credit-remaining + .button-danger { margin-top: 14px; }
   .gold-figures { color: var(--caption); }
-  .partner-tools .icon-button, .partner-compose button { min-width: 44px; width: 44px; height: 44px; }
-  .partner-quick button { min-height: 44px; }
 
   :is(.sheet-heading > .icon-button, .button-secondary, .to-advance, .choice-done,
       .entry-save-actions .entry-file-button, .book-manager-edit, .book-cover-upload,
@@ -89,39 +87,34 @@
   }
   .account-icon-trigger, .flow-toggle { border: 1px solid var(--divide); }
   .account-icon-grid button[aria-pressed=true], .rank-rows .current, .choice-list > button[aria-pressed=true] {
-    background: var(--wall); border-radius: 14px;
+    background: var(--surface-inset); border-radius: 14px;
   }
   .choice-list > button { padding-inline: 10px; }
   .choice-list > button[aria-pressed=true], .choice-list > button[aria-pressed=true] + button {
     border-color: transparent;
   }
-  .book-icon-choice:not(.selected), .ro-period-options button:not([aria-pressed=true]),
-  .partner-options-grid button:not([aria-pressed=true]), .partner-quick button {
+  .book-icon-choice:not(.selected), .ro-period-options button:not([aria-pressed=true]) {
     background: var(--surface); box-shadow: var(--edge);
   }
-  .book-icon-choice.selected { background: var(--wall); box-shadow: var(--edge); }
-  .book-badge { background: var(--wall); }
+  .book-icon-choice.selected { background: var(--surface-inset); box-shadow: var(--edge); }
+  .book-badge { background: var(--surface-inset); }
   .ro-detail-information, .book-manager-list, .action-list {
     background: var(--surface); box-shadow: var(--edge);
     border-radius: var(--curve); padding: 4px 14px;
   }
   .ro-detail-information > div + div { border-top: 1px solid var(--divide); }
   .ro-detail-attachments { border: 0; }
-  .ro-detail-actions .button-ghost { color: var(--danger); padding: 0; }
-  .ro-detail-actions .button-ghost, .partner-quick button {
+  .ro-detail-actions .button-ghost {
+    color: var(--danger); padding: 0;
     background: var(--control-surface); box-shadow: var(--control-shadow);
   }
   .rank-head > span:last-child, .credit-remaining { color: var(--caption); }
   .rank-head > span:last-child { flex-wrap: wrap; }
   .medal-view button { height: 44px; }
-  .partner-tools {
-    gap: 0; border-radius: 999px;
-    background: var(--control-surface); box-shadow: var(--control-shadow);
-  }
 }
 
 :root[data-appearance="glacier"] .sheet {
-  --summary-fill: var(--summary-surface), var(--wall);
+  --summary-fill: var(--summary-surface), var(--surface-inset);
 }
 :root[data-appearance="tide"] .sheet {
   --popup-surface: #f6f4ef;

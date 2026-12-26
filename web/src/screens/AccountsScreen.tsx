@@ -11,6 +11,8 @@ import { resolveAccountIcon } from '../utils/accountIcons';
 import { AccountIcon } from '../components/AccountIcon';
 import { GoldCard, GoldFields, validGoldGrams } from '../components/GoldAccount';
 import { AccountIconPicker } from '../components/AccountIconPicker';
+import { CardTailField } from '../components/CardTailField';
+import { cardNameInput, isCardType, splitCardName } from '../utils/cardName';
 import { RecordFormSheet } from '../components/RecordForm';
 import { Button, EmptyState, Field, InlineNotice, Sheet } from '../components/ui';
 import '../styles/hy-accounts.css';
@@ -33,6 +35,7 @@ export function AccountsScreen() {
   const [deleting, setDeleting] = useState<Account | GoldAccount | null>(null);
   const [form, setForm] = useState({ name: '', icon: '', type: 'cash' as EditorType, currency: 'CNY', opening_balance: '', credit_limit: '' });
   const [grams, setGrams] = useState('');
+  const [tail, setTail] = useState('');
   const isGold = form.type === 'gold';
   const [used, setUsed] = useState('');
   const card = editing && 'opening_balance' in editing ? editing : undefined;
@@ -45,7 +48,8 @@ export function AccountsScreen() {
   const validOpening = form.type === 'credit' ? !used || /^\+?(?:\d+(?:\.\d*)?|\.\d+)$/.test(used)
     : !form.opening_balance || /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(form.opening_balance);
   const validLimit = form.type !== 'credit' || !form.credit_limit || /^\+?(?:\d+(?:\.\d*)?|\.\d+)$/.test(form.credit_limit);
-  const canSave = isGold ? validGoldGrams(grams) && form.name.trim().length <= 100 : Boolean(form.name.trim()) && validOpening && validLimit;
+  const title = cardNameInput(form.name, form.type, tail, editing?.name);
+  const canSave = isGold ? validGoldGrams(grams) && form.name.trim().length <= 100 : Boolean(title.name) && !title.error && validOpening && validLimit;
   const creditAccounts = accounts.filter((account) => account.type === 'credit');
   const figures = form.type === 'credit' && validLimit && validOpening
     ? creditFigures(form.credit_limit, used, card) : null;
@@ -70,10 +74,12 @@ export function AccountsScreen() {
     setEditing(account || null);
     setUsed(account && 'balance' in account && 'opening_balance' in account ? account.balance.replace(/^[+-]/, '') : '');
     setGrams(account && 'grams' in account ? account.grams : '');
+    const cardName = account && 'opening_balance' in account ? splitCardName(account.name, account.type) : undefined;
+    setTail(cardName?.tail ?? '');
     setForm(account && 'grams' in account ? {
       name: account.name, icon: account.icon, type: 'gold', currency: 'CNY', opening_balance: '', credit_limit: '',
     } : account ? {
-      name: account.name,
+      name: cardName?.name ?? account.name,
       icon: account.icon || '',
       type: account.type,
       currency: account.currency,
@@ -92,7 +98,7 @@ export function AccountsScreen() {
       } else {
         const limit = form.type === 'credit' ? form.credit_limit : editing && 'credit_limit' in editing ? editing.credit_limit : '';
         const payload = {
-          ...form, type: form.type, name: form.name.trim(),
+          ...form, type: form.type, name: title.name,
           opening_balance: figures?.opening ?? (form.opening_balance || '0').replace(/\.$/, ''),
           credit_limit: (limit || '0').replace(/\.$/, ''),
         };
@@ -188,10 +194,16 @@ export function AccountsScreen() {
           <Field label="账户名称"><input value={form.name} onChange={(event) => setForm((previous) => ({ ...previous, name: event.target.value }))} placeholder={isGold ? '黄金' : '账户名称'} /></Field>
           {!(editing && isGold) && <Field label="账户类型">
             <ChoiceField label="账户类型" value={form.type}
-              onChange={type => setForm({ ...form, type: type as EditorType })}
+              onChange={type => {
+                if (isCardType(form.type) && !isCardType(type)) {
+                  setForm({ ...form, type: type as EditorType, name: title.name });
+                  setTail('');
+                } else setForm({ ...form, type: type as EditorType });
+              }}
               options={accountTypes.filter(type => type.id !== 'gold' || (!editing && api.saveGold))
                 .map(({ id, name }) => ({ value: id, label: name, icon: id }))} />
           </Field>}
+          {isCardType(form.type) && <CardTailField value={tail} onChange={setTail} error={title.error} />}
           {isGold ? <GoldFields grams={grams} onChange={setGrams} /> : <>
             {currencies.length > 1 && <Field label="币种">
               <ChoiceField label="币种" value={form.currency} onChange={currency => setForm({ ...form, currency })}

@@ -41,7 +41,7 @@
   position: absolute;
   inset: calc(2 * var(--time-row)) 0;
   border-radius: 14px;
-  background: var(--page);
+  background: var(--surface-inset);
   pointer-events: none;
 }
 .reminder-time-picker > span { position: relative; font-weight: 600; }

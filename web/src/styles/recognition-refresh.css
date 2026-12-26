@@ -83,7 +83,7 @@
   position: relative;
   flex: 0 0 auto;
   display: block;
-  background: var(--page);
+  background: var(--surface-inset);
   border: 1px solid var(--line);
   border-radius: 12px;
   overflow: hidden;
@@ -98,7 +98,7 @@
   max-width: none;
   padding: 0;
   margin: 0;
-  background: var(--page);
+  background: var(--surface-inset);
   border: 0;
   border-radius: 0;
   overflow: hidden;
@@ -344,24 +344,18 @@
 }
 .receipt-date { display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; }
 .receipt-metadata > button small { color: var(--muted); font-size: max(12px,.91rem); }
-.receipt-metadata > button .review-date {
-  padding: 2px 7px; background: var(--warning-bg); color: var(--warning-text);
-  border-radius: 8px; font-weight: 600; overflow-wrap: anywhere;
-}
 .receipt-metadata > button:active { opacity: .65; }
-.receipt-metadata svg, .receipt-uncertain svg { flex-shrink: 0; }
+.receipt-metadata svg { flex-shrink: 0; }
 .receipt-card-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 0 8px; border-top: 1px solid var(--line); }
 .receipt-tags { display: flex; flex: 1 1 70px; align-items: center; flex-wrap: wrap; gap: 3px 7px; padding-block: 4px; color: var(--muted); font-size: max(13px,.94rem); overflow-wrap: anywhere; }
 .receipt-card-actions { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; }
 .receipt-card-actions button { min-width: 44px; padding: 0; }
-.receipt-uncertain, .page.receipt-review .receipt-duplicate {
+.page.receipt-review .receipt-duplicate {
   border: 0;
   border-radius: 12px;
   background: var(--warning-bg);
   color: var(--warning-text);
 }
-.receipt-uncertain { display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 8px 12px; text-align: left; font-size: max(14px,1rem); }
-.receipt-uncertain svg:last-child { margin-left: auto; }
 .receipt-account-choice {
   display: flex; align-items: center; gap: 6px; width: 100%; min-height: 46px; text-align: left;
   padding: 8px 10px; background: var(--surface-inset); border: 0; border-radius: 12px;
@@ -411,7 +405,7 @@
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   position: fixed; bottom: 0; left: 50%; transform: translateX(-50%);
   width: 100%; max-width: var(--container);
-  border-top: 1px solid var(--line); background: var(--card); z-index: 35;
+  border: none; background: transparent; z-index: 35;
   padding: 11px var(--receipt-gutter) max(11px,env(safe-area-inset-bottom));
   margin: 0;
 }

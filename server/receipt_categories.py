@@ -8,6 +8,11 @@ from collections import Counter, defaultdict
 from typing import Any
 
 
+def _category_key(value: str) -> str:
+    text = unicodedata.normalize("NFKC", value).casefold()
+    return re.sub(r"\s+", "", text).replace(">", "/").replace("→", "/")
+
+
 def prompt_catalog(taxonomy: list[dict]) -> tuple[dict, dict[str, str]]:
     """Name keys keep large catalogs compact. Disambiguate duplicate names with their IDs."""
     names = Counter(c["name"] for c in taxonomy)
@@ -22,14 +27,32 @@ def prompt_catalog(taxonomy: list[dict]) -> tuple[dict, dict[str, str]]:
         keys[label] = ident
         labels[ident] = label
     groups = defaultdict(list)
+    by_id = {item["id"]: item for item in taxonomy}
+    aliases = defaultdict(set)
     for c in taxonomy:
         groups[labels.get(c.get("parent_id"), "")].append(labels[c["id"]])
+        # Some models return breadcrumb paths, full-width brackets or omit
+        # spaces. Build aliases locally, never collapse ambiguous names.
+        current = c
+        seen = set()
+        path = []
+        while current and current["id"] not in seen:
+            seen.add(current["id"])
+            path.insert(0, current["name"])
+            current = by_id.get(current.get("parent_id"))
+        for alias in (c["name"], labels[c["id"]], "/".join(path)):
+            aliases[_category_key(alias)].add(c["id"])
+    for name, matches in aliases.items():
+        if len(matches) == 1:
+            keys.setdefault(name, next(iter(matches)))
     return dict(groups), keys
 
 
 def decode_category_keys(row: dict, keys: dict[str, str]) -> None:
     def resolve(value):
-        return keys.get(value, value) if isinstance(value, str) else value
+        if not isinstance(value, str):
+            return value
+        return keys.get(value.strip(), keys.get(_category_key(value), value))
 
     row["category_id"] = resolve(row.get("category_id"))
     if isinstance(row.get("additional_category_ids"), list):
@@ -140,8 +163,13 @@ def product_categories(title: str, merchant: str, note: str = "") -> list[str]:
     def normalize(value: str) -> str:
         return re.sub(r"\s+", "", unicodedata.normalize("NFKC", value)).upper()
 
-    texts = [normalize(title), normalize(merchant)]
-    names = [name for name, pattern in _RULES if any(re.search(pattern, text) for text in texts)]
+    # A supermarket can sell any product. Use the merchant only when the
+    # actual title does not supply a product match.
+    names = []
+    for text in (normalize(title), normalize(merchant)):
+        names = [name for name, pattern in _RULES if re.search(pattern, text)]
+        if names:
+            break
     if "外卖" not in names and re.search(r"外卖订单|外卖配送|(?:美团|淘宝|平台)外卖", note):
         names.append("外卖")
     return names
@@ -161,47 +189,56 @@ def _previous_category(connection: sqlite3.Connection, book_id: str, title: str,
 
 def receipt_categories(connection: sqlite3.Connection, book_id: str, taxonomy: list[dict[str, Any]],
                        raw: dict[str, Any], kind: str) -> tuple[str | None, list[str], bool]:
-    valid = {item["id"] for item in taxonomy}
+    parents = {item["id"]: item.get("parent_id") for item in taxonomy}
+
+    def ancestors(key: str | None) -> set[str]:
+        seen = set()
+        while key and (key := parents.get(key)) and key not in seen:
+            seen.add(key)
+        return seen
+
+    def allowed(key: Any) -> bool:
+        return isinstance(key, str) and key in parents and (
+            kind != "expense" or (key != "income" and "income" not in ancestors(key)))
+
     primary = raw.get("category_id") or None
-    invalid = bool(primary and (not isinstance(primary, str) or primary not in valid))
+    invalid = bool(primary and not allowed(primary))
     if invalid:
         primary = None
     extra = raw.get("additional_category_ids")
     extra = extra if isinstance(extra, list) else []
-    ids = list(dict.fromkeys(key for key in extra if isinstance(key, str) and key in valid and key != "other"))
+    ids = list(dict.fromkeys(key for key in extra if allowed(key) and key != "other"))
     if kind == "expense":
         title = str(raw.get("title") or "").strip()
         merchant = str(raw.get("merchant") or "").strip()
         learned = _previous_category(connection, book_id, title, merchant) if primary in (None, "other") else None
-        if learned in valid:
+        if allowed(learned):
             primary = learned
         labels = product_categories(title, merchant, str(raw.get("note") or ""))
         by_name = defaultdict(list)
-        parents = {}
         for item in taxonomy:
             by_name[item["name"]].append(item["id"])
-            parents[item["id"]] = item.get("parent_id")
-        if title and len(by_name[title]) == 1 and by_name[title][0] not in ("other", "income"):
-            # Prefer an explicit item such as 数据线 over the broader 数码配件 rule.
-            key = by_name[title][0]
-            seen = set()
-            while key and key not in seen:
-                seen.add(key)
-                key = parents.get(key)
-            if "income" not in seen:
-                labels.insert(0, title)
-        ancestors = set()
-        for key in [primary, *ids]:
-            while key and (key := parents.get(key)) and key not in ancestors:
-                ancestors.add(key)
-        for label in labels:
+        # A single consistently classified item also helps when the title is
+        # only an order label and the model omitted the record-level category.
+        items = raw.get("items")
+        if isinstance(items, list) and items and all(isinstance(item, dict) and allowed(item.get("category_id")) for item in items):
+            item_ids = {item["category_id"] for item in items}
+            if len(item_ids) == 1 and "other" not in item_ids:
+                labels.insert(0, next(item["name"] for item in taxonomy if item["id"] in item_ids))
+        inferred = []
+        for label in [title, *labels]:
             matches = by_name[label]
-            if len(matches) == 1 and matches[0] not in ids and matches[0] not in ancestors:
-                ids.append(matches[0])
-                key = matches[0]
-                while (key := parents.get(key)) and key not in ancestors:
-                    ancestors.add(key)
+            if len(matches) == 1 and matches[0] != "other" and allowed(matches[0]):
+                inferred.append(matches[0])
+        # Promote a specific product over a generic ancestor. Do not replace
+        # another explicit category merely because a keyword also matched.
+        for key in inferred:
+            if primary in (None, "other") or primary in ancestors(key):
+                primary = key
+        ids = list(dict.fromkeys([*ids, *inferred]))
+        broader = set().union(*(ancestors(key) for key in [primary, *ids]))
+        ids = [key for key in ids if key not in broader]
     if primary in (None, "other") and ids:
         primary = ids.pop(0)
     additional = [key for key in ids if key != primary]
-    return primary, additional, invalid
+    return primary, additional, invalid and not primary

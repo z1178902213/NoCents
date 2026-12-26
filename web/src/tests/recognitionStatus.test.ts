@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cancellationTargets, fusionNotice, mergeFusionReview, modelFeedback, pendingFusionReviews,
+import { cancellationTargets, fusionNotice, mergeFusionReview, missingReceiptFields, modelFeedback, pendingFusionReviews,
   recognitionFeedback, recognitionProgress } from '../utils/recognitionStatus';
 
 describe('取消识图任务', () => {
@@ -45,6 +45,18 @@ describe('多模型反馈和提交前核对', () => {
   const second = { model: 'b/vision', status: 'done', count: 0 } as const;
   const failed = { model: 'c/vision', status: 'failed', error: '原始接口信息' } as const;
   const success = [first, second];
+  it('已有日期、金额、分类和凭证即可提交，只有关键分歧和无法归属的多图需处理', () => {
+    const row = { id: 'sample', source_id: 'task:1', title: '早餐', amount: '3.50', type: 'expense' as const, currency: 'CNY',
+      date: '2026-12-01', account_id: 'bank', category_id: 'breakfast', images: ['a'], tags: [],
+      fusion_votes: 2, fusion_conflicts: ['category_id', 'date', 'account_id'],
+      uncertain: ['amount', 'date', 'category_id', 'account_id', 'images'] };
+    expect(missingReceiptFields(row, 1)).toEqual([]);
+    expect(pendingFusionReviews([row], success, new Set())).toEqual([]);
+    expect(missingReceiptFields({ ...row, images: [], amount: '' }, 2)).toEqual(['amount', 'images']);
+    for (const field of ['amount', 'currency', 'type', 'to_amount']) {
+      expect(pendingFusionReviews([{ ...row, fusion_conflicts: [field] }], success, new Set())).toHaveLength(1);
+    }
+  });
   it('分歧显示规范化的金额和日期，便于对照原图', () => {
     const notice = fusionNotice({ fusion_conflicts: ['amount','date'],
       fusion_amounts: [['1.20','CNY'],['12.00','CNY']], fusion_dates: ['2026-04-01','2026-04-02'] }, success);

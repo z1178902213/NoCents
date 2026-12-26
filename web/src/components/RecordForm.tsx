@@ -202,6 +202,7 @@ export function RecordFields({ value, onChange, onDateSelected, attachments, inv
 }
 
 interface RecordFormProps {
+  payment?: { heading: string; sample: boolean; notice?: string };
   open: boolean;
   onClose: () => void;
   initial?: AccountRecord | Candidate | null;
@@ -225,7 +226,7 @@ export function DiscardRecordChanges({ open, onContinue, onDiscard }: { open: bo
   </Sheet>;
 }
 
-function RecordEditor({ onClose, initial, defaultType = 'expense', preset, initialFiles, onSaved, allowCameraRecognition }: RecordFormProps) {
+function RecordEditor({ onClose, initial, defaultType = 'expense', preset, initialFiles, onSaved, allowCameraRecognition, payment }: RecordFormProps) {
   const { api, book, accounts, records, refreshBook, notify, startRecognition } = useApp();
   const [form, setForm] = useState<RecordInput>(() => initial
     ? { ...initial, tags: [...initial.tags], images: [...initial.images] }
@@ -263,6 +264,7 @@ function RecordEditor({ onClose, initial, defaultType = 'expense', preset, initi
     }
   };
   const save = async () => {
+    if (payment?.sample) return onClose();
     if (form.fund_flow && form.fund_flow !== 'borrow_spend' && !form.account_id)
       return showError(form.fund_flow === 'advance' ? '请选择付款账户' : '请选择到账账户', 'account_id');
     if (!flowTitle(form)) return showError('请填写名称', 'title');
@@ -297,7 +299,6 @@ function RecordEditor({ onClose, initial, defaultType = 'expense', preset, initi
       const saved = initial && 'book_id' in initial
         ? await api.updateRecord(book.id, initial.id, payload)
         : await api.createRecord(book.id, payload);
-      if (!initial) window.dispatchEvent(new Event('zz:recorded'));
       notify(initial ? '记录已保存' : '已记录', 'success');
       await refreshBook();
       // A failed save may already have converted the local files to server URLs.
@@ -317,7 +318,7 @@ function RecordEditor({ onClose, initial, defaultType = 'expense', preset, initi
       dismissDisabled={saving}
       onClose={onClose}
       beforeDismiss={beforeDismiss}
-      title={initial ? '编辑记录' : isTransfer ? '转账与还款' : '手动记账'}
+      title={payment?.heading || (initial ? '编辑记录' : isTransfer ? '转账与还款' : '手动记账')}
       wide
       footer={<div className="entry-save-actions">
         {allowCameraRecognition && form === original.current.form && !files.length && (
@@ -331,10 +332,11 @@ function RecordEditor({ onClose, initial, defaultType = 'expense', preset, initi
             }} />
           </label>
         )}
-        <Button size="large" loading={saving} onClick={save}>{initial ? '保存修改' : '保存记录'}</Button>
+        <Button size="large" loading={saving} onClick={save}>{payment?.sample ? '关闭示例，不入账' : initial ? '保存修改' : payment ? '提交入账' : '保存记录'}</Button>
       </div>}
     >
       <fieldset ref={fields} className="entry-fieldset" disabled={saving}>
+        {payment?.notice && <p className="payment-notice" role="status">{payment.notice}</p>}
         <RecordFields allowFlow={!initial && !preset?.refund_of} value={form} invalidField={invalidField} onChange={next => {
           if (invalidField && next[invalidField] !== form[invalidField]) setInvalidField(undefined);
           setForm(next);

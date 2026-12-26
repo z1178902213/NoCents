@@ -1,9 +1,10 @@
 import { AchievementCard } from '../components/AchievementCard';
-import { loadCompanion } from '../utils/companionPrefs';
+import { BellDot } from 'lucide-react';
+import { supportsPayments } from '../api/payments';
 import { ChoiceSheet } from '../components/ChoiceField';
 import { useEffect, useId, useState, useSyncExternalStore } from 'react';
 import { clearVisionTest, lastVisionTest, subscribeVisionTest } from '../utils/serviceChecks';
-import { ChevronRight, Images, BookOpen, Wallet, Tags, Cloud, ScanLine, FileInput, FileOutput, ArchiveRestore, MessageCircle, Bell, Type, Palette, Info, type LucideIcon } from 'lucide-react';
+import { ChevronRight, Images, BookOpen, Wallet, Tags, Cloud, ScanLine, FileInput, FileOutput, ArchiveRestore, Bell, Type, Palette, Info, type LucideIcon } from 'lucide-react';
 import { useApp } from '../AppContext';
 import { clearImageCache, getImageCacheSize, onImageCacheSizeChange } from '../api/imageCache';
 import { Button, Sheet } from '../components/ui';
@@ -82,12 +83,6 @@ export function SettingsScreen({ active = true }: { active?: boolean }) {
   const [sizeOpen, setSizeOpen] = useState(false);
   const { book, connection, preferences, updatePreferences, exitDemo, navigate } = useApp();
   const vision = useSyncExternalStore(subscribeVisionTest, lastVisionTest);
-  const [partner, setPartner] = useState(loadCompanion);
-  useEffect(() => {
-    const refresh = () => setPartner(loadCompanion());
-    window.addEventListener('zz:companion-change', refresh);
-    return () => window.removeEventListener('zz:companion-change', refresh);
-  }, []);
   const budget = book && isPositiveAmount(book.budget) ? formatMoney(book.budget, book.currency) : '未设置';
   const connectionLabel = { online: '已连接', offline: '未连接', checking: '检查中', demo: '示例模式' }[connection];
   const bookName = book?.name || (connection === 'offline' ? '尚未连接服务器' : connection === 'checking' ? '正在读取账本' : '还没有账本');
@@ -116,8 +111,7 @@ export function SettingsScreen({ active = true }: { active?: boolean }) {
 
       <section className="ro-card ro-settings-group" aria-label="应用偏好">
         <ImageCacheRow active={active} />
-        <SettingsRow icon={MessageCircle} title="记账搭档" value={partner.enabled ? '已开启' : '已关闭'}
-          onClick={() => window.dispatchEvent(new Event('zz:partner-options'))} />
+        {supportsPayments() && <SettingsRow icon={BellDot} title="通知记账" onClick={() => navigate('payments')} />}
         <SettingsRow icon={Bell} title="每日记账提醒" onClick={() => navigate('reminder')} />
         <SettingsRow icon={Type} title="显示大小" value={displaySizes.find(item => item.size === preferences.displaySize)?.label}
           onClick={() => setSizeOpen(true)} />

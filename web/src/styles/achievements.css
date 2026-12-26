@@ -17,7 +17,7 @@
 .profile-choices { display: grid; grid-template-columns: repeat(4,1fr); margin-bottom: 20px; }
 .profile-choices button, .profile-choices label { position: relative; display: grid; justify-items: center; align-content: start; gap: 5px; font-size: min(3.7vw,13px); color: var(--text); padding: 3px 0; border: 0; background: none; }
 .profile-choices img, .profile-choices button span { width: min(11vw,44px); height: min(11vw,44px); border-radius: 50%; object-fit: cover; }
-.profile-choices button span { display: grid; place-items: center; background: var(--page); }
+.profile-choices button span { display: grid; place-items: center; background: var(--surface-inset); }
 .crop-actions { display: grid; grid-template-columns: 1fr 2fr; gap: 12px; }
 .crop-frame, .crop-zoom { width: min(100%, 340px, 48dvh); margin-inline: auto; }
 .crop-frame { position: relative; overflow: hidden; touch-action: none; border-radius: 16px; user-select: none; }
@@ -54,7 +54,7 @@
 .meal-heading b { color: var(--muted); font-size: 13px; }
 .meal-report .achievement-numbers strong { font-size: min(4.5vw, 18px); }
 .awards-sheet .sheet-heading > button:not(.help-trigger) { margin-left: auto; }
-.rank-head { background: var(--page); font-weight: 600; }
+.rank-head { background: var(--surface-inset); font-weight: 600; }
 .rank-head svg:last-child { margin-left: auto; }
 .rank-head > span:last-child { margin-top: 8px; font-size: 13px; color: var(--muted); justify-content: space-between; font-weight: 400; }
 .rank-head b { font-weight: 500; }
@@ -65,7 +65,7 @@
 .rank-rows strong { font-weight: 550; }
 .rank-rows span:first-child { min-width: 68px; }
 .rank-rows span:last-child { color: var(--muted); text-align: right; margin-left: auto; }
-.rank-rows .current { background: var(--page); color: var(--text); border-radius: 10px; border-color: transparent; }
+.rank-rows .current { background: var(--surface-inset); color: var(--text); border-radius: 10px; border-color: transparent; }
 @media (max-width: 355px) {
   .profile-wrap { --face-size: 42px; }
   .achievement-progress strong { font-size: 15px; }
@@ -100,7 +100,7 @@
 .medal-info { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px; }
 .medal-info strong { font-size: 17px; }
 .medal-info time { font-size: 14px; color: var(--muted); }
-.medal-progress { padding: 16px; border-radius: 16px; background: var(--page); margin: 20px 0 6px; }
+.medal-progress { padding: 16px; border-radius: 16px; background: var(--surface-inset); margin: 20px 0 6px; }
 .medal-progress > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; flex-wrap: wrap; }
 .medal-selector { grid-template-columns: repeat(5, minmax(0,1fr)); gap: 3px; }
 .medal-selector button { min-height: 54px; border-radius: 14px; padding: 7px 0; }

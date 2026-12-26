@@ -1,10 +1,9 @@
 /* Hallmark · shape: app screen · genre: editorial · theme: brand · surface: absolute · redesign: full
- * paper: light grey · accent: nine user-selected themes · display: system sans · body: system sans
+ * paper: white · accent: nine user-selected themes · display: system sans · body: system sans
  * nav: kept four tabs · signature: pictured purchases with selectable daily spending · states: empty, loading, error, ready
  * axes: neutral/numeric/functional colour · posture: compact ledger · contrast: measured in ui-refresh-themes.json · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: density, replace equal cards with distinct roles */
 /* Hallmark · dropped "体验示例" · user explicitly requested removing demonstration entry points. */
-/* Hallmark · waive 7b · User specifically requires grey ground and white content surfaces · White app screen surfaces are part of the requested ledger palette. */
 /* Hallmark · waive 24b · Mobile controls have 44px targets and optical offsets · App screen spacing preserves existing tap geometry while the main layout uses tokens. */
 /* Hallmark · waive 39b · Multi-line record rows and amount links are whole-row buttons · App screen ledger entries require taller hit areas than standalone controls. */
 @import url("./tokens.css");

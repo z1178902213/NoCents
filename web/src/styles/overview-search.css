@@ -39,7 +39,7 @@
    running a second live blur while the keyboard and result list resize. */
 body:has(.overview-search[open]) .nav-glass-surface {
   background: var(--card);
-  background: color-mix(in srgb, var(--card) 92%, var(--page));
+  background: color-mix(in srgb, var(--card) 92%, var(--surface-inset));
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }

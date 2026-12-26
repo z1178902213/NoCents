@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AccountRecord, Book } from '../types';
-import { categoryTotals, filterRecords, recentRecords, searchOverviewRecords, tagTotals } from '../utils/records';
+import { categoryTotals, filterRecords, recentRecords, searchOverviewRecords, tagTotals, visibleRecentTags } from '../utils/records';
 
 const book: Book = {
   id: 'book-a',
@@ -67,6 +67,20 @@ describe('账本与分类隔离', () => {
 });
 
 describe('最近入账', () => {
+  it('标签能全部放下时不用给省略号留位，有更多标签时最多显示两个', () => {
+    expect(visibleRecentTags([40], 40, 4, 10)).toEqual([0]);
+    expect(visibleRecentTags([40, 50], 94, 4, 10)).toEqual([0, 1]);
+    expect(visibleRecentTags([40, 50, 60], 107, 4, 10)).toEqual([0]);
+    expect(visibleRecentTags([40, 50, 60], 108, 4, 10)).toEqual([0, 1]);
+    expect(visibleRecentTags([40, 50, 60], 300, 4, 10)).toEqual([0, 1]);
+  });
+  it('跳过放不下的长标签，后续标签保持顺序，全都过长时不单独展示省略号', () => {
+    expect(visibleRecentTags([300, 50, 40], 108, 4, 10)).toEqual([1, 2]);
+    expect(visibleRecentTags([40, 300, 50], 108, 4, 10)).toEqual([0, 2]);
+    expect(visibleRecentTags([300, 50], 64, 4, 10)).toEqual([1]);
+    expect(visibleRecentTags([300, 250], 120, 4, 10)).toEqual([]);
+    expect(visibleRecentTags([300], 120, 4, 10)).toEqual([]);
+  });
   it('以实际保存的时间排序，补记旧账也在最前，同毫秒内保留先后，不改变流水日期分组', () => {
     const entries = [
       record({ id: 'zz', created_at: '2026-12-19T14:00:00.000003' }),

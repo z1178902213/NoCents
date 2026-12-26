@@ -1,10 +1,11 @@
+import { useLayoutEffect, useRef, useState } from 'react';
 import { flowLabel, isLoan } from '../utils/advanceSummary';
 import { ArrowRight, BusFront, CircleDollarSign, Gamepad2, HeartPulse, House, Image as ImageIcon, MoreHorizontal, Shirt, ShoppingBag, Utensils, WalletCards } from 'lucide-react';
 import { useApp } from '../AppContext';
 import type { AccountRecord, Category } from '../types';
 import { dateGroupLabel, formatDate } from '../utils/date';
 import { formatMoney } from '../utils/money';
-import { netExpense } from '../utils/records';
+import { netExpense, visibleRecentTags } from '../utils/records';
 import { SmartImage } from './Images';
 
 export function categoryTone(category?: Category): string {
@@ -52,7 +53,35 @@ export function RecordAmount({ record, large = false }: { record: AccountRecord;
   );
 }
 
-export function RecordRow({ record, onOpen, compact = false, showThumbnail = false, groupedByDate = false, showMeal = false }: { record: AccountRecord; onOpen?: () => void; compact?: boolean; showThumbnail?: boolean; groupedByDate?: boolean; showMeal?: boolean }) {
+function RecentTags({ tags }: { tags: string[] }) {
+  const row = useRef<HTMLSpanElement>(null);
+  const [visible, setVisible] = useState<number[]>([]);
+  useLayoutEffect(() => {
+    const line = row.current!;
+    const chips = Array.from(line.children);
+    const more = chips.pop()!;
+    const measure = () => {
+      const widths = chips.map(chip => chip.getBoundingClientRect().width);
+      const gap = parseFloat(getComputedStyle(line).columnGap);
+      const next = visibleRecentTags(widths, line.getBoundingClientRect().width, gap, more.getBoundingClientRect().width);
+      setVisible(previous => previous[0] === next[0] && previous[1] === next[1] ? previous : next);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(line);
+    observer.observe(more);
+    chips.forEach(chip => observer.observe(chip));
+    return () => observer.disconnect();
+  }, [tags]);
+
+  return <span ref={row} className="ro-record-tags recent-tags" data-empty={!visible.length}
+    role="group" aria-label={`标签：${tags.join('、')}`}>
+    {tags.map((tag, index) => <span key={`${tag}-${index}`} aria-hidden={!visible.includes(index)}>#{tag}</span>)}
+    <span className="recent-tag-more" aria-hidden={!visible.length || visible.length === tags.length}>…</span>
+  </span>;
+}
+
+export function RecordRow({ record, onOpen, compact = false, recent = false, groupedByDate = false, showMeal = false }: { record: AccountRecord; onOpen?: () => void; compact?: boolean; recent?: boolean; groupedByDate?: boolean; showMeal?: boolean }) {
   const { book, accounts, receivables, navigate, preferences } = useApp();
   const category = book?.categories.find((item) => item.id === record.category_id);
   const isAdvance = record.advance_party != null || !!record.advance_id;
@@ -66,8 +95,8 @@ export function RecordRow({ record, onOpen, compact = false, showThumbnail = fal
   if (compact) {
     const parent = category?.parent_id ? book?.categories.find(item => item.id === category.parent_id) : null;
     const categoryName = parent ? `${parent.name} → ${category?.name}` : category?.name || '未分类';
-    const thumbnail = hasImage && showThumbnail;
-    const marker = !thumbnail && (showThumbnail || groupedByDate) && ['glacier', 'tide'].includes(preferences.appearance);
+    const thumbnail = hasImage && recent;
+    const marker = !thumbnail && (recent || groupedByDate) && ['glacier', 'tide'].includes(preferences.appearance);
     const metadata = [
       !groupedByDate && formatDate(record.date, record.date.slice(0, 4) !== String(new Date().getFullYear())),
       showMeal && record.meal_kcal ? `约 ${record.meal_kcal} 千卡` : '',
@@ -84,7 +113,9 @@ export function RecordRow({ record, onOpen, compact = false, showThumbnail = fal
       <span className="ro-record-copy">
         <span className="ro-record-title"><strong>{title}</strong></span>
         <span className="ro-record-meta">{metadata}</span>
-        {record.tags.length > 0 && <span className="ro-record-tags">{record.tags.slice(0, 4).map((tag, index) => <span key={`${tag}-${index}`}>#{tag}</span>)}</span>}
+        {record.tags.length > 0 && (recent ? <RecentTags tags={record.tags} /> : <span className="ro-record-tags">
+          {record.tags.slice(0, 4).map((tag, index) => <span key={`${tag}-${index}`}>#{tag}</span>)}
+        </span>)}
       </span>
       <span className="ledger-entry-value">
         <RecordAmount record={record} />

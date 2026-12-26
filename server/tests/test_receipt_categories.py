@@ -90,9 +90,14 @@ def test_new_receipt_category_hints_use_existing_book_ids_and_deduplicate(client
     done = wait_task(client, bid, task["id"])
     assert done["status"] == "done"
     a, b = done["result"]
-    assert a["category_id"] == "food" and a["additional_category_ids"] == ["cafe", "takeout"]
-    assert b["category_id"] == "shopping" and b["additional_category_ids"] == ["parts"]
-    assert "additional_category_ids" in provider.requests[-1]["body"]["messages"][0]["content"][0]["text"]
+    assert a["category_id"] == "cafe" and a["additional_category_ids"] == ["takeout"]
+    assert b["category_id"] == "parts" and b["additional_category_ids"] == []
+    prompt = provider.requests[-1]["body"]["messages"][0]["content"][0]["text"]
+    assert "additional_category_ids" in prompt
+    context = json.loads(prompt.split("账本上下文：")[1].split("\n补充文字：")[0])
+    assert context["book"]["categories"] == {
+        "": ["餐饮", "购物", "其他", "AI 订阅"], "餐饮": ["咖啡茶饮", "外卖"], "购物": ["数码配件"],
+    }
     assert not client.get(base + "/records").json()
 
 
@@ -107,6 +112,8 @@ def test_receipt_category_fallback_requires_product_evidence_or_consistent_histo
     assert recognize("订单", note="交通银行信用卡付款")["category_id"] is None
     assert recognize("未命名商户", category_id=["bad"])["category_id"] is None
     assert recognize("仅凭店名", additional_category_ids=["parts"])["category_id"] == "parts"
+    assert recognize("扫码支付", items=[{"title": "咖啡", "amount": "20", "category_id": "cafe"}])["category_id"] == "cafe"
+    assert recognize("咖啡外卖", category_id="bad", merchant="便利店")["category_id"] == "cafe"
     assert recognize("数据线", type="transfer")["category_id"] is None
     assert recognize("数据线", type="refund", refund_of="old")["category_id"] is None
     path = f"/api/books/{bid}/records"
@@ -116,3 +123,15 @@ def test_receipt_category_fallback_requires_product_evidence_or_consistent_histo
     assert recognize("示例商家甲", merchant="另一商户")["category_id"] is None
     assert client.post(path, json={**item, "category_id": "shopping"}).is_success
     assert recognize("示例商家甲", merchant="示例商家甲")["category_id"] is None
+
+
+def test_resolve_alternate_category_format_without_guessing_ambiguous_labels():
+    from server.receipt_categories import prompt_catalog, decode_category_keys
+    data = [{"id": "a", "name": "数字服务"}, {"id": "b", "name": "日用"},
+            {"id": "c", "name": "AI 订阅", "parent_id": "a"},
+            {"id": "d", "name": "会员", "parent_id": "a"}, {"id": "e", "name": "会员", "parent_id": "b"}]
+    _, keys = prompt_catalog(data)
+    row = {"category_id": " 数字服务 ＞ ＡＩ订阅 ", "additional_category_ids": ["日用/会员", "会员", "会员（d）"],
+           "items": [{"category_id": "ai订阅"}]}
+    decode_category_keys(row, keys)
+    assert row == {"category_id": "c", "additional_category_ids": ["e", "会员", "d"], "items": [{"category_id": "c"}]}

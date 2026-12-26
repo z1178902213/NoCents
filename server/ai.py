@@ -182,19 +182,20 @@ def _candidate(
     categories = {item["id"] for item in taxonomy}
     valid_tags = set(json.loads(book["tags_json"]))
     task_images = json.loads(task["images_json"])
-    uncertain = [str(item) for item in raw.get("uncertain", []) if isinstance(item, str)]
+    fields = raw.get("uncertain")
+    uncertain = [item for item in fields if isinstance(item, str)] if isinstance(fields, list) else []
 
     def uncertain_field(name: str) -> None:
         if name not in uncertain:
             uncertain.append(name)
 
     kind = raw.get("type", "expense")
-    if kind not in {"expense", "income", "transfer", "refund"}:
+    if kind not in ("expense", "income", "transfer", "refund"):
         kind = "expense"
         uncertain_field("type")
     raw_amount = raw.get("amount", "")
     amount = ""
-    if raw_amount not in {None, ""}:
+    if raw_amount not in (None, ""):
         try:
             amount = money_text(decimal_value(raw_amount, positive=True))
         except ValueError:
@@ -269,11 +270,12 @@ def _candidate(
                 "title": str(item.get("title") or "商品"),
                 "amount": item_amount,
                 "category_id": item_category,
-                "tags": [str(tag) for tag in item.get("tags", []) if str(tag) in valid_tags],
+                "tags": [tag for tag in item["tags"] if isinstance(tag, str) and tag in valid_tags]
+                if isinstance(item.get("tags"), list) else [],
             }
         )
     to_amount = None
-    if raw.get("to_amount") not in {None, ""}:
+    if raw.get("to_amount") not in (None, ""):
         try:
             to_amount = money_text(decimal_value(raw["to_amount"], "转入金额", positive=True))
         except ValueError:
@@ -284,6 +286,8 @@ def _candidate(
             or {"meal_kcal", "images", "type"}.intersection(uncertain)):
         meal_kcal = None
 
+    merchant = str(raw.get("merchant") or "").strip()
+    title = str(raw.get("title") or "").strip() or merchant
     duplicate_id = raw.get("duplicate_id") or None
     if duplicate_id and not connection.execute(
         "SELECT 1 FROM records WHERE id=? AND book_id=?", (duplicate_id, task["book_id"])
@@ -292,8 +296,6 @@ def _candidate(
     if not duplicate_id and amount and date:
         # Duplicate hints come from this book's records, not model-invented IDs.
         # This only flags a possible match; the user decides whether to attach images.
-        title = str(raw.get("title") or "").strip()
-        merchant = str(raw.get("merchant") or "").strip()
         existing = connection.execute(
             "SELECT id FROM records WHERE book_id=? AND type=? AND amount=? AND currency=? "
             "AND date=? AND account_id IS ? "
@@ -306,7 +308,7 @@ def _candidate(
     return {
         "id": str(uuid.uuid4()),
         "type": kind,
-        "title": str(raw.get("title") or "待补充"),
+        "title": title or "待补充",
         "amount": amount,
         "currency": currency,
         "date": date,
@@ -321,7 +323,7 @@ def _candidate(
         "tags": cleaned_tags,
         "items": cleaned_items,
         "images": images,
-        "merchant": str(raw.get("merchant") or ""),
+        "merchant": merchant,
         "meal_kcal": meal_kcal,
         "note": str(raw.get("note") or ""),
         "refund_of": raw.get("refund_of") or None,
@@ -386,14 +388,18 @@ def recognize_task(connection: sqlite3.Connection, task: sqlite3.Row) -> list[di
         "你是记账信息提取器。把同一笔付款的支付截图和商品照片关联成一条，不得重复计算。"
         "只提取有依据的信息，不猜金额、账户、日期或没有依据的用途，不计算账户余额。"
         "标签按商品可判断的属性匹配给定列表，例如运动鞋可匹配日常和运动；送礼、工作、旅行等用途缺少说明或图片依据时不贴。"
+        "title 取具体商品或服务，未写商品时用明确的商户简称。金额取实际支付或到账金额，排除余额、原价和优惠。"
         "金额必须是正十进制字符串；看不清就填空字符串并在 uncertain 中列出。"
+        "有凭据的字段直接填好，只有缺失或相互矛盾的关键信息才在 uncertain 列出，正常填空数组。"
         "支出取付款日，收入取到账日，退款取退款日，排除下单、发货等无关日期。"
         "date_text 只抄本笔日期原文，保留今天、昨天、前天或缺年份的月日，勿自行换算或补年。"
         "date 仅在有完整年月日时填 YYYY-MM-DD，其他情况留空。没有日期时两项都填空字符串。"
         "local_day 是手机发起识别时的当地日期，只用于理解补充文字，不能代替截图中的交易日期。"
         "账户只能使用给定 ID，标签只能使用给定标签。不同付款分别输出。"
-        "categories 是父分类到子分类的映射，空键列出顶层。每个分类字符串本身就是分类ID，原样填写，包含括号。"
-        "优先选最贴切的细分类，支出不用收入类。"
+        "book.categories 包含当前账本全部可选分类，空键列出顶层，其余键给出该父类的子类列表。"
+        "先按商品、服务、明细和补充说明定位大类，再沿子类逐层选择证据支持的最具体一项。"
+        "能判断大类但无法细分时选该大类，支出不用收入类。"
+        "每个分类字符串本身就是分类ID，原样填写，包含括号，不输出路径或自创名称。"
         "按商品或服务本身匹配最合适的主分类 category_id。若还有其他明确用途或消费场景，"
         "把对应分类 ID 放进 additional_category_ids 数组，去重并排除主分类，不重复列父子分类。"
         "例如一笔咖啡外卖可以同时属于咖啡茶饮和外卖，并给 tags 填入饮品和外卖。"
@@ -402,6 +408,8 @@ def recognize_task(connection: sqlite3.Connection, task: sqlite3.Row) -> list[di
         "account_text 只摘录图中本人实际收付款账户原文，支出取付款方式，收入和退款取本人到账账户。"
         "只有本人账户之间的转账才填写 to_account_text，此时两项分别是转出和转入账户。"
         "保留银行和卡种或钱包产品名，只保留明确可见的末四位。严禁输出完整卡号、姓名、余额或额度。"
+        "仅有发卡行或尾号也要照录。交行即交通银行，借记卡即储蓄卡，贷记卡即信用卡。"
+        "核对币种、发卡行和卡种，同一银行多张卡优先匹配确切尾号。卡种或尾号冲突时不选该账户。"
         "付款方式分为多行时，请连读银行卡下方的发卡机构和信用卡、储蓄卡等卡种，勿只写银行卡。"
         "没有明确卡尾号时不补数字。不得用支付平台、商户或对方账户推测本人账户。"
         "即使列表中没有也要抄录明确的账户原文，无依据留空，匹配不到唯一已有账户时对应 ID 填 null。"

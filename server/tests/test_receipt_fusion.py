@@ -175,3 +175,9 @@ def test_empty_amount_is_not_a_vote_for_zero():
     incomplete = row("a", amount="", uncertain=["amount"])
     result, = fuse_candidates([[incomplete], [incomplete], [row("c")]], "t")
     assert result["amount"] == "25.00" and "amount" in result["fusion_conflicts"]
+
+
+def test_missing_fields_are_not_votes_against_a_resolved_account_category_or_date():
+    incomplete = row("a", category_id=None, account_id=None, date="2026-01-03", date_source="local")
+    result, = fuse_candidates([[incomplete], [incomplete], [row("c")]], "t")
+    assert (result["category_id"], result["account_id"], result["date"]) == ("food", "wallet", "2026-01-02")

@@ -118,13 +118,6 @@ export class RealApi implements BusinessApi {
     return response.json() as Promise<T>;
   }
 
-  companion(input: {
-    message: string; tone: string; role: 'female' | 'male'; nickname: string; instructions: string;
-    context: string; history: { role: 'user' | 'assistant'; content: string }[];
-  }, signal: AbortSignal) {
-    return this.request<{ reply: string }>('/ai/companion', { method: 'POST', body: JSON.stringify(input), signal });
-  }
-
   createAdvance(bookId: string, input: AdvanceInput) {
     return this.request<AccountRecord>(`/books/${bookId}/advances`, { method: 'POST', body: JSON.stringify(input) });
   }
@@ -134,6 +127,11 @@ export class RealApi implements BusinessApi {
   health() {
     return this.request<{ status: string; version: string }>('/health');
   }
+  suggestPayment(bookId: string, hint: { source: string; merchant: string; type: 'expense' | 'refund' }, signal: AbortSignal) {
+    return this.request<Pick<RecordInput, 'title' | 'category_id' | 'additional_category_ids' | 'tags'>>(
+      `/books/${bookId}/payment-suggestion`, { method: 'POST', body: JSON.stringify(hint), signal });
+  }
+
   async listBooks(signal?: AbortSignal) {
     const server = this.server;
     const books = await this.request<Book[]>('/books', { signal });

@@ -1,5 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import { accountTotal, netDisplay, overviewNet, pendingRecognitions } from '../utils/overview';
+import { monthRange } from '../utils/date';
+import { accountTotal, netDisplay, overviewBudget, overviewNet, pendingRecognitions } from '../utils/overview';
+
+describe('月预算日均', () => {
+  const summary = { budget: '3100', budget_remaining: '600', expense: '2500' };
+  const december = monthRange('2026-12');
+
+  it('整月日均固定，剩余日均从今天算到月末，最后一天保留一天', () => {
+    expect(overviewBudget(summary, december, '2026-12-26')).toMatchObject({ dailyBudget: '100', dailyAvailable: '100' });
+    expect(overviewBudget(summary, december, '2026-12-31')).toMatchObject({ dailyBudget: '100', dailyAvailable: '600' });
+  });
+  it('过去月份没有可用天数，未来月份按整月计算，区分闰年', () => {
+    expect(overviewBudget(summary, december, '2027-01-01')).toMatchObject({ dailyBudget: '100', dailyAvailable: null });
+    expect(overviewBudget(summary, monthRange('2028-02'), '2027-12-31')).toMatchObject({
+      dailyBudget: '106.9', dailyAvailable: '20.69',
+    });
+    expect(overviewBudget(summary, monthRange('2027-02'), '2027-02-01')).toMatchObject({
+      dailyBudget: '110.71', dailyAvailable: '21.43',
+    });
+  });
+  it('超支仍显示超出金额，可用为零，净退款保留实际余额，未设预算不展示', () => {
+    const over = { ...summary, budget_remaining: '-1', expense: '3101' };
+    expect(overviewBudget(over, december, '2026-12-01')).toMatchObject({ remaining: '-1', overBudget: true, dailyAvailable: '0' });
+    const refund = { ...summary, budget_remaining: '3120', expense: '-20' };
+    expect(overviewBudget(refund, december, '2026-12-26')).toMatchObject({ dailyAvailable: '520', usage: 0 });
+    expect(overviewBudget({ ...summary, budget: '0' }, december, '2026-12-01')).toBeNull();
+  });
+});
 
 it('首次未识别出账目的原图可从概览找回，已删账的空任务不再出现', () => {
   const done = { id: 'deleted', status: 'done' as const, result: [] };

@@ -1,4 +1,3 @@
-import { Companion } from './components/Companion';
 import { useEffect, useRef, useState } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
@@ -23,6 +22,7 @@ import { ImportScreen } from './screens/ImportScreen';
 import { MagpieScreen } from './screens/MagpieScreen';
 import { RecognitionScreen } from './screens/RecognitionScreen';
 import { ReminderScreen } from './screens/ReminderScreen';
+import { PaymentScreen, PaymentEntry } from './screens/PaymentScreen';
 import { RecordDetailScreen } from './screens/RecordDetailScreen';
 import { RecordsScreen } from './screens/RecordsScreen';
 import { ReportScreen } from './screens/ReportScreen';
@@ -118,6 +118,7 @@ function RoutedApp() {
     case 'taxonomy': screen = <TaxonomyScreen />; break;
     case 'budget': screen = <BudgetScreen />; break;
     case 'reminder': screen = <ReminderScreen />; break;
+    case 'payments': screen = <PaymentScreen />; break;
     case 'settings': screen = <SettingsScreen />; break;
     case 'server': screen = <ServerScreen />; break;
     case 'ai': screen = <AiScreen />; break;
@@ -132,10 +133,10 @@ function RoutedApp() {
     <div className="route-background" data-layer={showingMain ? 'main' : 'page'} data-page={backgroundRoute.current.name}>
       <MainPager current={lastMain.current} hidden={!showingMain} enabled={isMainPage(route.name)} />
       {!showingMain && <RouteView route={backgroundRoute.current}>{screen}</RouteView>}
-      <Companion />
     </div>
     {detailOpen && <RecordDetailScreen />}
     {route.name === 'books' && <BooksScreen key={route.id || 'list'} />}
+    <PaymentEntry />
     <ToastViewport />
   </div>;
 }

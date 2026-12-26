@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Search, X } from 'lucide-react';
 import { AccountIcon } from './AccountIcon';
 import { HelpBubble } from './HelpBubble';
@@ -8,7 +8,7 @@ import { TaxonomyTree } from './TaxonomyTree';
 import { IconButton, Sheet } from './ui';
 import '../styles/choices.css';
 
-type Choice = TreeOption & { icon?: string; preview?: ReactNode };
+type Choice = TreeOption & { icon?: string };
 type ChoiceProps = {
   label: string;
   value: string;
@@ -103,7 +103,6 @@ export function ChoiceSheet(props: ChoiceSheetProps) {
         return <button key={item.value} type="button" disabled={item.disabled}
           aria-pressed={selected} onClick={() => choose(item.value)}>
           {item.icon && <AccountIcon id={item.icon} size={28} />}
-          {item.preview}
           <span>{item.label}</span>
           {selected && <Check aria-hidden size={18} strokeWidth={2.2} />}
         </button>;

@@ -1,4 +1,5 @@
 import type { Candidate, ImageDay, RecognitionTask, RecordInput } from '../types';
+import { todayISO } from './date';
 
 export function receiptInput(candidate: Candidate): RecordInput {
   const { uncertain: _uncertain, duplicate_id: _duplicate, mergedSourceIds: _merged, date_source: _source,
@@ -32,6 +33,20 @@ export function keepReviewedTask(original: Candidate[], visible: Candidate[], ed
 
 type ReceiptSources = Pick<RecognitionTask, 'images' | 'date_context'>;
 
+function imageDay(images: string[], task: ReceiptSources) {
+  const days = images.map(src => task.date_context?.image_days[task.images.indexOf(src)]).filter((hint): hint is ImageDay => !!hint);
+  const trusted = days.find(hint => ['exif', 'media', 'capture'].includes(hint.source));
+  const hint = new Set(days.map(item => item.day)).size === 1 ? trusted ?? days[0] : undefined;
+  return { date: hint?.day ?? task.date_context?.local_day ?? todayISO(), date_source: hint?.source ?? 'local' as const,
+    uncertain: !hint || !trusted || days.length < images.length };
+}
+
+export function withReceiptDate(row: Candidate, task: ReceiptSources): Candidate {
+  if (row.date || row.date_source === 'manual' || row.mergedSourceIds?.length) return row;
+  const { date, date_source } = imageDay(row.images, task);
+  return { ...row, date, date_source };
+}
+
 export function withReceiptImages(candidate: Candidate, images: string[], task?: ReceiptSources): Candidate {
   const row = { ...candidate, images, uncertain: candidate.uncertain.filter(field => field !== 'images') };
   const source = candidate.date_source;
@@ -41,14 +56,11 @@ export function withReceiptImages(candidate: Candidate, images: string[], task?:
   // A relative date depends on the original screenshot's text. Do not silently
   // replace it with the capture date when that screenshot changes.
   if (source === 'relative') return { ...row, uncertain: [...new Set([...row.uncertain, 'date'])] };
-  const { image_days, local_day } = task.date_context;
-  const days = images.map(src => image_days[task.images.indexOf(src)]).filter((hint): hint is ImageDay => !!hint);
-  const trusted = days.find(hint => ['exif', 'media', 'capture'].includes(hint.source));
-  const hint = new Set(days.map(item => item.day)).size === 1 ? trusted ?? days[0] : undefined;
-  const date = hint?.day ?? local_day;
+  const hint = imageDay(images, task);
+  const { date, date_source } = hint;
   const uncertain = row.uncertain.filter(field => field !== 'date');
-  if (!hint || !trusted || days.length < images.length) uncertain.push('date');
-  return { ...row, date, date_source: hint?.source ?? 'local', uncertain,
+  if (hint.uncertain) uncertain.push('date');
+  return { ...row, date, date_source, uncertain,
     duplicate_id: date === row.date ? row.duplicate_id : null };
 }
 

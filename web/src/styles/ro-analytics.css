@@ -33,7 +33,7 @@
 .ro-period-range .choice-trigger { height: 48px; padding: 0 .6rem; font-variant-numeric: tabular-nums; }
 .ro-period-range time { justify-self: end; font-size: max(15px, 1.07rem); font-weight: 600; font-variant-numeric: tabular-nums; }
 .ro-period-options { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .45rem; margin-bottom: 8px; }
-.ro-period-options button { min-height: 44px; padding: .4rem; border: 1px solid var(--line); border-radius: .85rem; background: var(--page); color: var(--text); font-weight: 600; }
+.ro-period-options button { min-height: 44px; padding: .4rem; border: 1px solid var(--line); border-radius: .85rem; background: var(--surface-inset); color: var(--text); font-weight: 600; }
 .ro-period-options button:last-child { grid-column: span 2; }
 .ro-period-options button[aria-pressed=true] { background: var(--text); border-color: var(--text); color: var(--card); }
 

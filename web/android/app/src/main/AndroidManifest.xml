@@ -59,6 +59,16 @@
             </intent-filter>
         </activity-alias>
 
+        <service
+            android:name=".PaymentListener"
+            android:label="智账 · 通知记账"
+            android:exported="false"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name=".LauncherUpgradeReceiver"
             android:exported="false">
@@ -97,5 +107,6 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 </manifest>

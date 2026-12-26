@@ -1,8 +1,9 @@
 FROM node:22-alpine AS frontend
-WORKDIR /build
+WORKDIR /build/web
 COPY web/package*.json ./
 RUN npm ci
 COPY web/ ./
+COPY server/receipt_issuers.json /build/server/receipt_issuers.json
 RUN npm run build
 
 FROM python:3.13-slim AS backend
@@ -30,7 +31,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 DATA_DIR=/data WEB_DIST=/app/we
     MAGPIE_INTERNAL_URL=http://127.0.0.1:3425 MAGPIE_WEB_URL=http://127.0.0.1:3430
 COPY server/ /app/server/
 COPY runtime/ /app/runtime/
-COPY --from=frontend /build/dist /app/web_dist
+COPY --from=frontend /build/web/dist /app/web_dist
 EXPOSE 8080
 VOLUME ["/data", "/config"]
 HEALTHCHECK --interval=30s --timeout=8s --start-period=30s CMD ["/opt/jianzhang-python/bin/python3", "/app/runtime/healthcheck.py"]

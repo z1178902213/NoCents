@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compareAmounts, formatMoney, isPositiveAmount, subtractAmounts, sumAmounts } from '../utils/money';
+import { averageAmount, compareAmounts, formatMoney, isPositiveAmount, subtractAmounts, sumAmounts } from '../utils/money';
 
 describe('金额格式与精确计算', () => {
   it('格式化千分位和正负号', () => {
@@ -22,6 +22,13 @@ describe('金额格式与精确计算', () => {
     expect(sumAmounts(['0.1', '0.2', '500.00'])).toBe('500.3');
     expect(sumAmounts(['12800.00', '0.005'])).toBe('12800.005');
     expect(subtractAmounts('10.00', '0.01')).toBe('9.99');
+  });
+
+  it('日均先除再按分四舍五入，大额与半分不丢精度', () => {
+    expect(averageAmount('2.01', 2)).toBe('1.01');
+    expect(averageAmount('2.009', 2)).toBe('1');
+    expect(averageAmount('9007199254740993.01', 2)).toBe('4503599627370496.51');
+    expect(() => averageAmount('3', 0)).toThrow(RangeError);
   });
 
   it('金额为空或零时不可作为有效正金额', () => {

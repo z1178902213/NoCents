@@ -237,4 +237,4 @@
   background: transparent;
 }
 .account-icon-grid button[aria-pressed="true"] { border-color: currentColor; font-weight: 600; }
-.account-icon-grid button:active, .account-icon-grid button[aria-pressed="true"] { background: var(--page); }
+.account-icon-grid button:active, .account-icon-grid button[aria-pressed="true"] { background: var(--surface-inset); }

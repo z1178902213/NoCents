@@ -120,9 +120,12 @@ def _fuse(rows: list[dict], source_id: str) -> dict:
         result["fusion_amounts"] = [list(pair) for pair in amounts]
     if "date" in conflicts:
         result["fusion_dates"] = list(dict.fromkeys(row["date"][:10] for row in rows))
-    date = _winner([row for row in rows if row["date"]] or rows, "date")
+    dates = [row for row in rows if row["date"]]
+    dated = [row for row in dates if row["date_source"] not in ("unknown", "local")]
+    date = _winner(dated or dates or rows, "date")
     result.update(date=date["date"], date_source=date["date_source"], images=_winner(rows, "images")["images"])
-    primary = _winner(typed, "category_id")["category_id"]
+    classified = [row for row in typed if row["category_id"] not in (None, "other")]
+    primary = _winner(classified or typed, "category_id")["category_id"]
     category = _winner([row for row in typed if row["category_id"] == primary], "additional_category_ids", "tags")
     for field in ("category_id", "additional_category_ids", "tags"):
         result[field] = category[field]
@@ -133,7 +136,10 @@ def _fuse(rows: list[dict], source_id: str) -> dict:
         account = _winner(same_amount, "account_id", "to_account_id", "to_amount")
         result["to_amount"] = account["to_amount"]
     else:
-        account = _winner(compatible, "account_id")
+        # No evidence is not a vote against a unique existing card. Preserve
+        # disagreement safeguards for conflicting suggestions and transfers.
+        identified = [row for row in compatible if row["account_id"] or row.get("account_suggestion")]
+        account = _winner(identified or compatible, "account_id")
         result["to_amount"] = None
     for side, hint in _HINTS.items():
         result[side] = account[side]

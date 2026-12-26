@@ -31,10 +31,10 @@ import type { Candidate, RecognitionTask, RecordInput } from '../types';
 import { formatMoney, isPositiveAmount, newId, sumAmounts } from '../utils/money';
 import { flowTitle, normalizeRecordInput } from '../utils/recordForm';
 import { categoryReviewField, mergeReceiptCategories, receiptCategoryText } from '../utils/recordCategories';
-import { keepReviewedTask, mergeReceiptDate, receiptInput, reviewCandidates, withConfirmedDate, withReceiptImages } from '../utils/receiptImages';
-import { fusionNotice, mergeFusionReview, modelFeedback, pendingFusionReviews,
+import { keepReviewedTask, mergeReceiptDate, receiptInput, reviewCandidates, withConfirmedDate, withReceiptDate, withReceiptImages } from '../utils/receiptImages';
+import { fusionNotice, mergeFusionReview, missingReceiptFields, modelFeedback, needsFusionReview, pendingFusionReviews,
   recognitionFeedback, recognitionProgress, reviewKey } from '../utils/recognitionStatus';
-import { applyReceiptAccount, defaultReceiptLimit, receiptAccountPlan, receiptPosting, receiptSides, sharedSuggestion, type AccountSide } from '../utils/receiptAccounts';
+import { applyReceiptAccount, defaultReceiptLimit, missingRequiredAccount, receiptAccountPlan, receiptPosting, receiptSides, sharedSuggestion, withMatchedReceiptAccounts, type AccountSide } from '../utils/receiptAccounts';
 import { resolveAccountIcon } from '../utils/accountIcons';
 
 function RecognitionProgress({ task, count, reconnecting }: {
@@ -78,7 +78,7 @@ function ModelResults({ task }: { task: RecognitionTask }) {
 
 const dateHints: Record<NonNullable<Candidate['date_source']>, string> = {
   explicit: '票面日期', relative: '按图推算', exif: '照片日期', media: '相册日期', capture: '拍摄日期',
-  filename: '文件名', modified: '修改日期', local: '选图日期', unknown: '', manual: '已确认',
+  filename: '文件名', modified: '修改日期', local: '本地日期', unknown: '', manual: '手动选择',
 };
 
 function ReceiptPicker({ title, sources, initial, onSave, onClose }: {
@@ -237,8 +237,9 @@ function RecognitionReview() {
   // Cached reviews can predate a deletion on another device.
   const liveSources = useMemo(() => new Set(serverTask?.result.map(row => row.source_id)), [serverTask]);
   const visibleCandidates = useMemo(
-    () => task?.result.filter((candidate) => liveSources.has(candidate.source_id) && !submittedSources.has(candidate.source_id) && !ignoredSources.has(candidate.source_id)) || [],
-    [ignoredSources, liveSources, submittedSources, task],
+    () => task?.result.filter((candidate) => liveSources.has(candidate.source_id) && !submittedSources.has(candidate.source_id) && !ignoredSources.has(candidate.source_id))
+      .map(row => withMatchedReceiptAccounts(withReceiptDate(row, task), accounts)) || [],
+    [accounts, ignoredSources, liveSources, submittedSources, task],
   );
   const selectedCandidates = visibleCandidates.filter((candidate) => selected.has(candidate.id));
   const pending = pendingFusionReviews(selectedCandidates, task?.model_runs, checked);
@@ -350,7 +351,7 @@ function RecognitionReview() {
   };
   const attachToOriginal = async (candidate: Candidate) => {
     if (!book || !candidate.duplicate_id || !candidate.images.length) return;
-    if (candidate.uncertain.includes('images')) return setPicking(candidate);
+    if (missingReceiptFields(candidate, task?.images.length ?? 0).includes('images')) return setPicking(candidate);
     const original = records.find((record) => record.id === candidate.duplicate_id && record.book_id === book.id);
     if (!original) return notify('找不到原记录，请先刷新', 'error');
     setSubmitting(true);
@@ -376,16 +377,13 @@ function RecognitionReview() {
     if (validSelected.length !== selectedCandidates.length) return notify('请补齐所选记录的名称和金额，或取消选择', 'error');
     for (const candidate of validSelected) {
       for (const side of receiptSides) {
-        const plan = receiptAccountPlan(candidate, side, accounts);
-        const required = candidate.type === 'transfer' ||
-          (side === 'account_id' && candidate.fund_flow && candidate.fund_flow !== 'borrow_spend');
-        if (plan.action === 'review' || (required && !candidate[side] && !['create', 'reuse'].includes(plan.action))) {
+        if (missingRequiredAccount(candidate, side, accounts)) {
           setAccountSelection({ candidate, side });
-          return notify(plan.action === 'review' ? '有相似账户，请核对后提交' : '请选择收付款账户', 'error');
+          return notify('请选择收付款账户', 'error');
         }
       }
     }
-    const unresolved = validSelected.find(candidate => candidate.uncertain.includes('images'));
+    const unresolved = validSelected.find(candidate => missingReceiptFields(candidate, task.images.length).includes('images'));
     if (unresolved && task.images.length) return setPicking(unresolved);
     const undated = validSelected.find(candidate => !candidate.date);
     if (undated) { openEditor(undated); return notify('请选择交易日期', 'error'); }
@@ -396,7 +394,6 @@ function RecognitionReview() {
       await api.batchRecords(book.id, payload);
       dismissSources(validSelected.flatMap(candidate => [candidate.source_id, ...(candidate.mergedSourceIds || [])]));
       await refreshBook();
-      window.dispatchEvent(new Event('zz:recorded'));
       notify(`已记录 ${validSelected.length} 笔${newAccounts.size ? '，已关联账户' : ''}`, 'success');
       navigate('home');
     } catch (reason) {
@@ -463,7 +460,7 @@ function RecognitionReview() {
   const title = done ? '确认识别结果' : failed ? (task.id.startsWith('local-') ? '图片上传失败' : '图片识别失败') : '图片记账';
   const hasCandidates = visibleCandidates.length > 0;
   const feedback = recognitionFeedback(visibleCandidates.map(row => ({
-    duplicate_id: row.duplicate_id, uncertain: row.uncertain.filter(key => !row.fusion_conflicts?.includes(key)),
+    duplicate_id: row.duplicate_id, uncertain: missingReceiptFields(row, task.images.length),
   })));
   const summary = `${photos.length} 张原图 · ${book.name}`;
 
@@ -512,7 +509,7 @@ function RecognitionReview() {
 
       {done && hasCandidates && <>
         {feedback && <div className="receipt-feedback" role="status"><Sparkles size={16} aria-hidden />{feedback}</div>}
-        <div className="receipt-list-heading"><h2>{visibleCandidates.length} 笔待核对</h2>
+        <div className="receipt-list-heading"><h2>{visibleCandidates.length} 笔待入账</h2>
           {visibleCandidates.length > 1 && <button type="button" disabled={submitting || selectedCandidates.length < 2} onClick={() => mergeCandidates(selectedCandidates)}><Layers2 size={15} aria-hidden />合并所选</button>}
         </div>
         <div className="candidate-list">
@@ -525,10 +522,9 @@ function RecognitionReview() {
             const original = candidate.duplicate_id ? records.find(item => item.id === candidate.duplicate_id) : null;
             const chosen = selected.has(candidate.id);
             const label = candidate.title || '未命名记录';
-            const notice = fusionNotice(candidate, task.model_runs);
+            const notice = needsFusionReview(candidate, task.model_runs) && fusionNotice(candidate, task.model_runs);
             const approved = checked.has(candidate.id);
-            const approvedDate = approved && candidate.fusion_conflicts?.includes('date');
-            const reviewDate = (candidate.uncertain.includes('date') && !approvedDate) || !candidate.date;
+            const reviewImages = missingReceiptFields(candidate, task.images.length).includes('images');
             const dateHint = candidate.date_source && dateHints[candidate.date_source];
             const income = candidate.type === 'income' || candidate.type === 'refund';
             const hasAmount = isPositiveAmount(candidate.amount);
@@ -553,8 +549,7 @@ function RecognitionReview() {
                   <DatePicker label="交易日期" value={candidate.date.slice(0, 10)} disabled={submitting}
                     onChange={date => setResult(task.result.map(item => item.id === candidate.id ? withConfirmedDate(item, date) : item))}>
                     <span className="receipt-date"><CalendarDays size={15} aria-hidden />{candidate.date.slice(0, 10) || '选择日期'}</span>
-                    {(dateHint || reviewDate) && <small className={reviewDate ? 'review-date' : undefined}>
-                      {dateHint}{dateHint && reviewDate && ' · '}{reviewDate && '待核对'}</small>}
+                    {dateHint && candidate.date && <small>{dateHint}</small>}
                   </DatePicker>
                   {(account || destination || candidate.fund_flow === 'borrow_spend') && <span>
                     <Wallet size={15} aria-hidden />{candidate.fund_flow === 'borrow_spend' ? '借款' : candidate.type === 'transfer'
@@ -571,7 +566,7 @@ function RecognitionReview() {
                   const optional = candidate.type !== 'transfer' && !candidate.fund_flow;
                   const skip = plan.action === 'skip';
                   const action = plan.action === 'create' ? '入账时自动创建' : plan.action === 'reuse' ? '入账时自动关联'
-                    : skip ? '本笔不关联' : '请核对相似账户';
+                    : skip ? '本笔不关联' : optional ? '未匹配到唯一账户，本笔不关联' : '请选择账户';
                   const limit = plan.action === 'create' && defaultReceiptLimit(hint, candidate.currency);
                   return <div className="receipt-account-plan" key={side}>
                   <button type="button" className="receipt-account-choice"
@@ -581,7 +576,7 @@ function RecognitionReview() {
                       {!optional && limit && <small>默认额度 1 万元</small>}</span>
                     <strong>{hint ? plan.action === 'review' ? '选择账户' : '调整' : '选择或新建'}</strong><ChevronRight size={16} aria-hidden />
                   </button>
-                  {hint && optional && <div className="receipt-account-options">
+                  {hint && optional && plan.action !== 'review' && <div className="receipt-account-options">
                     <small>{limit ? '默认额度 1 万元' : plan.action === 'create' ? '期初余额为 0' : ''}</small>
                     <button type="button" className="receipt-account-skip" disabled={submitting}
                     onClick={() => setResult(task.result.map(item => item.id !== candidate.id ? item : { ...item,
@@ -605,9 +600,6 @@ function RecognitionReview() {
                     })}>{approved ? '重新核对' : '确认无误'}</button>
                   </div>
                 </div>}
-                {candidate.uncertain.some(field => !candidate.fusion_conflicts?.includes(field) && !['images', 'date', 'account_id', 'account', 'to_account_id'].includes(field) && (field !== 'amount' || isPositiveAmount(candidate.amount))) && <button type="button" className="receipt-uncertain" disabled={submitting} onClick={() => openEditor(candidate)}>
-                  <AlertCircle size={17} aria-hidden />{candidate.uncertain.includes('amount') && isPositiveAmount(candidate.amount) ? '核对金额' : '核对识别字段'}<ChevronRight size={16} aria-hidden />
-                </button>}
                 {candidate.duplicate_id && <div className="duplicate-box receipt-duplicate">
                   <strong><CopyCheck size={17} aria-hidden />可能与旧账重复</strong>
                   {original && <button type="button" className="receipt-original" disabled={submitting} onClick={() => navigate('record', original.id)}>
@@ -622,9 +614,9 @@ function RecognitionReview() {
                 <div className="receipt-card-foot">
                   <div className="receipt-tags">{candidate.tags.map(tag => <span key={tag}>#{tag}</span>)}</div>
                   <div className="receipt-card-actions">
-                    {task.images.length > 0 && (task.images.length > 1 || !candidate.images.length || candidate.uncertain.includes('images')) &&
+                    {task.images.length > 0 && (task.images.length > 1 || !candidate.images.length || reviewImages) &&
                       <button type="button" className="receipt-change-images" disabled={submitting} onClick={() => setPicking(candidate)}>
-                        <ImagePlus size={16} aria-hidden />{candidate.uncertain.includes('images') ? '核对凭证' : candidate.images.length ? '调整凭证' : '选凭证'}
+                        <ImagePlus size={16} aria-hidden />{reviewImages ? '核对凭证' : candidate.images.length ? '调整凭证' : '选凭证'}
                       </button>}
                     {index > 0 && <button type="button" disabled={submitting} onClick={() => mergeCandidates([visibleCandidates[index - 1], candidate])}>合并到上笔</button>}
                     <button type="button" disabled={submitting} onClick={() => removeCandidate(candidate)}>移除</button></div>

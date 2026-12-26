@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Candidate } from '../types';
-import { reviewCandidates, withReceiptImages, withConfirmedDate, mergeReceiptDate, receiptInput, keepReviewedTask } from '../utils/receiptImages';
+import { reviewCandidates, withReceiptDate, withReceiptImages, withConfirmedDate, mergeReceiptDate, receiptInput, keepReviewedTask } from '../utils/receiptImages';
+import { todayISO } from '../utils/date';
 
 const candidate = (images: string[]): Candidate => ({
   id: 'a', source_id: 'task:0', title: '午餐', type: 'expense', amount: '1.00',
@@ -8,6 +9,17 @@ const candidate = (images: string[]): Candidate => ({
 });
 
 describe('按笔核对凭证', () => {
+  it('缺少票面日期时先用对应图片，再用选图日或本机当天，手选值保持不变', () => {
+    const task = { images: ['a', 'b'], date_context: { local_day: '2026-12-19', image_days: [
+      { source: 'media' as const, day: '2026-12-12' }, null,
+    ] } };
+    const missing = { ...candidate(['a']), date: '' };
+    expect(withReceiptDate(missing, task)).toMatchObject({ date: '2026-12-12', date_source: 'media' });
+    expect(withReceiptDate({ ...missing, images: ['b'] }, task).date).toBe('2026-12-19');
+    expect(withReceiptDate(missing, { images: ['a'] }).date).toBe(todayISO());
+    const manual = withConfirmedDate(missing, '2026-03-02');
+    expect(withReceiptDate(manual, task)).toBe(manual);
+  });
   it('模型反馈仅用于核对，不写入流水', () => {
     const input = receiptInput({ ...candidate([]), fusion_votes: 2, fusion_conflicts: ['date'],
       fusion_amounts: [['1.50','CNY']], fusion_dates: ['2026-01-01','2026-02-01'] });

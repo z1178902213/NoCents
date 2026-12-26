@@ -54,6 +54,15 @@ export function subtractAmounts(left: string, right: string): string {
   return sumAmounts([left, negated]);
 }
 
+// Round the quotient once, to the nearest cent, even for sub-cent inputs.
+export function averageAmount(value: string, count: number): string {
+  if (!Number.isSafeInteger(count) || count < 1) throw new RangeError('份数必须为正整数');
+  const { sign, units, scale } = decimalParts(value);
+  const divisor = BigInt(count) * 10n ** BigInt(scale);
+  const cents = (units * 100n + divisor / 2n) / divisor;
+  return fromScaledInteger(sign * cents, 2);
+}
+
 export function compareAmounts(left: string, right: string): number {
   const scale = Math.min(8, Math.max(decimalParts(left || '0').scale, decimalParts(right || '0').scale));
   const difference = scaledInteger(left || '0', scale) - scaledInteger(right || '0', scale);

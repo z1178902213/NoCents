@@ -12,7 +12,7 @@
 /* WebView 110 accepts arbitrary custom property tokens but cannot resolve color-mix. */
 @supports (color: color-mix(in srgb, white, black)) {
   :root {
-    --popup-surface: color-mix(in srgb, var(--card) 94%, var(--page));
+    --popup-surface: color-mix(in srgb, var(--card) 94%, var(--surface-inset));
     --popup-rim: color-mix(in srgb, var(--line-strong) 76%, var(--card));
   }
 }
@@ -45,7 +45,7 @@
 .sheet-footer { background: var(--popup-surface); border-top: 1px solid var(--line); padding: 12px var(--popup-gutter) 14px; }
 .route-background[inert] .nav-glass-surface {
   background: var(--card);
-  background: color-mix(in srgb, var(--card) 92%, var(--page));
+  background: color-mix(in srgb, var(--card) 92%, var(--surface-inset));
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }

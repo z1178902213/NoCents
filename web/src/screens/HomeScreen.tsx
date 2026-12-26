@@ -12,8 +12,8 @@ import { OverviewSearch } from '../components/OverviewSearch';
 import { Button, InlineNotice, Sheet } from '../components/ui';
 import { formatMonth, monthRange, todayISO } from '../utils/date';
 import { dayOverview, recentWeek, watchLocalDay } from '../utils/todayOverview';
-import { compareAmounts, formatMoney, numericAmount } from '../utils/money';
-import { accountTotal, overviewNet, pendingRecognitions } from '../utils/overview';
+import { formatMoney, numericAmount } from '../utils/money';
+import { accountTotal, overviewBudget, overviewNet, pendingRecognitions } from '../utils/overview';
 import { canCancelRecognition } from '../utils/recognitionStatus';
 import { recentRecords } from '../utils/records';
 import '../styles/ledger-polish.css';
@@ -143,8 +143,7 @@ export function HomeScreen({ active = true }: { active?: boolean }) {
   const firstBook = connected && !book && !loading;
   const emptyLedger = connected && !loading && !recent.length && (firstBook || Boolean(book));
   const monthLabel = formatMonth(month);
-  const budgetSet = ready && summary && compareAmounts(summary.budget || '0', '0') > 0;
-  const usage = budgetSet ? Math.max(0, numericAmount(summary.expense) / numericAmount(summary.budget)) : 0;
+  const budget = ready && summary ? overviewBudget(summary, range, today) : null;
   const foreignCurrencies = [...new Set(accounts.map(account => account.currency).concat(gold.length ? ['CNY'] : []).filter(unit => unit !== currency))];
   const openManual = () => book ? setManualOpen(true) : navigate('books', 'new');
   const pickImages = () => book
@@ -159,8 +158,6 @@ export function HomeScreen({ active = true }: { active?: boolean }) {
   const dayIncome = money(day?.income);
   const dayExpense = money(day?.expense.replace(/^-/, ''));
   const netRefund = day?.expense.startsWith('-');
-  const remaining = budgetSet ? summary.budget_remaining : '0';
-  const overBudget = compareAmounts(remaining, '0') < 0;
   const modern = preferences.appearance !== 'classic';
   const monthPicker = <button type="button" className="overview-month" aria-label="选择账单月份" onClick={() => setMonthOpen(true)}>
     {monthLabel}<ChevronDown size={13} aria-hidden />
@@ -215,13 +212,19 @@ export function HomeScreen({ active = true }: { active?: boolean }) {
           </section>
           {tiles && todayCards}
         </>}
-        {budgetSet && <button className="overview-budget" data-over={overBudget} type="button" onClick={() => navigate('budget')}>
+        {budget && <button className="overview-budget" data-over={budget.overBudget} type="button" onClick={() => navigate('budget')}>
           <span className="overview-budget-top">
-            <strong>月预算</strong><span>{money(summary.budget)}</span>
-            <span>已用{(usage * 100).toFixed(2)}%</span>
+            <strong>月预算</strong><span>{money(budget.amount)}</span>
+            <span>已用{(budget.usage * 100).toFixed(2)}%</span>
           </span>
-          <span className="overview-track"><span style={{ transform: `scaleX(${Math.min(usage, 1)})` }} /></span>
-          <span>{overBudget ? '超出' : '剩余'} <strong>{money(remaining.replace(/^-/, ''))}</strong></span>
+          <span className="overview-track"><span style={{ transform: `scaleX(${Math.min(budget.usage, 1)})` }} /></span>
+          <span className="overview-budget-remaining">
+            {budget.overBudget ? '超出' : '剩余'} <strong>{money(budget.remaining.replace(/^-/, ''))}</strong>
+          </span>
+          <span className="overview-budget-daily">
+            <span>日均预算 <strong>{money(budget.dailyBudget)}</strong></span>
+            <span>剩余日均可用 <strong>{money(budget.dailyAvailable)}</strong></span>
+          </span>
         </button>}
 
         {preferences.demoMode && <InlineNotice><Button size="small" variant="ghost" onClick={exitDemo}>返回我的账本</Button></InlineNotice>}
@@ -242,7 +245,7 @@ export function HomeScreen({ active = true }: { active?: boolean }) {
 
         {recent.length > 0 ? <section className="overview-recent">
           <div className="overview-heading"><h2>最近入账</h2><button type="button" className="overview-all" onClick={() => navigate('records')}>全部流水 <ChevronRight size={14} /></button></div>
-          <div className="overview-list">{recent.map(record => <RecordRow compact showThumbnail key={record.id} record={record} />)}</div>
+          <div className="overview-list">{recent.map(record => <RecordRow compact recent key={record.id} record={record} />)}</div>
         </section> : !emptyLedger && connection !== 'offline' && !error ? <p className="ro-loading-copy" role="status">正在读取账目…</p> : null}
       </div>
 

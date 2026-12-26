@@ -1,0 +1,22 @@
+.payment-page .payment-options { padding: 0 var(--space-md); }
+.payment-options button, .payment-heading, .payment-draft header, .payment-draft footer, .payment-progress {
+  display: flex; align-items: center; gap: var(--space-xs);
+}
+.payment-options button {
+  width: 100%; min-height: 54px; text-align: left; background: transparent;
+  border: 0; padding: 8px 0; font-size: .94rem; color: var(--ink);
+}
+.payment-options button + button { border-top: 1px solid var(--line); }
+.payment-options strong { margin-left: auto; font-weight: 500; font-size: .84rem; color: var(--muted); }
+.payment-heading { margin: 10px 4px 0; }
+.payment-heading h2 { font-size: 1rem; margin: 0; }
+.payment-draft { padding: var(--space-md); }
+.payment-draft header { justify-content: space-between; flex-wrap: wrap; overflow-wrap: anywhere; }
+.payment-draft header span { font-weight: 600; }
+.payment-draft strong { font-variant-numeric: tabular-nums; }
+.payment-draft footer { margin-top: 10px; flex-wrap: wrap; }
+.payment-draft footer .button { flex: 1 0 auto; width: auto; min-height: 44px; }
+.payment-meta, .payment-empty, .payment-notice { font-size: .86rem; color: var(--muted); margin: 4px 0; line-height: 1.55; }
+.payment-empty { margin: 0 4px; }
+.payment-notice { color: var(--ink); overflow-wrap: anywhere; }
+.payment-progress { padding: 12px 0; overflow-wrap: anywhere; }

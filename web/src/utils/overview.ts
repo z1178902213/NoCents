@@ -1,5 +1,6 @@
-import type { Account, AccountRecord, GoldAccount, RecognitionTask } from '../types';
-import { compareAmounts, sumAmounts } from './money';
+import type { Account, AccountRecord, GoldAccount, RecognitionTask, Summary } from '../types';
+import type { DateRange } from './date';
+import { averageAmount, compareAmounts, isPositiveAmount, numericAmount, sumAmounts } from './money';
 
 type TaskSummary = Pick<RecognitionTask, 'id' | 'status' | 'no_candidates'> & { result: { source_id: string }[] };
 
@@ -39,6 +40,25 @@ export function overviewNet(balance: string) {
   const direction = compareAmounts(balance, '0');
   const amount = balance.trim().replace(/^[+-]/, '');
   return { amount: direction < 0 ? '-' + amount : amount, tone: direction > 0 ? 'in' : direction < 0 ? 'out' : 'flat' };
+}
+
+export function overviewBudget(
+  { budget, budget_remaining: remaining, expense }: Pick<Summary, 'budget' | 'budget_remaining' | 'expense'>,
+  month: Required<DateRange>, today: string,
+) {
+  if (!isPositiveAmount(budget)) return null;
+  // ISO calendar days avoid daylight-saving offsets. Today is still available.
+  const days = Number(month.end.slice(-2));
+  const daysLeft = today > month.end ? 0 : today < month.start ? days : days - Number(today.slice(-2)) + 1;
+  const overBudget = compareAmounts(remaining, '0') < 0;
+  return {
+    amount: budget,
+    remaining,
+    overBudget,
+    usage: Math.max(0, numericAmount(expense) / numericAmount(budget)),
+    dailyBudget: averageAmount(budget, days),
+    dailyAvailable: daysLeft ? averageAmount(overBudget ? '0' : remaining, daysLeft) : null,
+  };
 }
 
 export function netDisplay(balance: string) {

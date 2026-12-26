@@ -89,8 +89,7 @@
     bottom: calc(12px + env(safe-area-inset-bottom));
     width: calc(100% - 2 * var(--receipt-gutter));
     max-width: calc(var(--container) - 2 * var(--receipt-gutter));
-    padding: 7px; background: var(--card); border: none;
-    border-radius: 999px; box-shadow: var(--bar-rim);
+    padding: 0;
   }
   .recognition-submit-bar .button {
     padding-inline: 10px; font-size: max(15px, 1.08rem);
@@ -127,7 +126,7 @@
       background: linear-gradient(90deg, var(--canvas), transparent);
       backdrop-filter: blur(10px); mask-image: linear-gradient(black 74%, transparent);
     }
-    .receipt-home, .recognition-submit-bar {
+    .receipt-home {
       background: var(--frost); backdrop-filter: blur(14px) saturate(1.22);
     }
   }
@@ -142,7 +141,7 @@
   @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
     .receipt-header { background: var(--canvas); }
     .receipt-header::before { display: none; }
-    .receipt-home, .recognition-submit-bar {
+    .receipt-home {
       background: var(--card); backdrop-filter: none; border: 1px solid var(--line-strong);
     }
   }

@@ -43,6 +43,42 @@ def candidate(book_id, images=("test.png",), **overrides):
         return _candidate(connection, task, raw, 0)
 
 
+def test_issuer_only_aliases_and_card_suffix_precedence(client):
+    book_id = make_book(client)["id"]
+    debit = make_account(client, book_id, "交通银行", type="bank")
+    for text in ("交行", "发卡行：交通银行", "交通银行储蓄卡", "银行卡（交行借记卡）", "BOCOM储蓄卡（0012）"):
+        row = candidate(book_id, account_text=text)
+        assert row["account_id"] == debit["id"], text
+        assert "account_suggestion" not in row
+    credit = make_account(client, book_id, "交行信用卡（0012）", type="credit")
+    second = make_account(client, book_id, "交行储蓄卡（4567）", type="bank")
+    for text in ("交行", "交通银行储蓄卡", "交行储蓄卡（0012）", "交行尾号9999", "1234"):
+        assert candidate(book_id, account_text=text)["account_id"] is None
+    for text in ("尾号0012", "银行卡****0012", "交通银行（００１２）", "交行贷记卡", "BOCOM信用卡", "（0012）", "信用卡（0012）"):
+        assert candidate(book_id, account_text=text)["account_id"] == credit["id"]
+    assert candidate(book_id, account_text="交通银行借记卡（4567）")["account_id"] == second["id"]
+    assert candidate(book_id, account_id=debit["id"], currency="USD")["account_id"] is None
+    assert candidate(book_id, account_text="发卡行：工行").get("account_suggestion") is None
+    assert candidate(book_id, account_text="借记卡（0012）").get("account_suggestion") is None
+    salary = make_account(client, book_id, "工资卡（0012）", type="bank")
+    make_account(client, book_id, "工行生活卡（0012）", type="bank")
+    assert candidate(book_id, account_text="交行储蓄卡（0012）")["account_id"] == salary["id"]
+    assert candidate(book_id, account_text="尾号0012")["account_id"] is None
+    assert candidate(book_id, account_text="交行（0012）")["account_id"] == credit["id"]
+    make_account(client, book_id, "日常（0012）", type="bank")
+    assert candidate(book_id, account_text="交行储蓄卡（0012）")["account_id"] is None
+
+
+def test_late_card_conflict_blocks_automatic_creation_but_optional_account_can_be_blank(client, provider):
+    base, rows = receipt_batch(client, provider, {"account_text": "交通银行借记卡（0012）"})
+    client.post(base + "/accounts", json={"name": "交行（6677）", "type": "bank"}).raise_for_status()
+    assert client.post(base + "/receipt-records/batch", json={"records": rows}).status_code == 409
+    rows[0]["ensure_accounts"] = {}
+    saved, = client.post(base + "/receipt-records/batch", json={"records": rows}).json()
+    assert saved["account_id"] is None
+    assert len(client.get(base + "/accounts").json()) == 1
+
+
 def receipt_batch(client, provider, *payments):
     book_id = make_book(client)["id"]
     base = f"/api/books/{book_id}"

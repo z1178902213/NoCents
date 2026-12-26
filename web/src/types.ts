@@ -335,6 +335,7 @@ export type PageName =
   | 'taxonomy'
   | 'budget'
   | 'reminder'
+  | 'payments'
   | 'server'
   | 'ai'
   | 'magpie'

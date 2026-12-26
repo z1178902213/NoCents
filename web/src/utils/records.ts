@@ -17,6 +17,21 @@ export function recentRecords(records: AccountRecord[], bookId: string) {
   return records.filter(row => row.book_id === bookId).sort(newestEntry).slice(0, 4);
 }
 
+export function visibleRecentTags(widths: number[], available: number, gap: number, more: number): number[] {
+  if (widths.length === 1) return widths[0] <= available ? [0] : [];
+  if (widths.length === 2 && widths[0] + gap + widths[1] <= available) return [0, 1];
+
+  // Some tags will be omitted. Reserve a single ellipsis and skip oversized chips.
+  const visible: number[] = [];
+  let used = more;
+  for (let i = 0; i < widths.length && visible.length < 2; i++) {
+    if (used + gap + widths[i] > available) continue;
+    used += gap + widths[i];
+    visible.push(i);
+  }
+  return visible;
+}
+
 export function filterRecords(
   records: AccountRecord[],
   bookId: string,

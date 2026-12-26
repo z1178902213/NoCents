@@ -18,8 +18,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import advances, ai, backup, companion, excel, gold
+from . import advances, ai, backup, excel, gold
 from .ai import AIWorker
+from .payment_notifications import router as payment_router
 from .config import get_data_dir, get_settings, update_settings
 from .db import get_connection, init_db, utc_now
 from .ledger import (
@@ -49,7 +50,7 @@ from .models import (
 )
 from .money import ZERO, decimal_value, money_text, normalize_date
 
-VERSION = "1.3.2"
+VERSION = "1.4.0"
 DEFAULT_CATEGORIES, DEFAULT_TAGS = extend_presets([
     {"id": "food", "name": "餐饮", "icon": "utensils", "color": "#F59E0B", "parent_id": None},
     {"id": "transport", "name": "交通", "icon": "bus", "color": "#3B82F6", "parent_id": None},
@@ -430,15 +431,13 @@ def create_app() -> FastAPI:
 
     @application.exception_handler(RequestValidationError)
     async def validation_error(request: Request, error: RequestValidationError):
-        if request.url.path == "/api/ai/companion":
-            return JSONResponse(status_code=422, content={"detail": "请检查对话内容、长度和角色设置"})
         return JSONResponse(status_code=422, content={"detail": "请求参数无效，请检查必填字段和十进制金额字符串"})
 
     application.include_router(router, prefix="/api")
     application.include_router(advances.router, prefix="/api")
     application.include_router(gold.router, prefix="/api")
     application.include_router(ai.router, prefix="/api")
-    application.include_router(companion.router, prefix="/api")
+    application.include_router(payment_router, prefix="/api")
     application.include_router(excel.router, prefix="/api")
     application.include_router(backup.router, prefix="/api")
     from .magpie_web import router as magpie_web_router

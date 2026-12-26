@@ -108,6 +108,21 @@
 .overview-budget-top { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
 .overview-budget-top > :nth-child(2) { font-size: calc(13 * var(--ro-px)); }
 .overview-budget-top > :last-child { margin-left: auto; }
+.overview-budget-daily {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin-top: 8px;
+}
+.overview-budget-daily > span {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 4px;
+  min-width: 0;
+}
 .overview-track { display: block; border-radius: 2px; overflow: hidden; height: 4px; margin: 12px 0 10px; background: #f0f0ee; }
 .overview-track span { display: block; height: 100%; background: var(--text); transform-origin: left; }
 .overview-heading { display: flex; justify-content: space-between; align-items: center; margin: 2px 0 0; }
@@ -118,6 +133,17 @@
 .overview-list .ro-record-row + .ro-record-row { border-color: #f2f2f0; }
 .overview-list .ledger-entry .ro-record-title strong { font-weight: 500; line-height: 1.4; }
 .overview-list .ledger-entry .ro-record-meta { color: #79797e; line-height: 1.42; }
+.ledger-entry .recent-tags { position: relative; align-items: center; }
+.ledger-entry .recent-tags[data-empty=true] { margin-top: 0; }
+.ledger-entry .recent-tags > span {
+  flex: none;
+  width: max-content;
+  max-width: none;
+  text-overflow: clip;
+}
+/* Keep excluded chips measurable when the font size or available space changes. */
+.ledger-entry .recent-tags > [aria-hidden=true] { position: absolute; right: 100%; visibility: hidden; }
+.ledger-entry .recent-tags > .recent-tag-more { padding-inline: 0; background: transparent; }
 .overview-list .ledger-entry.ro-record-row .record-amount:not(.large) { font-size: calc(16 * var(--ro-px)); font-weight: 600; letter-spacing: -.01em; }
 .ledger-home .ro-pending-copy > span { font-size: max(13px, .93rem); line-height: 1.5; color: var(--ro-on-dark-muted); }
 .ledger-home.ro-home-page .pending-banner { gap: 6px; padding: 0 10px 0 0; }

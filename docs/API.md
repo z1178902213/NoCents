@@ -72,20 +72,6 @@ Prices are CNY/g from the Shanghai Gold Exchange Au99.99 delayed table, falling 
 ```
 `balance` here means period income minus net expense, not total account assets. Report base currency excludes unconverted currencies, lists them separately. Refunds can make net expense negative. Category sums match expense; don't silently drop unclassified records (其他). Reports exclude transfer. Budget sums based on book config; months selected by UI.
 
-## Optional companion chat
-
-POST `/ai/companion` uses the same access policy and configured AI provider as image recognition. It accepts text only. The client decides whether to send a compact summary and recent conversation. This route has no ledger access, image attachments, transaction tools or persistent conversation state. The selected provider receives the supplied text and may apply its own retention rules.
-
-```json
-{"message":"今天想聊聊预算","instructions":"用短句","tone":"gentle","role":"female","nickname":"","context":"","history":[{"role":"user","content":"在吗"},{"role":"assistant","content":"我在"}]}
-```
-
-Only `message` is required (1–1000 characters). The optional fields are `instructions` (1500), `nickname` (40), `context` (2000), `tone` (`gentle` by default, `strict`, `tease` or `warm`), `role` (`female` by default or `male`) and `history` (at most eight messages in chronological order, each with role `user` or `assistant` and 1–1000 characters of content). Unknown fields are rejected.
-
-Tapping the companion, opening the conversation, and using local shortcuts never call this endpoint. The six client personalities use the existing wire values and express additional style preferences through `instructions` for opt-in chat. User-written instructions take priority if the combined text would exceed the limit.
-
-Success returns `{"reply":"我们先看看这个月还剩多少预算吧。"}` with at most 1000 characters. Invalid requests return 422. Unconfigured AI returns 503, upstream failure 502, and a 20-second timeout 504. Clients may fall back to local responses.
-
 ## Upload and AI
 
 - POST `/books/{id}/uploads` multipart `files` repeated -> `{images:string[]}`
@@ -103,7 +89,7 @@ Success returns `{"reply":"我们先看看这个月还剩多少预算吧。"}` w
 
 多模型任务增加 `model_runs?: {model:string,status:'running'|'done'|'failed',count?:number,error?:string}[]`，按配置顺序提供每个模型的实际进度。成功结果按来源图和交易特征逐笔对齐。首个非空结果之外的额外交易需另两个结果独立印证。关键字段优先采用一致值，平票时优先采用排在前面的有效值。全部失败才将模型请求判为失败。
 
-候选新增 `fusion_votes?:number`、`fusion_conflicts?:string[]`、`fusion_amounts?:[string,string][]`（金额、币种）和 `fusion_dates?:string[]`。分歧字段也进入 `uncertain`。融合元数据不写入正式流水。已有多份成功结果时，单一模型支持的候选及有分歧的候选需要确认。账户建议存在分歧时不自动创建该账户。
+候选新增 `fusion_votes?:number`、`fusion_conflicts?:string[]`、`fusion_amounts?:[string,string][]`（金额、币种）和 `fusion_dates?:string[]`。分歧字段也进入 `uncertain`。融合元数据不写入正式流水。多份成功结果中仅一份识别到的候选，以及金额、收支类型、币种或转入金额分歧需要核对。日期、分类和账户已有值时允许直接提交。账户建议存在分歧时不自动创建该账户。
 
 The upload response lists immutable image URLs in multipart order. A recognition task keeps any reused images first, then the new files. Each image sent to the model has a one-based label. The model returns `image_indices` for each payment. Only indices into this task, or exact task URLs from a legacy provider, can populate `Candidate.images`. A single source can support multiple payments and a payment can have several sources.
 
@@ -112,6 +98,10 @@ With multiple images, a payment with no valid reference starts with an empty sel
 AI uses OpenAI-compatible `/chat/completions` with selected model, base64 image parts and current book taxonomy/accounts. ai_provider=magpie uses configured magpie_url (normalize /v1). Standard JSON output, robust parse fenced JSON, validates account/category IDs and preserves uncertainty; missing amounts remain empty candidates, not fabricated. Server source_id format task-id:item-index independent of model-provided IDs. No model configured -> failed Task with actionable message, never invented "successful" AI result. Keep task input/result in SQLite. Processing interrupted by restart may retry; posting is a separate explicit operation.
 
 ### 图片识别与账户建议
+
+1.4.0 起，前后端共用银行别名表。客户端在账户名称末尾以全角括号保存可选的卡号后四位，例如 `交通银行（1234）`。未填尾号时，唯一同币种、同类型的「交通银行」可以匹配「交通银行储蓄卡」。相同银行有多张卡时优先匹配明确尾号。歧义账户不会被重复创建，普通收支可不关联账户直接提交。转账仍需有效的双方账户。
+
+模型收到当前账本的完整分类树和标签。识别结果可按类别名称、ID、层级路径或无歧义的格式变体解析。客户端将图片日期和选图日用于补全旧候选，没有这些线索时可回落至手机当天。原有手动选择保持不变。
 
 服务端 1.2.1 新账本预置 1,567 个分类（含各级父分类）及 300 个标签。旧账本按需合并，保留原有 ID、名称、层级和标签。启动服务不会把用户已删的分类加回来。模型收到按父类分组的分类名称，重名项带 ID。服务端解析为账本实际 ID，按商品和明确场景补充分类与标签。
 
@@ -142,6 +132,12 @@ AI uses OpenAI-compatible `/chat/completions` with selected model, base64 image 
 - 日期来源为 EXIF 原始拍摄日（`exif`）、系统媒体库拍摄日（`media`）、相机拍摄日（`capture`）、文件名（`filename`）或文件修改日（`modified`）。仅保留约定字段。无效 JSON 或无效 `local_day` 时忽略整个对象，图片数量不符时忽略图片日期，单张无效时保留空位。日期无需服务器时区换算。
 - 识别提示中提供手机本地日并要求返回支付、到账或退款日期原文 `date_text`。服务端按每笔已核实的来源图计算日期，再执行查重。明确交易日优先（`explicit`）。相对日期（`relative`）以图片当天为参照。例中第一张图若写着“昨天”，交易日为 12 月 17 日。仅有月日时按不晚于参照日的最近本年或上年日期推算并提示核对。
 - 图上没有交易日时优先采用关联图片的日期。缺少图片日期、来源不明或多图日期冲突时用手机本地日（`local`）作为暂定参照。没有任何依据时留空（`unknown`）。文件名、修改日、本地日等弱线索和无法确定的日期在 `uncertain` 中标记 `date`。用户可在核对时更正，候选的 `date_source` 不写入正式账目。
+
+### 通知 AI 填写
+
+账本服务 1.4.0 新增 `POST /books/{id}/payment-suggestion`。仅在用户选择 AI 填写时调用，一次请求使用当前主模型。请求体仅接受 `source`（来源应用，1–18 字符）、`merchant`（商户，最多 36 字符，可为空）、`type`（`expense` 或 `refund`）。非法字段或明显敏感的文本返回 422。模型不可用或结果格式异常返回 502，手机可继续使用本机草稿。
+
+响应包含 `title`、`category_id`、`additional_category_ids` 和 `tags`，仅返回当前账本存在的分类与标签。金额、币种、账户与日期由手机本地填写。该接口不存储通知、不生成识图任务、不写入流水。用户提交时沿用普通记账接口和稳定的草稿 UUID。
 
 ## Excel / export / backup
 

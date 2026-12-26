@@ -5,9 +5,9 @@
   --text: #141414;
   --muted: #6e6d6a;
   --subtle: #6e6d6a;
-  --page: #f7f7f5;
+  --page: #ffffff;
   --card: #ffffff;
-  --canvas: #eae9e4;
+  --canvas: var(--page);
   --line: #ebebe8;
   --line-strong: #d7d6d1;
   --accent: #141414;
@@ -42,7 +42,7 @@
   --success-line: #bfddca;
   --success-ink: #285e43;
   --surface-hover: #fafbfc;
-  --surface-inset: #e9ecf0;
+  --surface-inset: #f7f7f5;
   --surface-track: #e9edf1;
   --handle: #bdc4cc;
   --toast-ink: #ffffff;

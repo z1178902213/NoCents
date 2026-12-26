@@ -1,5 +1,5 @@
 import type { Candidate, RecognitionTask } from '../types';
-import { formatMoney } from './money';
+import { formatMoney, isPositiveAmount } from './money';
 
 type TaskState = Pick<RecognitionTask, 'id' | 'status'>;
 
@@ -41,6 +41,15 @@ export function recognitionFeedback(rows: Pick<Candidate, 'uncertain' | 'duplica
     (fields.has('category') || fields.has('category_id')) && '分类',
   ].filter(Boolean);
   return [duplicates && `${duplicates} 笔可能重复`, checks.length && `请核对${checks.join('、')}`].filter(Boolean).join('，');
+}
+
+// Uncertainty is provenance. Only unresolved fields require intervention.
+export function missingReceiptFields(row: Candidate, imageCount: number) {
+  const missing: string[] = [];
+  if (!isPositiveAmount(row.amount)) missing.push('amount');
+  if (!row.date) missing.push('date');
+  if (row.uncertain.includes('images') && imageCount && (imageCount > 1 || !row.images.length)) missing.push('images');
+  return missing;
 }
 
 type FusionRow = Pick<Candidate, 'fusion_votes' | 'fusion_conflicts' | 'fusion_amounts' | 'fusion_dates'>;
@@ -86,7 +95,12 @@ export function fusionNotice(row: FusionRow, runs: Runs) {
 }
 
 export function pendingFusionReviews<T extends FusionRow & { id: string }>(selected: T[], runs: Runs, checked: Set<string>) {
-  return selected.filter(row => !checked.has(row.id) && fusionNotice(row, runs));
+  return selected.filter(row => !checked.has(row.id) && needsFusionReview(row, runs));
+}
+
+export function needsFusionReview(row: FusionRow, runs: Runs) {
+  return Boolean(row.fusion_conflicts?.some(key => ['amount', 'type', 'currency', 'to_amount'].includes(key))
+    || (row.fusion_votes === 1 && (runs?.filter(run => run.status === 'done').length ?? 0) > 1));
 }
 
 // Manually combined rows receive a new ID and retain all outstanding checks.

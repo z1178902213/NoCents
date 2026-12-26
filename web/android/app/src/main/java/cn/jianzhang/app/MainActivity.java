@@ -24,10 +24,11 @@ public class MainActivity extends BridgeActivity {
     @Override public void onCreate(Bundle savedInstanceState) {
         registerPlugin(ReceiptSharePlugin.class);
         registerPlugin(DailyReminderPlugin.class);
+        registerPlugin(PaymentDraftsPlugin.class);
         registerPlugin(LauncherIconPlugin.class);
         registerPlugin(AvatarPhotoPlugin.class);
         super.onCreate(savedInstanceState);
-        getWindow().setStatusBarColor(Color.rgb(245, 246, 248));
+        getWindow().setStatusBarColor(Color.WHITE);
         getWindow().setNavigationBarColor(Color.WHITE);
         getWindow().getDecorView().setSystemUiVisibility(
             View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);

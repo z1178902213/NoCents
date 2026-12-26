@@ -55,4 +55,3 @@ Write-Portrait 0 female
 Write-Portrait 1 male
 Write-LauncherSet female ''
 Write-LauncherSet male 'male'
-& "$PSScriptRoot/build-companion-poses.ps1"
