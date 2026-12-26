@@ -98,7 +98,7 @@
   .ro-settings-row .settings-symbol { color: var(--detail); }
   .ro-settings-row > svg:last-child, .asset-list button > svg:last-child { color: var(--subtle); }
   .main-page-panel :is(.today-tiles > button, .overview-budget, .asset-actions > button,
-      .asset-credit, .achievement-card):active { background-color: var(--surface-hover); }
+      .asset-account-surface, .achievement-card):active { background-color: var(--surface-hover); }
 
   /* Financial signs are shared by search results, detail sheets and account flows. */
   .record-amount:is(.amount-income, .amount-refund),
@@ -170,9 +170,6 @@
   .route-background > .page :is(.segmented, .journal-types) > button:active { background-color: #50515a; }
   .flow-toggle[aria-checked=true] i { background: var(--primary-bg); }
   .flow-toggle[aria-checked=true] i::before { background: var(--primary-text); }
-  .scheme-controls .transparency-option { border: 0; background: transparent; }
-  .transparency-option[aria-checked=false] i { background: var(--line-strong); }
-  .transparency-option[aria-checked=true] i { background: #25885b; }
   .reminder-switch:not(.on):enabled > span { background: var(--ink); }
   .reminder-switch.on:enabled > span { background: var(--primary-text); }
   .reminder-time-picker::before { background: var(--surface-track); }
@@ -186,21 +183,6 @@
     box-shadow: inset 0 0 0 1px #ffffff24, 0 8px 24px var(--shadow-toast-ink);
   }
   .launcher-options span { background: var(--surface-inset); }
-  .surface-sample[data-appearance] {
-    --ink: var(--text);
-    --summary-surface: var(--surface-inset);
-    --summary-edge: inset 0 0 0 1px var(--line-strong);
-    color: var(--ink);
-    box-shadow: inset 0 0 0 1px var(--divide);
-  }
-  .surface-sample[data-appearance="aurora"] {
-    background: radial-gradient(ellipse at 10% 100%, #524037, transparent 65%),
-      radial-gradient(ellipse at 88% 32%, #354845, transparent 73%), #1b1c20;
-  }
-  .surface-sample[data-appearance="aurora"] i {
-    background: linear-gradient(140deg, #ffffff30, #ffffff18);
-    box-shadow: inset 0 1px 1px #ffffff4d, inset 0 0 0 1px #ffffff14, 0 3px 8px #0003;
-  }
 }
 
 @media (prefers-contrast: more), (forced-colors: active) {

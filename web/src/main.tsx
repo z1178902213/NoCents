@@ -20,6 +20,7 @@ import './styles/appearance-controls.css';
 import './styles/aurora.css';
 import './styles/dark.css';
 import './styles/materials.css';
+import './styles/visual-rhythm.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

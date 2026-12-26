@@ -1,5 +1,5 @@
 /* Ro application surfaces; standard display size is 14px. */
-:root { --ro-px: calc(1rem / 14); --surface-track: #efece6; --toast-bg: var(--text); --container: 560px; }
+:root { --ro-px: calc(1rem / 14); --toast-bg: var(--text); --container: 560px; }
 body { font-family: var(--font-body); }
 strong { font-weight: 700; }
 .app-shell { max-width: var(--container); border: 0; }

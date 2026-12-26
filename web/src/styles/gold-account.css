@@ -9,13 +9,6 @@
   line-height: 1.45;
   font-weight: 400;
 }
-.gold-account .gold-summary {
-  background: var(--card);
-  padding: calc(18 * var(--ro-px)) var(--asset-inset);
-  border-radius: calc(18 * var(--ro-px));
-  border: 1px solid rgb(31 31 32 / .12);
-}
-:root[data-theme="dark"] .gold-account .gold-summary { border-color: rgb(255 255 255 / .22); }
 .gold-figures, .gold-quote, .gold-day > div {
   display: flex;
   flex-wrap: wrap;
@@ -152,5 +145,5 @@
   .gold-metrics button { padding-inline: 7px; }
 }
 @media (prefers-contrast: more), (forced-colors: active) {
-  .gold-account .gold-summary, .gold-metrics [aria-pressed=true] { border-color: currentColor; }
+  .gold-metrics [aria-pressed=true] { border-color: currentColor; }
 }

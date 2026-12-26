@@ -1,7 +1,7 @@
 /* In 凝光 only controls float. Dense collections share a single paper surface. */
 :root[data-appearance="aurora"] {
   --surface: #fff;
-  --summary-surface: linear-gradient(125deg, #fff 4%, #f6f6f5 68%, #fbfbfa);
+  --summary-surface: linear-gradient(125deg, #fff 4%, #f6f6f7 68%, #fbfbfc);
   --edge: inset 0 0 0 1px #18181514, 0 2px 6px #28281d05;
   --summary-edge: inset 0 0 0 1px #21212011, inset 0 1px 1px #fff, 0 8px 16px -10px #34332923;
   --curve: 20px;
@@ -42,7 +42,7 @@
     background: var(--canvas);
   }
   .overview-list .ledger-entry { padding-block: 12px; }
-  :is(.ro-settings-group, .asset-list, .asset-credit, .overview-budget) {
+  :is(.ro-settings-group, .asset-list, .asset-account-surface, .overview-budget) {
     border-radius: var(--curve);
     background: var(--surface);
     box-shadow: var(--edge);

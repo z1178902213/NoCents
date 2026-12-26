@@ -116,6 +116,22 @@
 :root[data-appearance="glacier"] .sheet {
   --summary-fill: var(--summary-surface), var(--surface-inset);
 }
+:root[data-appearance="aurora"]:not([data-theme="dark"]) .sheet {
+  --field-fill: var(--card);
+  --field-edge: inset 0 1px 2px #17191f08;
+  .sheet-handle { background: var(--handle); }
+  .segmented { background: var(--surface-track); box-shadow: inset 0 1px 2px #17191f0c; }
+}
+:root[data-appearance="aurora"] .sheet .entry-amount:focus-within {
+  outline: 2px solid var(--caption);
+  outline-offset: -1px;
+}
+:root[data-appearance="aurora"] .sheet .entry-amount .amount-input:not([aria-invalid=true]):focus-visible {
+  outline: none;
+}
+:root[data-appearance="aurora"] .sheet :is(.choice-list, .tree-row, .date-calendar, .segmented) button:focus-visible {
+  outline-offset: -3px;
+}
 @media (max-width: 355px) {
   :root[data-appearance] .sheet {
     .ro-detail-actions { gap: 6px; }
@@ -141,11 +157,11 @@
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
   :root[data-appearance] .sheet {
-    --field-fill: #fff;
+    --field-fill: var(--card);
     --field-edge: inset 0 0 0 1px var(--line-strong);
-    --control-surface: #fff;
+    --control-surface: var(--card);
     --control-shadow: var(--field-edge);
-    --summary-fill: #fff;
+    --summary-fill: var(--card);
     --summary-edge: var(--field-edge);
     background: var(--popup-surface);
   }

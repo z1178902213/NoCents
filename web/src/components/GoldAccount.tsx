@@ -1,9 +1,9 @@
 import { HelpBubble } from './HelpBubble';
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import type { GoldAccount } from '../types';
+import type { GoldAccount, GoldDay } from '../types';
 import { compareAmounts, formatMoney } from '../utils/money';
-import { beijingDay, goldDays, type GoldMetric, type GoldPeriod } from '../utils/goldTrend';
+import { beijingDay, goldDays, goldHistory, type GoldMetric, type GoldPeriod } from '../utils/goldTrend';
 import { formatDate } from '../utils/date';
 import { AccountIcon } from './AccountIcon';
 import { GoldTrend } from './GoldTrend';
@@ -46,7 +46,7 @@ function GoldSummary({ account }: { account: GoldAccount }) {
   const unitPrice = quote(price, stale, source_day);
   const priceLabel = [unitPrice, '上金所 Au99.99', source_day, stamp && `北京时间 ${stamp} 采集`].filter(Boolean).join('，');
   return (
-    <span className="gold-summary">
+    <span className="asset-account-surface gold-summary">
       <span className="gold-figures">
         <span>持仓市值<strong>{money(balance)}</strong></span>
         <span>今日盈亏<Profit value={today_profit} /></span>
@@ -70,6 +70,7 @@ function GoldOverview({ account }: { account: GoldAccount }) {
   const [selected, setSelected] = useState<string | null>(null);
   const today = beijingDay();
   const points = useMemo(() => goldDays(account, period, today), [account, period, today]);
+  const history = useMemo(() => goldHistory(points), [points]);
   const longAmount = useMemo(() => points.some(({ day }) => day && (
     money(day.balance).length > 12 || money(day.profit).length > 11)), [points]);
   const last = points.length - 1;
@@ -77,7 +78,7 @@ function GoldOverview({ account }: { account: GoldAccount }) {
   const index = match < 0 ? last : match;
   const { day, date } = points[index];
   const select = (i: number) => setSelected(i === last ? null : points[i].date);
-  return <section className="gold-overview" aria-label="持仓走势">
+  return <><section className="gold-overview" aria-label="持仓走势">
     <div className="gold-date">
       <button type="button" aria-label="前一天" disabled={!index} onClick={() => select(index - 1)}>
         <ChevronLeft size={18} aria-hidden />
@@ -106,26 +107,28 @@ function GoldOverview({ account }: { account: GoldAccount }) {
           onClick={() => { setPeriod(id); setSelected(null); }}>{title}</button>
       ))}
     </div>
-  </section>;
+  </section>
+    <GoldHistory key={period} history={history} today={today} short={period === 'week' || period === 'month'} />
+  </>;
 }
 
-function GoldHistory({ account }: { account: GoldAccount }) {
-  const { history } = account;
+function GoldHistory({ history, today, short }: { history: GoldDay[]; today: string; short: boolean }) {
   const [limit, setLimit] = useState(30);
+  const visible = short ? history : history.slice(0, limit);
   if (!history.length) return null;
   return (
     <section className="gold-history">
       <h3>历史明细</h3>
-      {history.slice(0, limit).map(day => (
+      {visible.map(day => (
         <div key={day.date} className="gold-day">
-          <div><time dateTime={day.date}>{day.date}</time><Profit value={day.profit} /></div>
+          <div><time dateTime={day.date}>{day.date === today ? '今日估值' : day.date}</time><Profit value={day.profit} /></div>
           <div>
             <span>{day.grams} 克 · {quote(day.price, day.stale)}</span>
             <span>市值 {money(day.balance)}</span>
           </div>
         </div>
       ))}
-      {history.length > limit && <Button variant="ghost" onClick={() => setLimit(limit + 30)}>查看更多</Button>}
+      {history.length > visible.length && <Button variant="ghost" onClick={() => setLimit(limit + 30)}>查看更多</Button>}
     </section>
   );
 }
@@ -149,7 +152,6 @@ export function GoldCard({ account, onEdit }: { account: GoldAccount; onEdit: ()
         </HelpBubble>}
         footer={<Button size="large" onClick={() => { setOpen(false); onEdit(); }}>编辑黄金账户</Button>}>
         <GoldOverview account={account} />
-        <GoldHistory account={account} />
       </Sheet>
     </section>
   );

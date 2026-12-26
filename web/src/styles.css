@@ -1,5 +1,5 @@
 /* Hallmark · shape: app screen · genre: editorial · theme: brand · surface: absolute · redesign: full
- * paper: white · accent: nine user-selected themes · display: system sans · body: system sans
+ * paper: white · accent: six adaptive accents · display: system sans · body: system sans
  * nav: kept four tabs · signature: pictured purchases with selectable daily spending · states: empty, loading, error, ready
  * axes: neutral/numeric/functional colour · posture: compact ledger · contrast: measured in ui-refresh-themes.json · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: density, replace equal cards with distinct roles */
@@ -549,12 +549,6 @@ select { appearance: auto; }
 .theme-preview-card > div { border-top: 1px solid var(--line); padding-top: 9px; margin-top: 5px; display: flex; justify-content: space-between; }
 .theme-preview-button { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; border: 1px solid var(--accent-border); border-radius: 12px; padding: var(--space-xs) var(--space-md); margin-top: var(--space-sm); background: var(--primary-bg); color: var(--primary-text); font-weight: 650; }
 .theme-heading > span { font-size: 1rem; }
-.theme-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.theme-option { min-height: 116px; border: 1px solid var(--line); border-radius: 15px; background: var(--card); padding: var(--space-sm) var(--space-xs); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; }
-.theme-option.selected { border: 2px solid var(--accent); background: var(--accent-soft); }
-.theme-sample { width: 64px; height: 48px; border: 1px solid; border-radius: 11px; display: flex; align-items: center; justify-content: center; position: relative; }
-.theme-sample > span { width: 28px; height: 5px; border-radius: 3px; }
-.theme-sample > svg { position: absolute; right: 3px; top: 3px; }
 .about-brand { display: flex; flex-direction: column; align-items: center; gap: var(--space-xs); padding: 20px 0 26px; }
 .about-brand > img { border-radius: 22px; box-shadow: 0 2px 8px rgb(0 0 0 / .08); }
 .ledger-brand img { border-radius: 9px; }

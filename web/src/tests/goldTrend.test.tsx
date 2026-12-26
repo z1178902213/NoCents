@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { GoldTrend } from '../components/GoldTrend';
 import type { GoldAccount, GoldDay } from '../types';
-import { beijingDay, goldDays, goldPlot } from '../utils/goldTrend';
+import { beijingDay, goldDays, goldHistory, goldPlot } from '../utils/goldTrend';
 
 function day(date: string, profit: string | null, balance: string | null, stale = false): GoldDay {
   return { date, grams: '2', price: '500', profit, balance, stale };
@@ -19,6 +19,16 @@ const account: GoldAccount = {
 };
 
 describe('黄金趋势', () => {
+  it('明细和曲线使用完全相同的时段，按新到旧显示今日估值和已有记录', () => {
+    const held = { ...account, history: [...account.history, day('2024-05-24','3','803'), day('2024-02-14','8','790')] };
+    const days = (period: Parameters<typeof goldDays>[1]) =>
+      goldHistory(goldDays(held, period, '2024-05-31')).map(row => row.date);
+    expect(days('week')).toEqual(['2024-05-31','2024-05-30','2024-05-28','2024-05-27','2024-05-25']);
+    expect(days('month')).toEqual([...days('week'), '2024-05-24']);
+    expect(days('halfYear')).toEqual([...days('month'), '2024-02-14']);
+    expect(days('year')).toEqual(days('halfYear'));
+    expect(goldHistory(goldDays(held, 'week', '2024-05-31'))[0].balance).toBe(account.balance);
+  });
   it('以北京时间零点换日，时段含今天，按日历月处理闰年、月末和跨年', () => {
     expect(beijingDay(Date.parse('2024-05-30T15:59:59Z'))).toBe('2024-05-30');
     expect(beijingDay(Date.parse('2024-05-30T16:00Z'))).toBe('2024-05-31');

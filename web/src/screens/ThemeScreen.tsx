@@ -1,12 +1,26 @@
 import { icons, type IconId } from '../api/launcherIcon';
-import { Check, Palette } from 'lucide-react';
+import { ChartNoAxesColumn, Check, House, Plus, UserRound, Wallet } from 'lucide-react';
 import { useApp } from '../AppContext';
-import { themes } from '../theme/themes';
+import { HelpBubble } from '../components/HelpBubble';
+import { themes, accentTheme } from '../theme/themes';
 import { appearances } from '../theme/appearance';
 import { Segmented, TopBar } from '../components/ui';
 
+function StylePreview({ glass }: { glass: boolean }) {
+  return (
+    <span className={`style-preview${glass ? ' has-glass' : ''}`} aria-hidden>
+      <span className="sample-amount">¥1,280.00</span>
+      <span className="sample-bars"><i /><i /></span>
+      <span className="sample-dock">
+        <House /><ChartNoAxesColumn /><Plus /><Wallet /><UserRound />
+      </span>
+    </span>
+  );
+}
+
 export function ThemeScreen() {
   const { launcher, preferences, updatePreferences } = useApp();
+  const current = accentTheme(preferences.theme);
   return (
     <main className="page appearance-page">
       <TopBar title="主题与外观" back />
@@ -15,9 +29,7 @@ export function ThemeScreen() {
         {appearances.map(({ id, name }) => (
           <button type="button" key={id} aria-pressed={preferences.appearance === id}
             onClick={() => updatePreferences({ appearance: id })}>
-            <span className="surface-sample" data-appearance={id} aria-hidden="true">
-              <span>¥1,280.00</span><i /><i />
-            </span>
+            <StylePreview glass={id === 'aurora'} />
             <span>{name}{preferences.appearance === id && <Check size={16} aria-hidden />}</span>
           </button>
         ))}
@@ -26,34 +38,37 @@ export function ThemeScreen() {
         <Segmented label="明暗模式" value={preferences.colorMode}
           options={[{ value: 'light', label: '浅色' }, { value: 'dark', label: '深色' }, { value: 'system', label: '跟随系统' }]}
           onChange={colorMode => updatePreferences({ colorMode })} />
-        <button type="button" role="switch" aria-checked={preferences.reduceTransparency} className="transparency-option"
-          onClick={() => updatePreferences({ reduceTransparency: !preferences.reduceTransparency })}>
-          降低透明度<i aria-hidden />
-        </button>
+        <div className="transparency-row">
+          <button type="button" role="switch" aria-checked={preferences.reduceTransparency} className="transparency-option"
+            onClick={() => updatePreferences({ reduceTransparency: !preferences.reduceTransparency })}>
+            降低透明度<i aria-hidden />
+          </button>
+          <HelpBubble label="降低透明度有什么用">开启后，导航栏和悬浮按钮改用实色背景，图片和文字不会透出来。关闭可恢复玻璃效果。</HelpBubble>
+        </div>
       </section>
+      <h2 className="appearance-title accent-heading">强调色<span aria-live="polite">{current.name}</span></h2>
+      <div className="accent-options" role="group" aria-label="强调色">
+        {themes.map(theme => (
+          <button type="button" key={theme.id} aria-label={theme.name} aria-pressed={current.id === theme.id}
+            onClick={() => updatePreferences({ theme: theme.id })}>
+            <span style={{ background: theme.accent }}>
+              {current.id === theme.id && <Check size={17} strokeWidth={3} aria-hidden />}
+            </span>
+          </button>
+        ))}
+      </div>
       <h2 className="appearance-title">应用图标</h2>
       <div className="launcher-options" role="group" aria-label="应用图标">
         {(Object.keys(icons) as IconId[]).map(id => (
           <button key={id} type="button" aria-pressed={launcher.icon === id} disabled={launcher.busy}
             onClick={() => void launcher.select(id)}>
             <span>
-              <img src={icons[id].src} width="62" height="62" alt="" />
-              {launcher.icon === id && <Check size={18} strokeWidth={3} aria-hidden />}
+              <img src={icons[id].src} width="54" height="54" alt="" />
+              {launcher.icon === id && <Check size={15} strokeWidth={3} aria-hidden />}
             </span>
             {icons[id].title}
           </button>
         ))}
-      </div>
-      <h2 className="appearance-title">主题色</h2>
-      <section className="appearance-preview" aria-label="主题效果预览">
-        <span><Palette size={17} />效果预览</span>
-        <div><strong>¥128.00</strong><span className="appearance-sample"><Check size={15} />已选中</span></div>
-      </section>
-      <div className="theme-grid">
-        {themes.map((theme) => {
-          const selected = preferences.theme === theme.id;
-          return <button type="button" key={theme.id} className={`theme-option ${selected ? 'selected' : ''}`} aria-pressed={selected} onClick={() => updatePreferences({ theme: theme.id })}><span className="theme-sample" style={{ backgroundColor: theme.primary, color: theme.primaryText, borderColor: theme.border }}><span style={{ backgroundColor: theme.accent }} />{selected && <Check size={21} />}</span><strong>{theme.name}</strong></button>;
-        })}
       </div>
     </main>
   );

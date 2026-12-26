@@ -6,6 +6,7 @@ import { readBookData, readMainData, type SummaryQuery } from './api/mainRefresh
 import { deletePendingRecognition, listPendingRecognitions, pendingFiles, savePendingRecognition } from './api/offline';
 import type { BusinessApi } from './api/client';
 import { demoApi } from './demo/demoApi';
+import { accentTheme } from './theme/themes';
 import { useColorMode } from './theme/useColorMode';
 import { loadAppearance, loadColorMode } from './theme/appearance';
 import { loadDisplaySize, standardDisplaySize } from './theme/displaySize';
@@ -84,7 +85,7 @@ const SharedContext = createContext<Omit<AppContextValue, 'route'> | null>(null)
 function loadPreferences(): AppPreferences {
   try {
     const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
-    return { ...defaultPreferences, ...saved, displaySize: loadDisplaySize(saved?.displaySize), appearance: loadAppearance(saved?.appearance),
+    return { ...defaultPreferences, ...saved, theme: accentTheme(saved?.theme).id, displaySize: loadDisplaySize(saved?.displaySize), appearance: loadAppearance(saved?.appearance),
       colorMode: loadColorMode(saved?.colorMode), reduceTransparency: saved?.reduceTransparency === true };
   } catch {
     return defaultPreferences;

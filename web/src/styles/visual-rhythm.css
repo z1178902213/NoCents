@@ -1,0 +1,53 @@
+:root:not([data-theme="dark"]) .page:not(.appearance-page) {
+  --input-face: var(--surface-inset);
+  --field-stroke: var(--line-strong);
+}
+:root[data-appearance] .page:not(.appearance-page) {
+  --warning-bg: var(--surface-inset);
+  --warning-line: var(--line-strong);
+  .asset-list .fund-icon:not(.loan) { background: var(--surface-inset); }
+  .asset-list button > svg:last-child,
+  .ro-foreign-balance > svg, .ro-settings-row > svg:last-child { color: var(--caption); }
+}
+
+/* Keep the amount and divider on the same baseline when switching main tabs.
+   A wrapped caption or a long balance can still grow the card. */
+:root[data-appearance="aurora"] {
+  .main-page-panel .ro-report-page .overview-summary {
+    padding: clamp(15px, 5vw, 23px);
+    border-radius: calc(var(--curve) + 6px);
+  }
+  .ro-report-page .overview-top, .asset-summary h2 {
+    display: flex;
+    align-items: center;
+    min-height: 24px;
+    line-height: 1.4;
+  }
+  .asset-summary > strong { min-height: 44px; margin-top: 6px; }
+  .ro-report-page .overview-split, .asset-split { padding-top: 10px; margin-top: 10px; }
+  .asset-split strong { color: var(--ink); font-size: clamp(15px, 4.7vw, 1.35rem); }
+  .overview-summary .overview-split:not(.overview-stacked) > :last-child { padding-left: min(6vw, 24px); }
+  .main-page-panel .overview-heading h2, .hy-accounts .asset-group > h2, .ro-trend-heading h2,
+  .account-history-heading h2, .utility-section-heading h2 {
+    font-size: max(17px, 1.24rem);
+    line-height: 1.4;
+    font-weight: 650;
+    letter-spacing: normal;
+  }
+  .main-page-panel :is(.ro-trend-card, .ro-dimension-card > .bar-list, .ro-dimension-card > .value-list,
+      .ro-settings-group), .ro-foreign-balance { padding-inline: var(--gutter); }
+  .ro-foreign-balance { border-radius: var(--curve); }
+  .account-detail .account-history-heading, .journal-day-heading { align-items: baseline; }
+  .journal-day-heading h2, .ro-settings-value { line-height: 1.4; }
+  .overview-list .ledger-entry .record-amount, .account-period-caption { font-variant-numeric: tabular-nums; }
+}
+
+/* At narrow widths the existing layout omits the category marker to protect the amount. */
+@media (min-width: 356px) {
+  :root[data-appearance] .overview-recent :is(.entry-marker, .ledger-entry-thumb) {
+    width: clamp(36px, 10vw, 40px);
+    height: auto;
+    aspect-ratio: 1;
+    align-self: center;
+  }
+}

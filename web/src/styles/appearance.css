@@ -57,7 +57,7 @@
     border-color: transparent; box-shadow: var(--edge); font-size: max(13px,.94rem);
   }
   .ro-home-actions .icon-button { width: 44px; }
-  .main-page-panel :is(.overview-budget, .overview-list, .asset-actions, .asset-list, .asset-credit, .gold-summary,
+  .main-page-panel :is(.overview-budget, .overview-list, .asset-actions, .asset-list, .asset-account-surface,
     .ro-settings-group, .ro-trend-card, .ro-dimension-card > .bar-list, .ro-dimension-card > .value-list) {
     background: var(--surface); border-radius: var(--curve); box-shadow: var(--edge);
   }
@@ -174,10 +174,10 @@
     background: var(--frost); box-shadow: var(--control-edge); border-radius: 26px;
   }
   .overview-list .ledger-entry .ro-record-meta { font-size: max(12px,.86rem); }
-  .today-tiles > button, .overview-budget, .asset-actions > button, .asset-credit, .achievement-card {
+  .today-tiles > button, .overview-budget, .asset-actions > button, .asset-account-surface, .achievement-card {
     transition: transform .26s cubic-bezier(.2,.85,.3,1.25), background-color .16s ease;
   }
-  .main-page-panel :is(.today-tiles > button,.overview-budget,.asset-actions > button,.asset-credit,.achievement-card):active {
+  .main-page-panel :is(.today-tiles > button,.overview-budget,.asset-actions > button,.asset-account-surface,.achievement-card):active {
     transform: scale(.976); background-color: #fff;
   }
   .main-navigation .bottom-nav > .active { font-weight: 700; }
@@ -251,17 +251,6 @@
 .surface-options button > span:last-child {
   display: flex; align-items: center; justify-content: center;
   gap: 5px; min-height: 30px; font-size: 1rem; font-weight: 600;
-}
-.surface-sample {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
-  padding: 12px 14px; text-align: left; border-radius: 14px;
-  background: var(--canvas); color: var(--ink,var(--text));
-  box-shadow: inset 0 0 0 1px #0000000a;
-}
-.surface-sample > span { grid-column: 1 / -1; font-weight: 650; font-size: 1.12rem; }
-.surface-sample i { height: 4px; border-radius: 5px; background: currentColor; opacity: .26; }
-.surface-sample[data-appearance="glacier"] i {
-  height: 12px; border-radius: 4px; background: var(--summary-surface); box-shadow: var(--summary-edge); opacity: 1;
 }
 @media (prefers-reduced-motion: reduce) {
   :root[data-appearance] .main-navigation :is(.main-page-panel button,.bottom-nav > button:not(.nav-add) > svg) {

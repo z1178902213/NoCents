@@ -71,6 +71,7 @@
 }
 .nav-glass-surface::before {
   content: '';
+  display: none;
   position: absolute;
   inset: 0;
   border-radius: inherit;
@@ -80,7 +81,7 @@
     radial-gradient(ellipse at 100% 100%, rgb(255 255 255 / var(--nav-glass-sheen)), transparent 55%);
 }
 .nav-glass-outline { overflow: visible; filter: drop-shadow(0 4px 8px rgb(32 38 48 / var(--nav-glass-shadow))); }
-.nav-glass-outline path { fill: rgb(255 255 255 / .02); stroke: rgb(116 123 134 / var(--nav-shell-border)); stroke-width: 1; }
+.nav-glass-outline path { fill: none; stroke: var(--line-strong); stroke-width: 1; }
 
 /* 一条连续轮廓，在图标和中央加号下方移动。 */
 .nav-liquid {
@@ -92,7 +93,7 @@
   pointer-events: none;
   filter: drop-shadow(0 3px 5px rgb(42 49 60 / var(--nav-active-shadow)));
 }
-.nav-liquid path { fill: rgb(var(--nav-glass-tint) / var(--nav-glass-active-opacity)); stroke: rgb(110 118 130 / var(--nav-active-border)); stroke-width: 1; }
+.nav-liquid path { fill: var(--surface-track); stroke: var(--line-strong); stroke-width: 1; }
 
 /* 隐藏测量盒：让高亮尺寸支持 px、%、rem、calc()，调参时自动更新。 */
 .nav-active-size {
@@ -128,6 +129,15 @@
     -webkit-backdrop-filter: blur(var(--nav-glass-blur)) saturate(var(--nav-glass-saturation)) brightness(var(--nav-glass-brightness));
     backdrop-filter: blur(var(--nav-glass-blur)) saturate(var(--nav-glass-saturation)) brightness(var(--nav-glass-brightness));
   }
+  .nav-glass-surface::before { display: block; }
+  .nav-glass-outline path {
+    fill: var(--nav-shell-fill, rgb(255 255 255 / .02));
+    stroke: var(--nav-shell-stroke, rgb(116 123 134 / var(--nav-shell-border)));
+  }
+  .nav-liquid path {
+    fill: var(--nav-active-face, rgb(var(--nav-glass-tint) / var(--nav-glass-active-opacity)));
+    stroke: var(--nav-active-stroke, rgb(110 118 130 / var(--nav-active-border)));
+  }
 }
 
 /* 尊重系统的“减少透明度 / 增强对比度 / 减少动态效果”设置。 */
@@ -138,8 +148,8 @@
     backdrop-filter: none;
   }
   .nav-glass-surface::before { display: none; }
-  .nav-glass-outline path { stroke: var(--line-strong); }
-  .nav-liquid path { fill: var(--accent-soft); stroke: var(--line-strong); }
+  .nav-glass-outline path { fill: none; stroke: var(--line-strong); }
+  .nav-liquid path { fill: var(--surface-track); stroke: var(--line-strong); }
 }
 
 @media (prefers-reduced-motion: reduce) {

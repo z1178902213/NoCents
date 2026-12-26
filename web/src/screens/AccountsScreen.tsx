@@ -140,7 +140,7 @@ function CreditAccountCard({ account, onOpen }: { account: Account; onOpen: () =
           <span>{account.name}{account.currency !== 'CNY' && ` · ${account.currency}`}</span>
           <ChevronRight size={15} aria-hidden />
         </span>
-        <span className="asset-credit"><CreditSummary account={account} /></span>
+        <span className="asset-account-surface asset-credit"><CreditSummary account={account} /></span>
       </button>
     </section>
   );

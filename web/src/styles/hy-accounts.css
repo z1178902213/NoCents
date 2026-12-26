@@ -21,7 +21,7 @@
   font-size: calc(17 * var(--ro-px));
   font-weight: 600;
 }
-.hy-accounts :is(.asset-summary, .asset-actions, .asset-list, .asset-credit) {
+.hy-accounts :is(.asset-summary, .asset-actions, .asset-list, .asset-account-surface) {
   border: 0;
   border-radius: calc(18 * var(--ro-px));
   background: var(--card);
@@ -155,12 +155,12 @@
 }
 .asset-account-name { display: flex; align-items: center; gap: 8px; }
 .asset-account-name > svg { flex: none; margin-left: auto; color: var(--asset-caption); }
-.asset-credit {
+.asset-account-surface {
   width: 100%;
-  display: block;
   text-align: left;
   padding: calc(20 * var(--ro-px)) var(--asset-inset);
 }
+.asset-credit { display: block; }
 .asset-credit-total, .asset-credit-details {
   display: flex;
   flex-wrap: wrap;

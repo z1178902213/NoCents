@@ -28,6 +28,11 @@ export function goldDays(account: GoldAccount, period: GoldPeriod, today = beiji
   return points;
 }
 
+// The chart already owns the exact Beijing date range, including today's open valuation.
+export function goldHistory(points: GoldPoint[]): GoldDay[] {
+  return points.flatMap(point => point.day ? [point.day] : []).reverse();
+}
+
 export function goldPlot(points: GoldPoint[], metric: GoldMetric) {
   const values = points.map(point => point.day?.[metric] ?? null);
   const known = values.filter((value): value is string => value !== null);

@@ -9,7 +9,7 @@
   --tool-pressed: #25334612;
   --control-edge: inset 0 1px 1px var(--tool-highlight), inset 0 0 0 1px var(--tool-rim),
     0 2px 3px -1px var(--shadow-soft-ink), 0 7px 15px -7px var(--tool-shadow);
-  --popup-surface: #fcfbf8;
+  --popup-surface: #f8f8fa;
   --popup-shadow: inset 0 1px 0 var(--tool-highlight), 0 1px 3px #18243310,
     0 7px 16px -6px #17213224, 0 22px 52px -15px #1924373d;
   --nav-glass-tint: 226 232 240;
@@ -21,6 +21,7 @@
   --nav-active-width: calc(100% + 2px);
   --nav-active-shadow: .16;
   --nav-label: #393f4b;
+  --nav-shell-fill: rgb(var(--tool-rgb) / .16);
   --nav-shell-stroke: #727e902e;
   --nav-active-face: #ffffffed;
   --nav-active-stroke: #fff;
@@ -134,15 +135,9 @@
 :root[data-theme="dark"][data-appearance="glacier"] .ro-home-actions > button:enabled:active { background-color: var(--surface-track); }
 
 /* The SVG keeps the same live outline, measured hit targets and drag path. */
-:root:is([data-appearance="aurora"], [data-theme="dark"]) .bottom-nav .nav-glass-outline path { stroke: var(--nav-shell-stroke); }
-:root:is([data-appearance="aurora"], [data-theme="dark"]) .bottom-nav .nav-liquid path {
-  fill: var(--nav-active-face);
-  stroke: var(--nav-active-stroke);
-}
 :root[data-appearance="aurora"] .bottom-nav .nav-glass-outline {
   filter: drop-shadow(0 2px 2px var(--shadow-ink)) drop-shadow(0 7px 10px var(--tool-shadow));
 }
-:root[data-appearance="aurora"] .bottom-nav .nav-glass-outline path { fill: rgb(var(--tool-rgb) / .16); }
 :root:is([data-appearance="aurora"], [data-theme="dark"]) .main-navigation .bottom-nav > button:not(.nav-add, .active) { color: var(--nav-label); }
 :root[data-appearance="aurora"] .main-navigation .bottom-nav > button.active { color: var(--accent); }
 :root[data-appearance="aurora"] .bottom-nav .nav-add,
@@ -169,6 +164,22 @@
   --overview-search-surface: var(--popup-surface);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+}
+/* The icon, text and clear action share one search field. Follow its contour
+   when focusing the input instead of drawing a second frame inside it. */
+:root[data-appearance="aurora"]:not([data-theme="dark"]) .route-background > .page
+  :is(.journal-input, .tree-tools .choice-search) { background: var(--card); }
+:root[data-appearance="aurora"] :is(.overview-search-field, .journal-input, .taxonomy-page .tree-tools .choice-search):focus-within {
+  border-color: transparent;
+  outline: 2px solid var(--caption);
+  outline-offset: -1px;
+  box-shadow: none;
+}
+:root[data-appearance="aurora"] :is(.overview-search-field, .journal-input, .taxonomy-page .choice-search) > input:focus-visible {
+  outline: none;
+}
+:root[data-appearance="aurora"] :is(.overview-search-filter, .journal-types, .bottom-nav) > button:focus-visible {
+  outline-offset: -3px;
 }
 :root[data-theme="dark"] .overview-search::backdrop { background: rgb(0 0 0 / .35); }
 :root:is([data-appearance="aurora"], [data-theme="dark"]) .help-popover,
@@ -246,9 +257,6 @@
   --summary-surface: var(--card);
   --frost: var(--card);
   --control-edge: inset 0 0 0 1px var(--line-strong);
-  --nav-active-face: var(--surface-track);
-  --nav-shell-stroke: var(--line-strong);
-  --nav-active-stroke: var(--line-strong);
   --tool-rim: var(--line-strong);
 }
 :root[data-reduce-transparency="true"] .sheet {
@@ -289,18 +297,11 @@
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
   :root[data-appearance] {
-    --nav-active-face: var(--surface-track);
-    --nav-active-stroke: var(--line-strong);
-    --nav-shell-stroke: var(--line-strong);
     --tool-rim: var(--line-strong);
     --control-edge: inset 0 0 0 1px var(--line-strong);
   }
-  :root[data-appearance] .main-page-panel .ro-home-actions > :is(.button, .icon-button) {
-    background: var(--card);
-    border: none;
-  }
-  :root[data-appearance="aurora"] .main-page-panel .ro-home-actions > button { background: none; }
-  :root[data-appearance] .bottom-nav .nav-glass-outline path { fill: none; }
+  :root[data-appearance="glacier"] .main-page-panel .ro-home-actions > :is(.button, .icon-button) { background: var(--card); }
+  :root[data-appearance="aurora"] .main-page-panel .ro-home-actions > button { background: none; border: none; }
   :root[data-appearance] .sheet {
     --summary-fill: var(--card);
     --field-fill: var(--card);
