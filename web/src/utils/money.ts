@@ -63,6 +63,18 @@ export function averageAmount(value: string, count: number): string {
   return fromScaledInteger(sign * cents, 2);
 }
 
+// Percentage points to four decimals, rounded half up, including negative returns.
+export function percentOf(amount: string, base: string): string {
+  const value = decimalParts(amount);
+  const basis = decimalParts(base);
+  if (!basis.units || basis.sign < 0n) throw new RangeError('本金必须为正数');
+  const numerator = value.units * 1000000n * 10n ** BigInt(basis.scale);
+  const denominator = basis.units * 10n ** BigInt(value.scale);
+  const rounded = (numerator + denominator / 2n) / denominator;
+  const digits = rounded.toString().padStart(5, '0');
+  return (value.sign < 0n && rounded ? '-' : '') + digits.slice(0, -4) + '.' + digits.slice(-4);
+}
+
 export function compareAmounts(left: string, right: string): number {
   const scale = Math.min(8, Math.max(decimalParts(left || '0').scale, decimalParts(right || '0').scale));
   const difference = scaledInteger(left || '0', scale) - scaledInteger(right || '0', scale);

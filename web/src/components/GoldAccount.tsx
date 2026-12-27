@@ -2,13 +2,14 @@ import { HelpBubble } from './HelpBubble';
 import { useCallback, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { GoldAccount } from '../types';
-import { beijingDay, goldDays, goldHistory, goldMoney, goldQuote, type GoldMetric, type GoldPeriod } from '../utils/goldTrend';
+import { beijingDay, goldDays, goldMoney, goldQuote, goldRanges, goldRangeTitle, goldRateStatus, type GoldMetric } from '../utils/goldTrend';
+import { stepMonth } from '../utils/calendar';
 import { formatDate } from '../utils/date';
 import { goldTradeAmount, type goldChange } from '../utils/goldTrade';
 import { AccountIcon } from './AccountIcon';
 import { GoldTrend } from './GoldTrend';
 import { GoldCalendar } from './GoldCalendar';
-import { GoldDayDetails, GoldHistory, GoldProfit } from './GoldDay';
+import { GoldDayDetails, GoldProfit } from './GoldDay';
 import { Button, Field, Sheet } from './ui';
 import '../styles/gold-account.css';
 
@@ -74,21 +75,18 @@ function GoldSummary({ account }: { account: GoldAccount }) {
   );
 }
 
-const periods: { id: GoldPeriod; title: string }[] = [
-  { id: 'week', title: '7天' }, { id: 'month', title: '1个月' },
-  { id: 'halfYear', title: '半年' }, { id: 'year', title: '1年' },
-];
-
 function GoldOverview({ account }: { account: GoldAccount }) {
-  const [period, setPeriod] = useState<GoldPeriod>('week');
-  const [page, setPage] = useState(0);
+  const [chosenMonths, setMonths] = useState(6);
   const [metric, setMetric] = useState<GoldMetric>('balance');
   const [selected, setSelected] = useState<string | null>(null);
   const [detail, setDetail] = useState(false);
   const today = beijingDay();
-  const calendar = period === 'halfYear' || period === 'year';
-  const points = useMemo(() => goldDays(account, period, today, page), [account, period, today, page]);
-  const earlier = useMemo(() => account.history.some(entry => entry.date < points[0].date), [account, points]);
+  const ranges = useMemo(() => goldRanges(account.history, today), [account.history, today]);
+  const months = Math.min(chosenMonths, ranges[ranges.length - 1]);
+  const points = useMemo(() => goldDays(account, months, today), [account, months, today]);
+  // Keep the entire calendar scrollable, but don't compress two weeks of actual
+  // prices into a sliver at the end of a mostly empty six-month chart.
+  const firstRecord = useMemo(() => points.findIndex(point => point.day), [points]);
   const longAmount = useMemo(() => points.some(({ day }) => day && (
     goldMoney(day.balance).length > 12 || goldMoney(day.profit).length > 11)), [points]);
   const last = points.length - 1;
@@ -97,16 +95,18 @@ function GoldOverview({ account }: { account: GoldAccount }) {
   const { day, date } = points[index];
   const sourceDay = date === today ? account.source_day : null;
   const select = (i: number) => setSelected(i === last ? null : points[i].date);
-  const jump = (n: number) => { setPage(n); setSelected(null); };
+  const chartStart = Math.min(index, firstRecord);
+  const chartPoints = useMemo(() => chartStart ? points.slice(chartStart) : points, [points, chartStart]);
   const open = useCallback((date: string) => { setSelected(date); setDetail(true); }, []);
-  return <><section className="gold-overview" data-calendar={calendar} aria-label="持仓走势">
+  return <><section className="gold-overview" aria-label="持仓走势">
     <div className="gold-date">
       <button type="button" aria-label="前一天" disabled={!index} onClick={() => select(index - 1)}>
         <ChevronLeft size={18} aria-hidden />
       </button>
       <button type="button" className="gold-date-detail" aria-haspopup="dialog" onClick={() => open(date)}>
         <time dateTime={date}>{date === today && '今天 · '}{formatDate(date, true)}</time>
-        {day?.return_pct != null && <GoldProfit value={day.return_pct} rate />}
+        {day?.return_pct != null ? <GoldProfit value={day.return_pct} rate estimate={!!day.estimate} />
+          : day && <span className="gold-pending">{goldRateStatus(day, today)}</span>}
       </button>
       <button type="button" aria-label="后一天" disabled={index === last} onClick={() => select(index + 1)}>
         <ChevronRight size={18} aria-hidden />
@@ -124,23 +124,27 @@ function GoldOverview({ account }: { account: GoldAccount }) {
       {day ? <><span>{day.grams} 克</span><span>{goldQuote(day.price, day.stale, sourceDay)}</span></>
         : <span>当天暂无持仓记录</span>}
     </div>
-    <GoldTrend points={points} metric={metric} index={index} select={select} />
-    <div className="gold-periods segmented" role="group" aria-label="走势时段">
-      {periods.map(({ id, title }) => (
-        <button type="button" key={id} className={period === id ? 'selected' : ''} aria-pressed={period === id}
-          onClick={() => { setPeriod(id); jump(0); }}>{title}</button>
+    <GoldTrend points={chartPoints} metric={metric} index={index - chartStart} select={i => select(i + chartStart)} />
+    {ranges.length > 1 && <div className="gold-periods segmented" role="group" aria-label="收益日历时段">
+      {ranges.map(count => (
+        <button type="button" key={count} className={months === count ? 'selected' : ''} aria-pressed={months === count}
+          onClick={event => {
+            if (selected && selected <= stepMonth(today, -count)) setSelected(null);
+            setMonths(count);
+            const button = event.currentTarget;
+            const row = button.parentElement!;
+            row.scrollLeft = button.offsetLeft - (row.clientWidth - button.offsetWidth) / 2;
+          }}>{goldRangeTitle(count)}</button>
       ))}
-    </div>
+    </div>}
   </section>
-    {!('trades' in account) && <p className="gold-unavailable">更新智账服务后可查看收益率和逐笔交易</p>}
-    {calendar ? <GoldCalendar points={points} index={index} today={today} select={select} open={open}
-      previous={earlier ? () => jump(page + 1) : undefined} next={page ? () => jump(page - 1) : undefined}
-      span={period === 'year' ? '年' : '半年'} />
-      : <GoldHistory history={goldHistory(points)} today={today} selected={date} open={open} />}
+    <GoldCalendar points={points} index={index} today={today} select={select} open={open}
+      rangeLabel={ranges.length === 1 ? '近半年' : undefined} />
     <Sheet open={detail} onClose={() => setDetail(false)} className="gold-detail-sheet"
       title={date === today ? '今日估值 · ' + formatDate(date) : formatDate(date, true)}
       headingAction={day && <HelpBubble label="当日收益率怎么算">
-        当日收益率是当日盈亏除以参考本金。参考本金包括日初市值和当天每笔增持的投入，减持前的盈亏也保留。缺少计价依据时显示「—」。
+        当日收益率是当日盈亏除以参考本金。参考本金包括日初市值和当天每笔增持的投入，减持前的盈亏也保留。
+        旧记录用已记盈亏和相邻市值估算，无法还原同日多次买卖。缺少依据时显示「—」。
       </HelpBubble>}>
       <GoldDayDetails day={day} sourceDay={sourceDay} />
     </Sheet>

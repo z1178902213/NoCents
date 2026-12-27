@@ -15,8 +15,8 @@ export function GoldTrend({ points, metric, index, select }: {
   const id = useId();
   const track = useRef<{ id: number; left: number; width: number; initial: number } | null>(null);
   const last = points.length - 1;
-  const dates = [points[0].date, points[Math.floor(last / 2)].date, points[last].date];
-  const crossYear = dates[0].slice(0, 4) !== dates[2].slice(0, 4);
+  const dates = [...new Set([points[0].date, points[Math.floor(last / 2)].date, points[last].date])];
+  const crossYear = points[0].date.slice(0, 4) !== points[last].date.slice(0, 4);
   const title = titles[metric];
   if (!plot) return (
     <div className="gold-no-trend" role="status">

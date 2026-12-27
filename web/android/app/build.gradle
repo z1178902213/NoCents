@@ -7,8 +7,8 @@ android {
         applicationId "cn.jianzhang.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 31
-        versionName "1.8.0"
+        versionCode 32
+        versionName "1.8.1"
         manifestPlaceholders = [appLabel: "@string/app_name", listenerLabel: "@string/payment_listener_label"]
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {

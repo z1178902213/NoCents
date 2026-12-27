@@ -1,7 +1,7 @@
 import { memo, useLayoutEffect, useMemo, useRef, type KeyboardEvent } from 'react';
-import { ChevronLeft, ChevronRight, MoveHorizontal } from 'lucide-react';
+import { MoveHorizontal } from 'lucide-react';
 import { formatDate } from '../utils/date';
-import { goldHeat, goldRate, type GoldPoint } from '../utils/goldTrend';
+import { goldHeat, goldRate, goldRateStatus, type GoldPoint } from '../utils/goldTrend';
 import { HelpBubble } from './HelpBubble';
 
 const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
@@ -9,14 +9,15 @@ const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
 function weeksIn(points: GoldPoint[]) {
   // Use civil weekdays even when the device is west of UTC.
   const offset = (new Date(points[0].date + 'T00:00:00Z').getUTCDay() + 6) % 7;
+  const acrossYears = points[0].date.slice(0, 4) !== points.at(-1)!.date.slice(0, 4);
   const weeks = [];
   for (let start = -offset; start < points.length; start += 7) {
     const days = points.slice(Math.max(start, 0), start + 7);
     const first = days.find(({ date }) => date.endsWith('-01'))
-      ?? (start <= 0 && Number(days[0].date.slice(8)) <= 16 ? days[0] : undefined);
-    const month = first && Number(first.date.slice(5, 7));
-    const year = month === 1 && points.length - start > 21 ? first?.date.slice(0, 4) + '年' : '';
-    weeks.push({ days, offset: Math.max(0, -start), label: month ? `${year}${month}月` : '' });
+      ?? (start <= 0 && Number(days[0].date.slice(8)) <= (acrossYears ? 7 : 16) ? days[0] : undefined);
+    // Keep the year in view even when January has scrolled off screen.
+    const label = !first ? '' : acrossYears ? first.date.slice(0, 7).replace('-', '/') : Number(first.date.slice(5, 7)) + '月';
+    weeks.push({ days, offset: Math.max(0, -start), label });
   }
   return weeks;
 }
@@ -32,35 +33,34 @@ const GoldWeek = memo(function GoldWeek({ week, selected, today, open }: {
     <span aria-hidden>{week.label}</span>
     {week.days.map(({ date, day }, i) => {
       const label = [formatDate(date, true), date === today && '今日估值',
-        !day ? '暂无持仓记录' : day.return_pct == null ? '暂无收益率' : goldRate(day.return_pct),
+        !day ? '暂无持仓记录' : day.return_pct == null ? goldRateStatus(day, today) :
+          (day.estimate ? '估算' : '') + goldRate(day.return_pct),
         day?.stale && day.price && '旧价', day?.trades?.length && '有交易'].filter(Boolean).join('，');
       return <button key={date} type="button" className="gold-cell" style={{ gridRow: i + week.offset + 2 }}
         tabIndex={date === selected ? 0 : -1} aria-current={date === selected ? 'date' : undefined}
         aria-label={label} title={label} aria-haspopup="dialog" onClick={() => open(date)}>
-        <span data-heat={goldHeat(day?.return_pct) ?? 'missing'} />
+        <span data-heat={goldHeat(day?.return_pct) ?? (day ? 'unknown' : 'missing')} />
       </button>;
     })}
   </div>;
 });
 
 function GoldLegend() {
-  return <div className="gold-legend" aria-label="绿色为亏损，红色为盈利，灰色为零，空框为无数据">
+  return <div className="gold-legend" aria-label="绿色为亏损，红色为盈利，灰色为零，斜线为缺收益率，空框为无记录">
     <span>−10%{[-6, -5, -4, -3, -2, -1].map(level => <i key={level} data-heat={level} />)}</span>
     <span><i data-heat="0" />0</span>
     <span>{[1, 2, 3, 4, 5, 6].map(level => <i key={level} data-heat={level} />)}+10%</span>
-    <span><i data-heat="missing" />无数据</span>
+    <span><i data-heat="unknown" />缺收益率</span>
   </div>;
 }
 
-export function GoldCalendar({ points, index, today, select, open, previous, next, span = '年' }: {
+export function GoldCalendar({ points, index, today, select, open, rangeLabel }: {
   points: GoldPoint[];
   index: number;
   today: string;
   select: (i: number) => void;
   open: (date: string) => void;
-  previous?: () => void;
-  next?: () => void;
-  span?: '年' | '半年';
+  rangeLabel?: string;
 }) {
   const weeks = useMemo(() => weeksIn(points), [points]);
   const viewport = useRef<HTMLDivElement>(null);
@@ -98,17 +98,13 @@ export function GoldCalendar({ points, index, today, select, open, previous, nex
   };
   return <section className="gold-calendar" aria-label="收益日历">
     <div className="gold-calendar-heading">
-      <h3>收益日历</h3>
+      <h3>收益日历{rangeLabel && <span> · {rangeLabel}</span>}</h3>
       <HelpBubble label="收益日历怎么看">
         每列是一周，左右滑动看更多日期。点格子查看当天盈亏和交易。
         红色表示盈利，绿色表示亏损。收益率按 0.5%、1%、2%、5%、10% 分档，达到 10% 后颜色不再加深。
-        灰色是零收益，空框表示缺少收益率或持仓记录。
+        灰色是零收益，斜线格有持仓记录但缺少收益率，空框没有持仓记录。带「≈」的是按历史盈亏估算的收益率。
       </HelpBubble>
       <span className="gold-swipe-hint"><MoveHorizontal aria-hidden size={16} />左右滑动</span>
-      {(previous || next) && <div className="gold-browse">
-        {previous && <button type="button" onClick={previous}><ChevronLeft aria-hidden size={15} />{span === '年' ? '上一年' : '前6个月'}</button>}
-        {next && <button type="button" onClick={next}>{span === '年' ? '下一年' : '后6个月'}<ChevronRight aria-hidden size={15} /></button>}
-      </div>}
     </div>
     <div className="gold-calendar-body">
       <div className="gold-weekdays" aria-hidden><span />{weekdays.map(day => <span key={day}>{day}</span>)}</div>

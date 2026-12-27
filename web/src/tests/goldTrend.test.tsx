@@ -2,9 +2,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { GoldTrend } from '../components/GoldTrend';
 import { GoldCalendar } from '../components/GoldCalendar';
-import { GoldDayDetails, GoldHistory } from '../components/GoldDay';
+import { GoldDayDetails } from '../components/GoldDay';
 import type { GoldAccount, GoldDay } from '../types';
-import { beijingDay, goldDays, goldHistory, goldPlot, goldRate, goldHeat } from '../utils/goldTrend';
+import { beijingDay, goldDays, goldRangeTitle, goldRanges, goldPlot, goldRate, goldHeat } from '../utils/goldTrend';
 
 function day(date: string, profit: string | null, balance: string | null, stale = false): GoldDay {
   return { date, grams: '2', price: '500', profit, balance, stale };
@@ -21,33 +21,63 @@ const account: GoldAccount = {
 };
 
 describe('黄金趋势', () => {
-  it('明细和曲线使用完全相同的时段，按新到旧显示今日估值和已有记录', () => {
-    const held = { ...account, history: [...account.history, day('2024-05-24','3','803'), day('2024-02-14','8','790')] };
-    const days = (period: Parameters<typeof goldDays>[1]) =>
-      goldHistory(goldDays(held, period, '2024-05-31')).map(row => row.date);
-    expect(days('week')).toEqual(['2024-05-31','2024-05-30','2024-05-28','2024-05-27','2024-05-25']);
-    expect(days('month')).toEqual([...days('week'), '2024-05-24']);
-    expect(days('halfYear')).toEqual([...days('month'), '2024-02-14']);
-    expect(days('year')).toEqual(days('halfYear'));
-    expect(goldHistory(goldDays(held, 'week', '2024-05-31'))[0].balance).toBe(account.balance);
-  });
-  it('以北京时间零点换日，时段含今天，按日历月处理闰年、月末和跨年', () => {
+  it('以北京时间零点换日，默认展示连续半年，月末和闰日不漂移', () => {
     expect(beijingDay(Date.parse('2024-05-30T15:59:59Z'))).toBe('2024-05-30');
     expect(beijingDay(Date.parse('2024-05-30T16:00Z'))).toBe('2024-05-31');
-    expect(goldDays(account, 'week', '2024-05-31')).toHaveLength(7);
-    expect(goldDays(account, 'month', '2024-03-31')[0].date).toBe('2024-03-01');
-    expect(goldDays(account, 'halfYear', '2024-05-31')[0].date).toBe('2023-12-01');
-    expect(goldDays(account, 'year', '2024-05-31')).toHaveLength(366);
+    expect(goldDays(account, undefined, '2024-05-31')[0].date).toBe('2023-12-01');
+    expect(goldDays(account, 6, '2024-08-31')[0].date).toBe('2024-03-01');
+    expect(goldDays(account, 12, '2024-05-31')).toHaveLength(366);
+    const longer = goldDays(account, 18, '2024-08-31');
+    expect(longer[0].date).toBe('2023-03-01');
+    expect(longer.slice(-184)).toEqual(goldDays(account, 6, '2024-08-31'));
   });
-  it('半年与一年按今天回推，翻到更早时段不漏日、不混入今日估值', () => {
-    const held = { ...account, history: [day('2023-02-28', '4.21', '711.08')] };
-    const previous = goldDays(held, 'year', '2024-02-29', 1);
-    expect(previous[0].date).toBe('2022-03-01');
-    expect(previous.at(-1)).toMatchObject({ date: '2023-02-28', day: { balance: '711.08' } });
-    expect(goldDays(held, 'year', '2024-02-29')[0].date).toBe('2023-03-01');
-    const half = goldDays(held, 'halfYear', '2024-08-31', 1);
-    expect(half[0].date).toBe('2023-09-01');
-    expect(half.at(-1)).toEqual({ date: '2024-02-29', day: undefined });
+  it('仅在有更早记录时逐级提供半年选项，包含分界日与没有历史的账户', () => {
+    const ranges = (date: string) => goldRanges([day(date, '0', '600')], '2024-08-31');
+    expect(goldRanges([], '2024-08-31')).toEqual([6]);
+    expect(ranges('2024-03-01')).toEqual([6]);
+    expect(ranges('2024-02-29')).toEqual([6,12]);
+    expect(ranges('2023-08-31')).toEqual([6,12,18]);
+    expect(ranges('2023-02-28')).toEqual([6,12,18,24]);
+    expect(ranges('2021-02-28')).toEqual([6,12,18,24,30,36,42,48]);
+    expect([6,12,18,24,30].map(goldRangeTitle)).toEqual(['半年','1年','1.5年','2年','2.5年']);
+  });
+  it('用旧账每日盈亏匹配前一天市值，首日从日末市值扣除已记盈亏估算，不改写原记录', () => {
+    const history = [day('2024-05-30','-20.00','990.00'), day('2024-05-29','10.00','1010.00')];
+    const snapshot = structuredClone(history);
+    const points = goldDays({ ...account, history }, 6, '2024-05-31').slice(-3);
+    expect(points[0].day).toMatchObject({ return_pct: '1.0000', return_base: '1000', estimate: 'implied' });
+    expect(points[1].day).toMatchObject({ return_pct: '-1.9802', return_base: '1010.00', estimate: 'opening' });
+    expect(history).toEqual(snapshot);
+    expect(renderToStaticMarkup(<GoldDayDetails day={points[0].day} />)).toContain('估算');
+  });
+  it('跨展示范围也读取前日，减持用日初本金，增持计入投入，净值变化不能充作盈亏', () => {
+    const history = [day('2023-11-30','0.00','10000.00'),
+      { ...day('2023-12-01','-150.00','4900.00'), grams: '1' },
+      { ...day('2023-12-02','20.00','5010.00'), grams: '1.2' },
+      { ...day('2023-12-03',null,'2500.00'), grams: '0.5' }];
+    const points = goldDays({ ...account, history }, 6, '2024-05-31');
+    expect(points[0].day).toMatchObject({ return_base: '10000.00', return_pct: '-1.5000' });
+    expect(points[1].day).toMatchObject({ return_base: '4990', return_pct: '0.4008' });
+    expect(points[2].day?.return_pct).toBeUndefined();
+  });
+  it('有精确值时直接使用。断档、持仓不符、缺盈亏或已启用逐笔记录的空值不冒充零收益', () => {
+    const history = [day('2024-05-21','0','100'),day('2024-05-23','1','101'),
+      day('2024-05-24','0.00','101.00'),day('2024-05-25','1','1000'),
+      { ...day('2024-05-26','2','1002'), trades_complete:true, return_pct:null },
+      day('2024-05-27',null,'1002',true), { ...day('2024-05-28','3','1005'), return_pct:'0.2989',return_base:'1003.71' },
+      { ...day('2024-05-29','1','1006'), trades_complete:false, trades:[{ time:'16:20',before_grams:'1',after_grams:'2',price:null,amount:null,stale:true,actual:false }] },
+      { ...day('2024-05-30','1','1007'), trades_complete:false,return_base:null,return_pct:null,trades:null }];
+    const pts = goldDays({ ...account, history, today_profit:null }, 6, '2024-05-31').slice(-11);
+    expect(pts.map(p=>p.day?.return_pct)).toEqual(['0.0000',undefined,undefined,'0.0000',undefined,null,undefined,'0.2989',undefined,'0.0994',undefined]);
+    expect(pts[7].day?.estimate).toBeUndefined();
+    expect(pts[10].day?.profit).toBeNull();
+  });
+  it('历史金额使用十进制除法，保留万分之一个百分点，零持仓和无效本金不算', () => {
+    const rate = (profit:string, balance:string, grams='2') => goldDays({ ...account, history:[{ ...day('2024-05-30',profit,balance), grams }] }, 6, '2024-05-31').at(-2)?.day?.return_pct;
+    expect(rate('0.01','20000.01')).toBe('0.0001');
+    expect(rate('-0.01','19999.99')).toBe('-0.0001');
+    expect(rate('0.00','0.00','0')).toBeUndefined();
+    expect(rate('1.00','0.25')).toBeUndefined();
   });
   it('今日估值保留收益率、参考本金和逐笔交易，历史缺依据时不按市值推算', () => {
     const performance = {
@@ -55,9 +85,9 @@ describe('黄金趋势', () => {
       trades: [{ time: '10:35', before_grams: '10', after_grams: '5', price: '990.00', amount: '4950.00', stale: false, actual: true }],
     };
     const held = { ...account, ...performance, balance: '4900.00', today_profit: '-150.00', grams: '5', price: '980.00' };
-    const entries = goldHistory(goldDays(held, 'week', '2024-05-31'));
+    const entries = goldDays(held, 6, '2024-05-31').slice(-2).map(p=>p.day!).reverse();
     expect(entries[0]).toMatchObject(performance);
-    expect(entries[1].return_pct).toBeUndefined();
+    expect(entries[1].estimate).toBeUndefined();
     expect(entries[1].trades).toBeUndefined();
   });
   it('收益率分档保留小幅变动，零和未知分开，只有颜色在正负 10% 封顶', () => {
@@ -67,7 +97,7 @@ describe('黄金趋势', () => {
       .map(goldRate)).toEqual(['—', '—', '0.00%', '-1.50%', '+0.0001%', '+12.34%', '-115.4567%']);
   });
   it('只使用已结算历史和今日快照，旧行情日期与市值日期分开，不用持仓差额补盈亏', () => {
-    const points = goldDays(account, 'week', '2024-05-31');
+    const points = goldDays(account, 6, '2024-05-31').slice(-7);
     expect(points.map(p => p.day?.profit)).toEqual(['0.00', undefined, null, '0', undefined, '-3.51', '7.24']);
     expect(points[6].day).toMatchObject({ date: '2024-05-31', stale: true, balance: '1500.00', grams: '3' });
     expect(points[5].day?.balance).toEqual('1000.00');
@@ -80,10 +110,10 @@ describe('黄金趋势', () => {
     expect(goldPlot(points, 'profit')!.count).toBe(4);
   });
   it('缺少数据时不补零，孤立日期只标点，零值和恒定市值可见', () => {
-    const empty = goldDays({ ...account, balance: null, history: [], today_profit: null }, 'week', '2024-05-31');
+    const empty = goldDays({ ...account, balance: null, history: [], today_profit: null }, 6, '2024-05-31').slice(-7);
     expect(goldPlot(empty, 'balance')).toBeNull();
     expect(goldPlot(empty, 'profit')).toBeNull();
-    const single = goldDays({ ...account, history: [], today_profit: '0' }, 'week', '2024-05-31');
+    const single = goldDays({ ...account, history: [], today_profit: '0' }, 6, '2024-05-31').slice(-7);
     expect(goldPlot(single, 'profit')).toMatchObject({ zero: 50, dots: [6], solid: '', stale: '', count: 1 });
     expect(goldPlot(single, 'balance')?.ticks).toEqual([{ value: '1500.00', y: 50 }]);
   });
@@ -109,7 +139,7 @@ describe('黄金趋势', () => {
     expect(profit.positions[0].y).toBeGreaterThan(profit.zero!);
   });
   it('提供所选日期、金额和旧价提示，空缺日不显示虚构读数', () => {
-    const points = goldDays(account, 'week', '2024-05-31');
+    const points = goldDays(account, 6, '2024-05-31').slice(-7);
     const render = (index: number) => renderToStaticMarkup(
       <GoldTrend points={points} index={index} metric="profit" select={() => {}} />,
     );
@@ -119,7 +149,7 @@ describe('黄金趋势', () => {
     expect(render(1)).not.toContain('NaN');
   });
   it('长时段每天可打开，读屏区分缺持仓日、缺收益率和旧价，只有所选日进入 Tab 顺序', () => {
-    const points = goldDays({ ...account, return_pct: '0.0000' }, 'year', '2024-05-31');
+    const points = goldDays({ ...account, return_pct: '0.0000' }, 12, '2024-05-31');
     const html = renderToStaticMarkup(<GoldCalendar points={points} index={365} today="2024-05-31"
       select={() => {}} open={() => {}} />);
     expect(html.match(/aria-haspopup="dialog"/g)).toHaveLength(366);
@@ -128,21 +158,32 @@ describe('黄金趋势', () => {
     expect(html).toContain('2024年5月30日，暂无收益率');
     expect(html).toContain('2024年5月29日，暂无持仓记录');
     expect(html).toContain('2024年2月29日');
+    expect(html).toContain('2023/12');
+    expect(html).toContain('2024/02');
   });
-  it('短明细每行可打开，列出真实收益率和盈亏，缺失值不显示为 0%', () => {
-    const points = goldDays({ ...account, return_pct: '11.5100' }, 'week', '2024-05-31');
-    const html = renderToStaticMarkup(<GoldHistory history={goldHistory(points)} today="2024-05-31"
-      selected="2024-05-31" open={() => {}} />);
-    expect(html.match(/aria-haspopup="dialog"/g)).toHaveLength(5);
-    expect(html).toContain('+11.51%');
-    expect(html).toContain('+¥7.24');
-    expect(html).not.toContain('0.00%');
+  it('没有有效盈亏的日期仍可打开，空框、待更新和估算有单独标识', () => {
+    const history = [day('2024-05-29', '5', '505'), day('2024-05-30', null, '505', true)];
+    const points = goldDays({ ...account, today_profit:null, history }, 6, '2024-05-31');
+    const html = renderToStaticMarkup(<GoldCalendar points={points} index={points.length - 1} today="2024-05-31" select={() => {}} open={() => {}} />);
+    expect(html).toContain('估算');
+    expect(html).toContain('待更新');
+    expect(html).toContain('data-heat="unknown"');
+    expect(html).toContain('data-heat="missing"');
+    expect(html).not.toContain('历史明细');
+  });
+  it('空仓或已有盈亏但缺少本金的今天不会误报行情等待中', () => {
+    for (const data of [{ grams: '0', today_profit: null }, { grams: '2', today_profit: '0.01' }]) {
+      const points = goldDays({ ...account, ...data, trades_complete:true, return_pct:null }, 6, '2024-05-31');
+      const html = renderToStaticMarkup(<GoldCalendar points={points} index={points.length - 1} today="2024-05-31"
+        select={() => {}} open={() => {}} />);
+      expect(html).toContain('今日估值，暂无收益率');
+    }
   });
   it('逐笔列出实际成交、旧参考价和缺价，旧数据欠缺不等同于无交易', () => {
     const record = { ...day('2024-05-31', '-150.00', '4900.00'), return_pct: '-1.5000', return_base: '10000.00' };
     const render = (data: GoldDay) => renderToStaticMarkup(<GoldDayDetails day={data} />);
     expect(render(record)).not.toContain('当日无交易');
-    expect(render({ ...record, trades: null, trades_complete: false })).toContain('交易记录缺失');
+    expect(render({ ...record, trades: null, trades_complete: false })).toContain('旧版未保存逐笔交易');
     expect(render({ ...record, trades: [], trades_complete: true })).toContain('当日无交易');
     const sale = { time: '10:35', before_grams: '10', after_grams: '5', price: '990.00', amount: '4950.00', stale: false, actual: true };
     const html = render({ ...record, trades_complete: false, trades: [sale,
