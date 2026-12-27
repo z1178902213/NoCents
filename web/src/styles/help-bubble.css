@@ -32,6 +32,9 @@
   overflow-wrap: anywhere;
 }
 .help-popover > div { max-height: 65vh; overflow-y: auto; overscroll-behavior: contain; }
+.help-peek { pointer-events: none; }
+.help-peek .help-popover { pointer-events: auto; padding: 10px 13px; }
+.help-peek .help-popover > div { max-height: min(198px, calc(50vh - 68px)); }
 .help-popover::after {
   content: "";
   width: 12px;
@@ -45,5 +48,12 @@
 }
 .help-popover[data-side=below]::after { top: -5px; }
 .help-popover[data-side=center]::after { display: none; }
+.help-popover:is([data-side=left], [data-side=right])::after {
+  top: var(--tip);
+  bottom: auto;
+  transform: translateY(-50%) rotate(45deg);
+}
+.help-popover[data-side=left]::after { left: auto; right: -5px; }
+.help-popover[data-side=right]::after { left: -5px; }
 .help-popover dl { display: grid; grid-template-columns: auto auto; gap: 3px 15px; margin: 10px 0 0; }
 .help-popover dd { margin: 0; text-align: right; }

@@ -48,7 +48,7 @@ describe('黄金趋势', () => {
     expect(points[0].day).toMatchObject({ return_pct: '1.0000', return_base: '1000', estimate: 'implied' });
     expect(points[1].day).toMatchObject({ return_pct: '-1.9802', return_base: '1010.00', estimate: 'opening' });
     expect(history).toEqual(snapshot);
-    expect(renderToStaticMarkup(<GoldDayDetails day={points[0].day} />)).toContain('估算');
+    expect(renderToStaticMarkup(<GoldDayDetails date={points[0].date} day={points[0].day} />)).toContain('估算');
   });
   it('跨展示范围也读取前日，减持用日初本金，增持计入投入，净值变化不能充作盈亏', () => {
     const history = [day('2023-11-30','0.00','10000.00'),
@@ -148,11 +148,15 @@ describe('黄金趋势', () => {
     expect(render(1)).toContain('role="slider"');
     expect(render(1)).not.toContain('NaN');
   });
-  it('长时段每天可打开，读屏区分缺持仓日、缺收益率和旧价，只有所选日进入 Tab 顺序', () => {
+  it('每天可打开小提示，读屏区分缺持仓日、缺收益率和旧价，只有所选日关联提示', () => {
     const points = goldDays({ ...account, return_pct: '0.0000' }, 12, '2024-05-31');
-    const html = renderToStaticMarkup(<GoldCalendar points={points} index={365} today="2024-05-31"
+    const html = renderToStaticMarkup(<GoldCalendar points={points} index={365} today="2024-05-31" tipId="day-tip"
       select={() => {}} open={() => {}} />);
-    expect(html.match(/aria-haspopup="dialog"/g)).toHaveLength(366);
+    expect(html.match(/class="gold-cell"/g)).toHaveLength(366);
+    expect(html).not.toContain('aria-haspopup="dialog"');
+    expect(html.match(/aria-describedby="day-tip"/g)).toHaveLength(1);
+    expect(html.match(/aria-expanded="true"/g)).toHaveLength(1);
+    expect(html).not.toContain('title="2024年');
     expect(html.match(/tabindex="0"/gi)).toHaveLength(1);
     expect(html).toContain('2024年5月31日，今日估值，0.00%，旧价');
     expect(html).toContain('2024年5月30日，暂无收益率');
@@ -170,6 +174,7 @@ describe('黄金趋势', () => {
     expect(html).toContain('data-heat="unknown"');
     expect(html).toContain('data-heat="missing"');
     expect(html).not.toContain('历史明细');
+    expect(html).not.toContain('aria-describedby=');
   });
   it('空仓或已有盈亏但缺少本金的今天不会误报行情等待中', () => {
     for (const data of [{ grams: '0', today_profit: null }, { grams: '2', today_profit: '0.01' }]) {
@@ -179,9 +184,22 @@ describe('黄金趋势', () => {
       expect(html).toContain('今日估值，暂无收益率');
     }
   });
+  it('收益小提示显示所点日期和估算依据，空白格只有日期与缺失提示', () => {
+    const record = { ...day('2024-05-30', '1', '101'), return_pct: '1.00', return_base: '100' };
+    const html = renderToStaticMarkup(<GoldDayDetails date={record.date} day={{...record, estimate:'opening'}} />);
+    expect(html).toContain('2024年5月30日');
+    expect(html).toContain('≈');
+    expect(html).toContain('前日市值');
+    expect(html).toContain('+¥1.00');
+    expect(html).not.toContain('role="dialog"');
+    const blank = renderToStaticMarkup(<GoldDayDetails date="2024-05-29" />);
+    expect(blank).toContain('2024年5月29日');
+    expect(blank).toContain('当天暂无持仓记录');
+    expect(blank).not.toContain('当日盈亏');
+  });
   it('逐笔列出实际成交、旧参考价和缺价，旧数据欠缺不等同于无交易', () => {
     const record = { ...day('2024-05-31', '-150.00', '4900.00'), return_pct: '-1.5000', return_base: '10000.00' };
-    const render = (data: GoldDay) => renderToStaticMarkup(<GoldDayDetails day={data} />);
+    const render = (data: GoldDay) => renderToStaticMarkup(<GoldDayDetails date={data.date} day={data} />);
     expect(render(record)).not.toContain('当日无交易');
     expect(render({ ...record, trades: null, trades_complete: false })).toContain('旧版未保存逐笔交易');
     expect(render({ ...record, trades: [], trades_complete: true })).toContain('当日无交易');

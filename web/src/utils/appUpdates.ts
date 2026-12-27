@@ -1,7 +1,7 @@
 export const releaseRepository = 'z1178902213/NoCents';
 export const releaseUrl = 'https://github.com/' + releaseRepository + '/releases';
 export const latestReleaseUrl = 'https://api.github.com/repos/' + releaseRepository + '/releases/latest';
-export const webBuild = { version: '1.8.1', build: '32', id: 'web' };
+export const webBuild = { version: '1.8.2', build: '33', id: 'web' };
 export interface AppBuild { id: string; version: string; build: string }
 export interface ReleaseAsset { name: string; digest: string; size: number }
 export interface AppRelease { version: string; body: string; asset: ReleaseAsset | null }

@@ -1,5 +1,5 @@
-import { HelpBubble } from './HelpBubble';
-import { useCallback, useMemo, useState } from 'react';
+import { HelpBubble, TipBubble } from './HelpBubble';
+import { useCallback, useId, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { GoldAccount } from '../types';
 import { beijingDay, goldDays, goldMoney, goldQuote, goldRanges, goldRangeTitle, goldRateStatus, type GoldMetric } from '../utils/goldTrend';
@@ -79,7 +79,9 @@ function GoldOverview({ account }: { account: GoldAccount }) {
   const [chosenMonths, setMonths] = useState(6);
   const [metric, setMetric] = useState<GoldMetric>('balance');
   const [selected, setSelected] = useState<string | null>(null);
-  const [detail, setDetail] = useState(false);
+  const tipId = useId();
+  const [tip, setTip] = useState<{ anchor: HTMLButtonElement; header: boolean } | null>(null);
+  const dismiss = useCallback(() => setTip(null), []);
   const today = beijingDay();
   const ranges = useMemo(() => goldRanges(account.history, today), [account.history, today]);
   const months = Math.min(chosenMonths, ranges[ranges.length - 1]);
@@ -94,16 +96,23 @@ function GoldOverview({ account }: { account: GoldAccount }) {
   const index = match < 0 ? last : match;
   const { day, date } = points[index];
   const sourceDay = date === today ? account.source_day : null;
-  const select = (i: number) => setSelected(i === last ? null : points[i].date);
+  const select = (i: number) => {
+    dismiss();
+    setSelected(i === last ? null : points[i].date);
+  };
   const chartStart = Math.min(index, firstRecord);
   const chartPoints = useMemo(() => chartStart ? points.slice(chartStart) : points, [points, chartStart]);
-  const open = useCallback((date: string) => { setSelected(date); setDetail(true); }, []);
+  const open = useCallback((date: string, anchor: HTMLButtonElement, header = false) => {
+    setSelected(date);
+    setTip(current => current?.anchor === anchor ? null : { anchor, header });
+  }, []);
   return <><section className="gold-overview" aria-label="持仓走势">
     <div className="gold-date">
       <button type="button" aria-label="前一天" disabled={!index} onClick={() => select(index - 1)}>
         <ChevronLeft size={18} aria-hidden />
       </button>
-      <button type="button" className="gold-date-detail" aria-haspopup="dialog" onClick={() => open(date)}>
+      <button type="button" className="gold-date-detail" aria-expanded={!!tip?.header}
+        aria-describedby={tip?.header ? tipId : undefined} onClick={event => open(date, event.currentTarget, true)}>
         <time dateTime={date}>{date === today && '今天 · '}{formatDate(date, true)}</time>
         {day?.return_pct != null ? <GoldProfit value={day.return_pct} rate estimate={!!day.estimate} />
           : day && <span className="gold-pending">{goldRateStatus(day, today)}</span>}
@@ -139,15 +148,11 @@ function GoldOverview({ account }: { account: GoldAccount }) {
     </div>}
   </section>
     <GoldCalendar points={points} index={index} today={today} select={select} open={open}
+      tipId={tip && !tip.header ? tipId : undefined}
       rangeLabel={ranges.length === 1 ? '近半年' : undefined} />
-    <Sheet open={detail} onClose={() => setDetail(false)} className="gold-detail-sheet"
-      title={date === today ? '今日估值 · ' + formatDate(date) : formatDate(date, true)}
-      headingAction={day && <HelpBubble label="当日收益率怎么算">
-        当日收益率是当日盈亏除以参考本金。参考本金包括日初市值和当天每笔增持的投入，减持前的盈亏也保留。
-        旧记录用已记盈亏和相邻市值估算，无法还原同日多次买卖。缺少依据时显示「—」。
-      </HelpBubble>}>
-      <GoldDayDetails day={day} sourceDay={sourceDay} />
-    </Sheet>
+    {tip && <TipBubble key={date} anchor={tip.anchor} id={tipId} peek onDismiss={dismiss}>
+      <GoldDayDetails date={date} today={date === today} day={day} />
+    </TipBubble>}
   </>;
 }
 
@@ -166,7 +171,9 @@ export function GoldCard({ account, onEdit }: { account: GoldAccount; onEdit: ()
       <Sheet open={open} onClose={() => setOpen(false)} title={account.name} className="gold-sheet"
         headingAction={<HelpBubble label="黄金盈亏怎么算">
           按上金所 Au99.99 延时报价估值，休市时沿用最近收盘价。北京时间零点结算前一天。
-          每次增减持前后按当时持仓分段计算盈亏，买卖本金不计入盈亏或日常收支。点日期查看交易。
+          每次增减持前后按当时持仓分段计算盈亏，买卖本金不计入盈亏或日常收支。
+          当日收益率为当日盈亏除以参考本金。本金包含日初市值和当天每笔增持的投入，减持前的盈亏也保留。
+          旧记录按前日市值或当日市值减去已记盈亏估算本金，无法还原同日多次买卖。
           {account.fetched_at && <div>采集于 {account.fetched_at.slice(0, 16).replace('T', ' ')}（北京时间）</div>}
         </HelpBubble>}
         footer={<Button size="large" onClick={() => { setOpen(false); onEdit(); }}>编辑黄金账户</Button>}>

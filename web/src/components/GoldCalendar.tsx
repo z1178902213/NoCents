@@ -22,12 +22,15 @@ function weeksIn(points: GoldPoint[]) {
   return weeks;
 }
 
+type OpenDay = (date: string, anchor: HTMLButtonElement) => void;
+
 // Moving the chart cursor only redraws the previous and current week.
-const GoldWeek = memo(function GoldWeek({ week, selected, today, open }: {
+const GoldWeek = memo(function GoldWeek({ week, selected, today, open, tipId }: {
   week: ReturnType<typeof weeksIn>[number];
   selected?: string;
   today: string;
-  open: (date: string) => void;
+  open: OpenDay;
+  tipId?: string;
 }) {
   return <div className="gold-week">
     <span aria-hidden>{week.label}</span>
@@ -38,7 +41,8 @@ const GoldWeek = memo(function GoldWeek({ week, selected, today, open }: {
         day?.stale && day.price && '旧价', day?.trades?.length && '有交易'].filter(Boolean).join('，');
       return <button key={date} type="button" className="gold-cell" style={{ gridRow: i + week.offset + 2 }}
         tabIndex={date === selected ? 0 : -1} aria-current={date === selected ? 'date' : undefined}
-        aria-label={label} title={label} aria-haspopup="dialog" onClick={() => open(date)}>
+        aria-label={label} aria-expanded={!!tipId && date === selected}
+        aria-describedby={date === selected ? tipId : undefined} onClick={event => open(date, event.currentTarget)}>
         <span data-heat={goldHeat(day?.return_pct) ?? (day ? 'unknown' : 'missing')} />
       </button>;
     })}
@@ -54,12 +58,13 @@ function GoldLegend() {
   </div>;
 }
 
-export function GoldCalendar({ points, index, today, select, open, rangeLabel }: {
+export function GoldCalendar({ points, index, today, select, open, rangeLabel, tipId }: {
   points: GoldPoint[];
   index: number;
   today: string;
   select: (i: number) => void;
-  open: (date: string) => void;
+  open: OpenDay;
+  tipId?: string;
   rangeLabel?: string;
 }) {
   const weeks = useMemo(() => weeksIn(points), [points]);
@@ -100,7 +105,7 @@ export function GoldCalendar({ points, index, today, select, open, rangeLabel }:
     <div className="gold-calendar-heading">
       <h3>收益日历{rangeLabel && <span> · {rangeLabel}</span>}</h3>
       <HelpBubble label="收益日历怎么看">
-        每列是一周，左右滑动看更多日期。点格子查看当天盈亏和交易。
+        每列是一周，左右滑动看更多日期。点格子查看当天盈亏和交易，再点一下收起。
         红色表示盈利，绿色表示亏损。收益率按 0.5%、1%、2%、5%、10% 分档，达到 10% 后颜色不再加深。
         灰色是零收益，斜线格有持仓记录但缺少收益率，空框没有持仓记录。带「≈」的是按历史盈亏估算的收益率。
       </HelpBubble>
@@ -109,8 +114,11 @@ export function GoldCalendar({ points, index, today, select, open, rangeLabel }:
     <div className="gold-calendar-body">
       <div className="gold-weekdays" aria-hidden><span />{weekdays.map(day => <span key={day}>{day}</span>)}</div>
       <div ref={viewport} className="gold-weeks" onKeyDown={step}>
-        {weeks.map(week => <GoldWeek key={week.days[0].date} week={week} today={today} open={open}
-          selected={week.days[0].date <= selected && selected <= week.days.at(-1)!.date ? selected : undefined} />)}
+        {weeks.map(week => {
+          const active = week.days[0].date <= selected && selected <= week.days.at(-1)!.date;
+          return <GoldWeek key={week.days[0].date} week={week} today={today} open={open}
+            selected={active ? selected : undefined} tipId={active ? tipId : undefined} />;
+        })}
       </div>
     </div>
     <GoldLegend />
