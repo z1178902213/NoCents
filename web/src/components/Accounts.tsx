@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useApp } from '../AppContext';
 import type { Account, AccountType, GoldAccount } from '../types';
 import { compareAmounts, formatMoney, numericAmount } from '../utils/money';
@@ -7,7 +7,8 @@ import { cardNameInput, isCardType, splitCardName } from '../utils/cardName';
 import { AccountIconPicker } from './AccountIconPicker';
 import { CardTailField } from './CardTailField';
 import { ChoiceField } from './ChoiceField';
-import { GoldFields, validGoldGrams } from './GoldAccount';
+import { GoldFields } from './GoldAccount';
+import { goldChange } from '../utils/goldTrade';
 import { Button, Field, Sheet } from './ui';
 
 type EditorType = AccountType | 'gold';
@@ -46,7 +47,7 @@ export function AccountEditor({ editing, onClose, onDeleted = onClose }: {
   onClose: () => void;
   onDeleted?: () => void;
 }) {
-  const { book, accounts, api, refreshBook, notify } = useApp();
+  const { book, accounts, gold: holdings, api, refreshBook, notify } = useApp();
   const card = editing && 'opening_balance' in editing ? editing : undefined;
   const gold = editing && 'grams' in editing ? editing : undefined;
   const cardName = card && splitCardName(card.name, card.type);
@@ -59,18 +60,30 @@ export function AccountEditor({ editing, onClose, onDeleted = onClose }: {
     credit_limit: card?.credit_limit ?? '',
   });
   const [grams, setGrams] = useState(gold?.grams ?? '');
+  const [tradePrice, setTradePrice] = useState('');
+  const [tradeSupport, setTradeSupport] = useState<boolean>();
   const [tail, setTail] = useState(cardName?.tail ?? '');
   const [used, setUsed] = useState(card?.balance.replace(/^[+-]/, '') ?? '');
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const isGold = form.type === 'gold';
+  const reference = gold ?? holdings[0];
+  const canRecordTrades = reference ? 'trades' in reference : tradeSupport;
+  useEffect(() => {
+    if (!isGold || reference || !api.supportsGoldTrades) return;
+    let current = true;
+    void api.supportsGoldTrades().then(supported => { if (current) setTradeSupport(supported); });
+    return () => { current = false; };
+  }, [isGold, reference, api]);
+  const change = goldChange(grams, canRecordTrades ? tradePrice : '', gold?.grams);
   const surplus = card && compareAmounts(card.balance, '0') > 0;
   const currencies = [...new Set(['CNY', form.currency, book?.currency, ...accounts.map(account => account.currency)].filter((unit): unit is string => Boolean(unit)))];
   const validOpening = form.type === 'credit' ? !used || /^\+?(?:\d+(?:\.\d*)?|\.\d+)$/.test(used)
     : !form.opening_balance || /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(form.opening_balance);
   const validLimit = form.type !== 'credit' || !form.credit_limit || /^\+?(?:\d+(?:\.\d*)?|\.\d+)$/.test(form.credit_limit);
   const title = cardNameInput(form.name, form.type, tail, editing?.name);
-  const canSave = isGold ? validGoldGrams(grams) && form.name.trim().length <= 100 : Boolean(title.name) && !title.error && validOpening && validLimit;
+  const canSave = isGold ? change.validGrams && change.validPrice && form.name.trim().length <= 100
+    : Boolean(title.name) && !title.error && validOpening && validLimit;
   const figures = form.type === 'credit' && validLimit && validOpening
     ? creditFigures(form.credit_limit, used, card) : null;
   const save = async () => {
@@ -79,7 +92,7 @@ export function AccountEditor({ editing, onClose, onDeleted = onClose }: {
     try {
       if (form.type === 'gold') {
         if (!api.saveGold) throw new Error('连接智账服务后可添加黄金账户');
-        await api.saveGold(book.id, { name: form.name.trim() || '黄金', icon: form.icon, grams }, editing?.id);
+        await api.saveGold(book.id, { name: form.name.trim() || '黄金', icon: form.icon, ...change.data }, editing?.id);
       } else {
         const limit = form.type === 'credit' ? form.credit_limit : editing && 'credit_limit' in editing ? editing.credit_limit : '';
         const payload = {
@@ -134,7 +147,8 @@ export function AccountEditor({ editing, onClose, onDeleted = onClose }: {
                 .map(({ id, name }) => ({ value: id, label: name, icon: id }))} />
           </Field>}
           {isCardType(form.type) && <CardTailField value={tail} onChange={setTail} error={title.error} />}
-          {isGold ? <GoldFields grams={grams} onChange={setGrams} /> : <>
+          {isGold ? <GoldFields grams={grams} onChange={setGrams} change={change} reference={reference}
+            canRecordTrades={canRecordTrades} price={tradePrice} onPrice={setTradePrice} /> : <>
             {currencies.length > 1 && <Field label="币种">
               <ChoiceField label="币种" value={form.currency} onChange={currency => setForm({ ...form, currency })}
                 options={currencies.map(unit => ({ value: unit, label: unit === 'CNY' ? '人民币' : unit }))} />
@@ -155,7 +169,7 @@ export function AccountEditor({ editing, onClose, onDeleted = onClose }: {
       </Sheet>
       <Sheet open={confirmDelete} dismissDisabled={busy} onClose={() => setConfirmDelete(false)} title="删除账户？" footer={<Button size="large" variant="danger" loading={busy} onClick={remove}>删除账户</Button>}>
         <p className="confirm-copy">{editing && 'grams' in editing
-          ? `删除“${editing.name}”及全部每日盈亏？`
+          ? `删除“${editing.name}”及全部交易和每日盈亏？`
           : `确认删除“${editing?.name}”？`}</p>
         <Button variant="ghost" disabled={busy} onClick={() => setConfirmDelete(false)}>取消</Button>
       </Sheet>

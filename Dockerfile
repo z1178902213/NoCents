@@ -32,6 +32,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 DATA_DIR=/data WEB_DIST=/app/we
 COPY server/ /app/server/
 COPY runtime/ /app/runtime/
 COPY --from=frontend /build/web/dist /app/web_dist
+# A restricted build context can carry owner-only permissions into the image.
+# Only change the application files. The supervisor manages the mounted data.
+RUN chmod -R u=rwX,go=rX /app/server /app/web_dist
+USER 1000:1000
+RUN /opt/jianzhang-python/bin/python3 -c "from server.main import app; from pathlib import Path; Path('/app/web_dist/index.html').read_bytes()"
+USER root
 EXPOSE 8080
 VOLUME ["/data", "/config"]
 HEALTHCHECK --interval=30s --timeout=8s --start-period=30s CMD ["/opt/jianzhang-python/bin/python3", "/app/runtime/healthcheck.py"]

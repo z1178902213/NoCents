@@ -1,6 +1,7 @@
 import { AchievementCard } from '../components/AchievementCard';
 import { BellDot } from 'lucide-react';
 import { supportsPayments } from '../api/payments';
+import { useUpdates, updateLabel } from '../api/updates';
 import { ChoiceSheet } from '../components/ChoiceField';
 import { useEffect, useId, useState, useSyncExternalStore } from 'react';
 import { clearVisionTest, lastVisionTest, subscribeVisionTest } from '../utils/serviceChecks';
@@ -81,6 +82,7 @@ function ImageCacheRow({ active }: { active: boolean }) {
 
 export function SettingsScreen({ active = true }: { active?: boolean }) {
   const [sizeOpen, setSizeOpen] = useState(false);
+  const update = useUpdates();
   const { book, connection, preferences, updatePreferences, exitDemo, navigate } = useApp();
   const vision = useSyncExternalStore(subscribeVisionTest, lastVisionTest);
   const budget = book && isPositiveAmount(book.budget) ? formatMoney(book.budget, book.currency) : '未设置';
@@ -123,7 +125,7 @@ export function SettingsScreen({ active = true }: { active?: boolean }) {
             if (option) updatePreferences({ displaySize: option.size });
           }} />}
         <SettingsRow icon={Palette} title="主题与外观" value={appearances.find(item => item.id === preferences.appearance)?.name} onClick={() => navigate('theme')} />
-        <SettingsRow icon={Info} title="关于智账" onClick={() => navigate('about')} />
+        <SettingsRow icon={Info} title="关于智账" value={updateLabel(update)} onClick={() => navigate('about')} />
       </section>
     </main>
   );

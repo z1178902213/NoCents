@@ -1,55 +1,70 @@
 import { HelpBubble } from './HelpBubble';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import type { GoldAccount, GoldDay } from '../types';
-import { compareAmounts, formatMoney } from '../utils/money';
-import { beijingDay, goldDays, goldHistory, type GoldMetric, type GoldPeriod } from '../utils/goldTrend';
+import type { GoldAccount } from '../types';
+import { beijingDay, goldDays, goldHistory, goldMoney, goldQuote, type GoldMetric, type GoldPeriod } from '../utils/goldTrend';
 import { formatDate } from '../utils/date';
+import { goldTradeAmount, type goldChange } from '../utils/goldTrade';
 import { AccountIcon } from './AccountIcon';
 import { GoldTrend } from './GoldTrend';
+import { GoldCalendar } from './GoldCalendar';
+import { GoldDayDetails, GoldHistory, GoldProfit } from './GoldDay';
 import { Button, Field, Sheet } from './ui';
 import '../styles/gold-account.css';
 
-export function validGoldGrams(grams: string) {
-  return /^\d{1,8}(?:\.\d{0,4})?$/.test(grams);
-}
-
-export function GoldFields({ grams, onChange }: { grams: string; onChange: (value: string) => void }) {
-  const invalid = grams !== '' && !validGoldGrams(grams);
-  return (
+export function GoldFields({ grams, onChange, change, reference, canRecordTrades, price, onPrice }: {
+  grams: string;
+  onChange: (value: string) => void;
+  change: ReturnType<typeof goldChange>;
+  reference?: GoldAccount;
+  canRecordTrades?: boolean;
+  price: string;
+  onPrice: (value: string) => void;
+}) {
+  const { validGrams, validPrice, delta, data } = change;
+  const invalid = grams !== '' && !validGrams;
+  const actual = data.trade_price;
+  const amount = validPrice ? goldTradeAmount(delta, actual ?? reference?.price ?? null) : null;
+  return <>
     <Field label="持有克数"
       error={invalid ? '请输入非负克数，整数最多 8 位，小数最多 4 位' : undefined}>
       <input inputMode="decimal" value={grams} placeholder="0.0000" aria-invalid={invalid}
         onChange={event => onChange(event.target.value)} />
     </Field>
-  );
-}
-
-function money(value: string | null) {
-  return value == null ? '—' : formatMoney(value);
-}
-
-function quote(price: string | null, stale: boolean, day?: string | null) {
-  return price == null ? '暂无报价' : `${money(price)}/克${stale ? ' · 旧价' + (day ? ' ' + day.slice(5) : '') : ''}`;
-}
-
-function Profit({ value }: { value: string | null }) {
-  const direction = value == null ? 0 : compareAmounts(value, '0');
-  const tone = direction > 0 ? 'gold-gain' : direction < 0 ? 'gold-loss' : '';
-  return <strong className={tone}>{value == null ? '—' : formatMoney(value, 'CNY', { sign: direction > 0 })}</strong>;
+    {canRecordTrades && delta !== '0' ? <>
+      <Field label="实际成交单价（元/克，选填）" error={validPrice ? undefined : '请填正数，整数最多 8 位，小数最多 2 位'}>
+        <input className="gold-execution-price" inputMode="decimal" value={price} aria-invalid={!validPrice}
+          onChange={event => onPrice(event.target.value)}
+          placeholder={reference?.price ? '参考价 ' + goldQuote(reference.price, reference.stale) : '留空使用参考价'} />
+      </Field>
+      <div className="gold-trade-preview">
+        <span className="help-label">
+          {delta.startsWith('-') ? `减持 ${delta.slice(1)} 克` : `增持 ${delta} 克`}
+          <HelpBubble label="成交价怎么填">
+            保存后自动记录这笔持仓变动。实际成交价只用于本次买卖，留空则按保存时的参考价记录。
+            增持时若参考价缺失或过旧，新增克数从下次有效报价开始计算收益。
+          </HelpBubble>
+        </span>
+        <output>{actual ? '成交金额' : '参考金额'} <strong>{goldMoney(amount)}</strong></output>
+      </div>
+    </> : <p className="gold-edit-note">
+      {canRecordTrades === false ? '更新智账服务后可记录成交价和逐笔交易' :
+        canRecordTrades ? '修改持有克数会自动记录一笔交易' : null}
+    </p>}
+  </>;
 }
 
 function GoldSummary({ account }: { account: GoldAccount }) {
   const { balance, price, grams, fetched_at, source_day, stale, today_profit } = account;
   // The server sends Beijing local time with a +08:00 offset, independent of the phone's time zone.
   const stamp = fetched_at?.slice(0, 16).replace('T', ' ');
-  const unitPrice = quote(price, stale, source_day);
+  const unitPrice = goldQuote(price, stale, source_day);
   const priceLabel = [unitPrice, '上金所 Au99.99', source_day, stamp && `北京时间 ${stamp} 采集`].filter(Boolean).join('，');
   return (
     <span className="asset-account-surface gold-summary">
       <span className="gold-figures">
-        <span>持仓市值<strong>{money(balance)}</strong></span>
-        <span>今日盈亏<Profit value={today_profit} /></span>
+        <span>持仓市值<strong>{goldMoney(balance)}</strong></span>
+        <span>今日盈亏<GoldProfit value={today_profit} /></span>
       </span>
       <span className="gold-quote">
         <span>{grams} 克</span>
@@ -66,71 +81,70 @@ const periods: { id: GoldPeriod; title: string }[] = [
 
 function GoldOverview({ account }: { account: GoldAccount }) {
   const [period, setPeriod] = useState<GoldPeriod>('week');
+  const [page, setPage] = useState(0);
   const [metric, setMetric] = useState<GoldMetric>('balance');
   const [selected, setSelected] = useState<string | null>(null);
+  const [detail, setDetail] = useState(false);
   const today = beijingDay();
-  const points = useMemo(() => goldDays(account, period, today), [account, period, today]);
-  const history = useMemo(() => goldHistory(points), [points]);
+  const calendar = period === 'halfYear' || period === 'year';
+  const points = useMemo(() => goldDays(account, period, today, page), [account, period, today, page]);
+  const earlier = useMemo(() => account.history.some(entry => entry.date < points[0].date), [account, points]);
   const longAmount = useMemo(() => points.some(({ day }) => day && (
-    money(day.balance).length > 12 || money(day.profit).length > 11)), [points]);
+    goldMoney(day.balance).length > 12 || goldMoney(day.profit).length > 11)), [points]);
   const last = points.length - 1;
   const match = selected ? points.findIndex(point => point.date === selected) : -1;
   const index = match < 0 ? last : match;
   const { day, date } = points[index];
+  const sourceDay = date === today ? account.source_day : null;
   const select = (i: number) => setSelected(i === last ? null : points[i].date);
-  return <><section className="gold-overview" aria-label="持仓走势">
+  const jump = (n: number) => { setPage(n); setSelected(null); };
+  const open = useCallback((date: string) => { setSelected(date); setDetail(true); }, []);
+  return <><section className="gold-overview" data-calendar={calendar} aria-label="持仓走势">
     <div className="gold-date">
       <button type="button" aria-label="前一天" disabled={!index} onClick={() => select(index - 1)}>
         <ChevronLeft size={18} aria-hidden />
       </button>
-      <time dateTime={date}>{index === last && '今天 · '}{formatDate(date, true)}</time>
+      <button type="button" className="gold-date-detail" aria-haspopup="dialog" onClick={() => open(date)}>
+        <time dateTime={date}>{date === today && '今天 · '}{formatDate(date, true)}</time>
+        {day?.return_pct != null && <GoldProfit value={day.return_pct} rate />}
+      </button>
       <button type="button" aria-label="后一天" disabled={index === last} onClick={() => select(index + 1)}>
         <ChevronRight size={18} aria-hidden />
       </button>
     </div>
     <div className="gold-metrics" data-long={longAmount} role="group" aria-label="走势指标">
       <button type="button" aria-pressed={metric === 'balance'} onClick={() => setMetric('balance')}>
-        总市值<strong>{money(day?.balance ?? null)}</strong>
+        总市值<strong>{goldMoney(day?.balance)}</strong>
       </button>
       <button type="button" aria-pressed={metric === 'profit'} onClick={() => setMetric('profit')}>
-        每日盈亏<Profit value={day?.profit ?? null} />
+        每日盈亏<GoldProfit value={day?.profit} />
       </button>
     </div>
     <div className="gold-quote">
-      {day ? <><span>{day.grams} 克</span><span>{quote(day.price, day.stale, date === today ? account.source_day : null)}</span></>
+      {day ? <><span>{day.grams} 克</span><span>{goldQuote(day.price, day.stale, sourceDay)}</span></>
         : <span>当天暂无持仓记录</span>}
     </div>
     <GoldTrend points={points} metric={metric} index={index} select={select} />
     <div className="gold-periods segmented" role="group" aria-label="走势时段">
       {periods.map(({ id, title }) => (
         <button type="button" key={id} className={period === id ? 'selected' : ''} aria-pressed={period === id}
-          onClick={() => { setPeriod(id); setSelected(null); }}>{title}</button>
+          onClick={() => { setPeriod(id); jump(0); }}>{title}</button>
       ))}
     </div>
   </section>
-    <GoldHistory key={period} history={history} today={today} short={period === 'week' || period === 'month'} />
+    {!('trades' in account) && <p className="gold-unavailable">更新智账服务后可查看收益率和逐笔交易</p>}
+    {calendar ? <GoldCalendar points={points} index={index} today={today} select={select} open={open}
+      previous={earlier ? () => jump(page + 1) : undefined} next={page ? () => jump(page - 1) : undefined}
+      span={period === 'year' ? '年' : '半年'} />
+      : <GoldHistory history={goldHistory(points)} today={today} selected={date} open={open} />}
+    <Sheet open={detail} onClose={() => setDetail(false)} className="gold-detail-sheet"
+      title={date === today ? '今日估值 · ' + formatDate(date) : formatDate(date, true)}
+      headingAction={day && <HelpBubble label="当日收益率怎么算">
+        当日收益率是当日盈亏除以参考本金。参考本金包括日初市值和当天每笔增持的投入，减持前的盈亏也保留。缺少计价依据时显示「—」。
+      </HelpBubble>}>
+      <GoldDayDetails day={day} sourceDay={sourceDay} />
+    </Sheet>
   </>;
-}
-
-function GoldHistory({ history, today, short }: { history: GoldDay[]; today: string; short: boolean }) {
-  const [limit, setLimit] = useState(30);
-  const visible = short ? history : history.slice(0, limit);
-  if (!history.length) return null;
-  return (
-    <section className="gold-history">
-      <h3>历史明细</h3>
-      {visible.map(day => (
-        <div key={day.date} className="gold-day">
-          <div><time dateTime={day.date}>{day.date === today ? '今日估值' : day.date}</time><Profit value={day.profit} /></div>
-          <div>
-            <span>{day.grams} 克 · {quote(day.price, day.stale)}</span>
-            <span>市值 {money(day.balance)}</span>
-          </div>
-        </div>
-      ))}
-      {history.length > visible.length && <Button variant="ghost" onClick={() => setLimit(limit + 30)}>查看更多</Button>}
-    </section>
-  );
 }
 
 export function GoldCard({ account, onEdit }: { account: GoldAccount; onEdit: () => void }) {
@@ -147,7 +161,8 @@ export function GoldCard({ account, onEdit }: { account: GoldAccount; onEdit: ()
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title={account.name} className="gold-sheet"
         headingAction={<HelpBubble label="黄金盈亏怎么算">
-          按上金所 Au99.99 延时报价估算，休市时沿用最近收盘价。北京时间零点结算前一天，增减持本身不计盈亏，也不计入日常收支。
+          按上金所 Au99.99 延时报价估值，休市时沿用最近收盘价。北京时间零点结算前一天。
+          每次增减持前后按当时持仓分段计算盈亏，买卖本金不计入盈亏或日常收支。点日期查看交易。
           {account.fetched_at && <div>采集于 {account.fetched_at.slice(0, 16).replace('T', ' ')}（北京时间）</div>}
         </HelpBubble>}
         footer={<Button size="large" onClick={() => { setOpen(false); onEdit(); }}>编辑黄金账户</Button>}>

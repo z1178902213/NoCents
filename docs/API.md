@@ -49,11 +49,21 @@ Account accepts and returns an optional `icon` preset ID (up to 64 ASCII letters
 
 ## Gold holdings
 
-- GET `/books/{id}/gold` returns a list of holdings with `id,book_id,name,icon,grams,price,source_day,fetched_at,stale,balance,today_profit,history`. History is newest first with `date,grams,price,balance,profit,stale`.
-- POST `/books/{id}/gold` and PUT `/books/{id}/gold/{account_id}` accept `{name,icon?,grams}` and return `{id}`. Grams are a nonnegative decimal string with up to eight integer and four fractional digits. Set grams to zero to keep history.
-- DELETE `/books/{id}/gold/{account_id}` removes the holding and its daily snapshots. Full database backups include both.
+- GET `/books/{id}/gold` returns holdings with `id,book_id,name,icon,grams,price,source_day,fetched_at,stale,balance,today_profit,history`. History is newest first with `date,grams,price,balance,profit,stale`. Since service 1.6.0 both the holding (today) and each history item also include `return_base,return_pct,trades,trades_complete`.
+- POST `/books/{id}/gold` and PUT `/books/{id}/gold/{account_id}` accept `{name,icon?,grams,trade_price?,expected_grams?}` and return `{id}`. Grams are nonnegative decimal strings with up to eight integer and four fractional digits. An optional `expected_grams` checks the prior weight under the write lock. A mismatch returns 409 without saving changes. An optional `trade_price` is the actual CNY/g execution price, a positive decimal string with up to eight integer and two fractional digits. Supplying it without a weight change returns 400. Set grams to zero to keep history.
+- DELETE `/books/{id}/gold/{account_id}` removes the holding, its trades and daily snapshots. Full database backups include all three.
 
-Prices are CNY/g from the Shanghai Gold Exchange Au99.99 delayed table, falling back to the latest valid daily close within 15 days when the table is unavailable or shows zero. Cached prices remain available for valuation while a new holding awaits its P/L baseline. The ISO timestamp records collection time in UTC+08:00. The source page date is distinct from the collection time. A quote from a prior date or collected more than 20 minutes ago is marked stale. Missing valuations or unavailable P/L are null. At Beijing midnight the last available pre-midnight valuation is recorded per account and date. Each quote delta is multiplied by the grams then held, with rounding to cents at display and settlement. A first price establishes a baseline. On restart, missing days have null P/L, and a multi-day gap is not assigned to today's result. Gold has no cash account ID, transfer, expense, income, budget or journal effects. Clients add only its CNY market value to total assets.
+Each nonzero initial holding and each weight change adds one trade. Name and icon changes alone add none. `trades` lists `{time,before_grams,after_grams,price,amount,stale,actual}` in Beijing time (`HH:mm`) and insertion order within each minute. Direction and size follow from the signed change in grams. `amount` is the absolute change times the price, rounded half up to cents. When `actual` is false, the price is the reference visible at the edit. Missing references leave both price and amount null. When `actual` is true, the price is user-supplied and applies only to this trade. `stale` reports whether the market reference was unavailable, from an earlier date or older than one 10-minute polling interval. A later quote never rewrites the trade.
+
+An empty array means no changes on a fully tracked day. Pre-upgrade records have `trades_complete=false`, null returns and null trades. An upgrade day may contain only the trades recorded after upgrading and still has `trades_complete=false`. Tracking resumes at the next Beijing midnight. No trades are inferred from changes in balance.
+
+Prices are CNY/g from the Shanghai Gold Exchange Au99.99 delayed table, falling back to the latest valid daily close within 15 days when the table is unavailable or shows zero. The ISO timestamp records collection time in UTC+08:00. The source page date is distinct from the collection time. A holding or snapshot is marked stale when the quote is from a prior date or was collected more than 20 minutes ago. Cached prices remain available for valuation. Missing valuations or unavailable P/L are null. Beijing midnight closes each day at its last available valuation. Missing days have null P/L, and a multi-day gap is never assigned to the day of recovery.
+
+Each quote move contributes the price difference times the grams exposed during that interval. An explicit execution adds the signed change in grams times (market price minus execution price) to that holding's P/L. An automatic addition with a missing or stale reference starts at the next available quote. Only the newly added grams wait for that baseline. Their contribution to the return base can therefore differ from the reference amount saved with the trade. A reduction before the pending basis is known, or an automatic sale before any quote has been collected that day, leaves that day's return unknown. If the entire holding is sold at an explicit price and all costs are known, the realized P/L is available even without a new market quote.
+
+`return_base` is the opening grams times the preceding settlement price plus the value of all increases that day. Reductions leave the base unchanged. The base is a CNY decimal string with two to six fractional digits, or null when the opening value or an addition is unknown. `return_pct` is 100 times unrounded daily P/L divided by the unrounded base, expressed in percentage points as a decimal string with four fractional digits. A missing or zero base, incomplete history or unknown P/L gives a null percentage. For example, 100 g opening at 100 CNY/g, reduced to 50 g at 99 and closing at 98, loses 150 CNY on a 10,000 CNY base and returns `"-1.5000"`.
+
+Gold has no cash account ID, transfer, expense, income, budget or journal effects. Clients add only its CNY market value to total assets.
 
 ## Records and reports
 
@@ -137,7 +147,14 @@ AI uses OpenAI-compatible `/chat/completions` with selected model, base64 image 
 - 模型分别提取本笔交易时分 `transaction_time` 和截图左上角状态栏时分 `status_bar_time`。状态栏只提供时间，不能据此确定日期。候选的 `transaction_time` 优先取实际支付、转账成功、到账或退款成功时分（`time_source: "explicit"`），其次取截图或照片拍摄时分（`exif`、`media`、`capture`、`filename`），最后参考单张截图的状态栏（`status_bar`）。无依据时为 `null`，来源为 `unknown`。来源仅供核对，不写入正式流水。
 - 一图包含多笔时，每笔只用自身的交易时间。图片归属不明或多图时间冲突时不套用图片时间。多模型对同笔实际时分有分歧时，在 `fusion_conflicts` 和 `uncertain` 中标记 `transaction_time`。同日同金额查重时，明确交易时分不同的记录不视为重复，截图或拍照时间较晚也不会排除潜在重复。
 
-### 通知 AI 填写
+### 通知记账与 AI 填写
+
+Android 的 `PaymentDrafts` 插件在本机处理通知，默认关闭。用户开启并授予系统通知使用权后，仅处理支持应用新发出的消费和退款提醒。系统需要允许支付应用展示通知内容。应用身份按包名匹配，正式版和测试版分别授权。监听不会读取历史通知、移除其他应用的提醒或自动提交账目。
+
+- `status()` 分开返回功能开关 `enabled`、使用权 `access`、监听连接 `connected`、发送能力 `display`、渠道关闭状态 `channelBlocked`、系统是否支持重连 `canRebind` 和本机草稿 `drafts`。发送受限时仍保留已识别的草稿。连接或处理结果变化时，`changed` 只通知页面重新读取状态。
+- 可选的 `last` 仅含最近一次处理支持应用通知的毫秒时间 `at` 和固定结果 `reason`。结果包含已发送、仅保存、重复、内容为空、未匹配、格式异常和保存失败等情况。测试不会覆盖此记录。草稿、去重标记与诊断不参与系统备份，保留 24 小时，草稿最多 30 条。关闭功能会清空本机草稿和诊断。
+- `preview()` 直接返回本机示例，无须授权，不保存、不发送。`sample()` 在授权、连接和发送渠道均可用时发送独立的测试通知，只有系统回传本次测试并成功生成示例提醒后才报告通过。示例不能提交，也不会请求 AI。测试不代表第三方应用已开启通知。
+- 点通知正文或「本机填写」时使用本机提取的字段。草稿仅含来源、金额、类型、商户、账户提示、时间和本机标识等字段，不含原文。退出编辑时保留真实草稿，账本离线时可先查看。短时间重复更新会被过滤，不同通知仅凭金额相同不会合并。
 
 账本服务 1.4.0 新增 `POST /books/{id}/payment-suggestion`。仅在用户选择 AI 填写时调用，一次请求使用当前主模型。请求体仅接受 `source`（来源应用，1–18 字符）、`merchant`（商户，最多 36 字符，可为空）、`type`（`expense` 或 `refund`）。非法字段或明显敏感的文本返回 422。模型不可用或结果格式异常返回 502，手机可继续使用本机草稿。
 

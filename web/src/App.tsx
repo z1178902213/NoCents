@@ -4,6 +4,7 @@ import { Capacitor } from '@capacitor/core';
 import { AppProvider, RouteView, useApp } from './AppContext';
 import type { Route } from './types';
 import { consumeSharedImages } from './api/native';
+import { observeUpdates } from './api/updates';
 import {
   addDailyReminderOpenListener,
   consumeDailyReminderOpenRequest,
@@ -37,6 +38,7 @@ import { isMainPage } from './utils/mainNavigation';
 import type { MainPage } from './types';
 
 function RoutedApp() {
+  useEffect(observeUpdates, []);
   const { route, book, preferences, startRecognition, goBack, navigate, notify } = useApp();
   const overlayRoute = route.name === 'record' || route.name === 'books';
   const backgroundRoute = useRef<Route>(overlayRoute ? { name: 'home' } : route);

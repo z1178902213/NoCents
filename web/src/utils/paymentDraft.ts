@@ -32,7 +32,11 @@ const categories: [RegExp, string[]][] = [
 
 // Limit the optional model call to the same three fields validated on the server.
 export function paymentHint(draft: PaymentDraft) {
-  return { source: draft.source, merchant: draft.merchant, type: draft.type };
+  // Older drafts can contain a payment suffix in the merchant label.
+  const label = draft.merchant.normalize('NFKC').replace(/[\s\p{Cf}]/gu, '');
+  const sensitive = /\d{4}|\d+[.:]\d+|\d元|¥|人民币|验证码|校验码|动态码|口令|密码|卡号|尾号|余额|https?:\/\/|@/i;
+  const merchant = sensitive.test(label) || /[\r\n]/.test(draft.merchant) ? '' : draft.merchant;
+  return { source: draft.source, merchant, type: draft.type };
 }
 
 export function paymentPreset(draft: PaymentDraft, book: Book, accounts: Account[], records: AccountRecord[], ai?: Suggestion) {

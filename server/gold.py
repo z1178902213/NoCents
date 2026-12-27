@@ -6,6 +6,7 @@ import re
 import sqlite3
 import threading
 import uuid
+from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 
@@ -106,12 +107,41 @@ def stale(quote, at: datetime) -> bool:
             or quote["source_day"] < at.date().isoformat())
 
 
-def valuation(row, quote) -> tuple[str | None, str | None]:
+def stale_for_trade(quote, at: datetime) -> bool:
+    # For a new position do not book price changes from before it was held.
+    return stale(quote, at) or datetime.fromisoformat(quote["fetched_at"]) < at - INTERVAL
+
+
+def quoted_on(quote, day: str) -> bool:
+    return quote is not None and quote["fetched_at"][:10] == day
+
+
+def base_text(value: Decimal) -> str:
+    # A positive amount smaller than a cent must never appear to be a zero denominator.
+    places = max(2, -value.normalize().as_tuple().exponent)
+    return format(value, f".{places}f")
+
+
+def valuation(row, quote) -> dict[str, str | None]:
     grams = Decimal(row["grams"])
-    if not quote:
-        return (None if grams else "0.00"), None
-    profit = None if row["incomplete"] or row["awaiting_basis"] else cents(Decimal(row["profit"]))
-    return cents(grams * Decimal(quote["price"])), profit
+    balance = cents(grams * Decimal(quote["price"])) if quote else (None if grams else "0.00")
+    base = None
+    if row["trades_complete"] and not row["awaiting_basis"] and row["return_base"] is not None:
+        base = Decimal(row["return_base"])
+    # With no market price a completed round trip at explicit prices is still known.
+    profit = None
+    closed = not grams and base is not None and base > 0
+    if not row["incomplete"] and not row["awaiting_basis"] and (quoted_on(quote, row["day"]) or closed):
+        profit = Decimal(row["profit"])
+    pct = None
+    if profit is not None and base is not None and base > 0:
+        pct = format((profit * 100 / base).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP), "f")
+    return {
+        "balance": balance,
+        "profit": cents(profit) if profit is not None else None,
+        "return_base": base_text(base) if base is not None else None,
+        "return_pct": pct,
+    }
 
 
 def settle(db: sqlite3.Connection, at: datetime):
@@ -120,40 +150,52 @@ def settle(db: sqlite3.Connection, at: datetime):
     today = at.date()
     for row in db.execute("SELECT * FROM gold_accounts WHERE day < ?", (today.isoformat(),)).fetchall():
         day = date.fromisoformat(row["day"])
-        balance, profit = valuation(row, quote)
+        values = valuation(row, quote)
+        grams = Decimal(row["grams"])
         while day < today:
             end = datetime.combine(day, datetime.max.time(), BEIJING)
             old = stale(quote, end)
-            if not quote or quote["fetched_at"][:10] != day.isoformat():
-                profit = None
             db.execute(
-                "INSERT INTO gold_daily(account_id,date,grams,price,balance,profit,stale) VALUES(?,?,?,?,?,?,?)",
-                (row["id"], day.isoformat(), row["grams"], quote["price"] if quote else None, balance, profit, old),
+                """INSERT INTO gold_daily(account_id,date,grams,price,balance,profit,stale,
+                          return_base,return_pct,trades_complete) VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                (row["id"], day.isoformat(), row["grams"], quote["price"] if quote else None,
+                 values["balance"], values["profit"], old, values["return_base"], values["return_pct"],
+                 row["trades_complete"]),
             )
             day += timedelta(days=1)
-            profit = None
+            values["profit"] = values["return_base"] = values["return_pct"] = None
         # Don't attribute a multi-day move to the first day after an outage.
-        incomplete = bool(quote and not row["awaiting_basis"] and Decimal(row["grams"]) and
+        pending = Decimal(row["pending_grams"]) if quote else grams
+        incomplete = bool(quote and grams > pending and
                           quote["fetched_at"][:10] < (today - timedelta(days=1)).isoformat())
-        db.execute("UPDATE gold_accounts SET day=?,profit='0',incomplete=? WHERE id=?",
-                   (today.isoformat(), incomplete, row["id"]))
+        base = None if grams else "0"
+        if grams and quote and not incomplete and not pending:
+            base = str(grams * Decimal(quote["price"]))
+        db.execute(
+            """UPDATE gold_accounts SET day=?,profit='0',incomplete=?,return_base=?,trades_complete=1,
+               pending_grams=?,awaiting_basis=? WHERE id=?""",
+            (today.isoformat(), incomplete, base, str(pending), bool(pending), row["id"]),
+        )
     return quote
 
 
 def apply_quote(db, price: Decimal, day: date, at: datetime):
     previous = settle(db, at)
-    if previous:
-        if previous["source_day"] > day.isoformat() or previous["fetched_at"] >= at.isoformat():
-            return
-        delta = price - Decimal(previous["price"])
-        # Value the interval at the grams held during that interval. An edit
-        # changes the exposure going forward without changing accrued P/L.
-        for row in db.execute("SELECT id,grams,profit,awaiting_basis FROM gold_accounts").fetchall():
-            if row["awaiting_basis"]:
-                continue
-            profit = Decimal(row["profit"]) + Decimal(row["grams"]) * delta
-            db.execute("UPDATE gold_accounts SET profit=? WHERE id=?", (str(profit), row["id"]))
-    db.execute("UPDATE gold_accounts SET awaiting_basis=0 WHERE awaiting_basis=1")
+    if previous and (previous["source_day"] > day.isoformat() or previous["fetched_at"] >= at.isoformat()):
+        return
+    delta = price - (Decimal(previous["price"]) if previous else 0)
+    for row in db.execute("SELECT * FROM gold_accounts WHERE grams != '0'").fetchall():
+        # Only already-priced grams participated in this move. A delayed
+        # automatic addition takes its first basis here, even on mixed holdings.
+        pending = Decimal(row["pending_grams"])
+        profit = Decimal(row["profit"]) + (Decimal(row["grams"]) - pending) * delta
+        base = row["return_base"]
+        if pending and base is not None:
+            base = str(Decimal(base) + pending * price)
+        db.execute(
+            "UPDATE gold_accounts SET profit=?,return_base=?,pending_grams='0',awaiting_basis=0 WHERE id=?",
+            (str(profit), base, row["id"]),
+        )
     db.execute("INSERT OR REPLACE INTO gold_quote VALUES(1,?,?,?)", (cents(price), at.isoformat(), day.isoformat()))
 
 
@@ -197,10 +239,35 @@ class GoldWorker(threading.Thread):
             self.wake.clear()
 
 
+GRAMS_PATTERN = r"^[0-9]{1,8}(?:\.[0-9]{0,4})?$"
+PRICE_PATTERN = r"^[0-9]{1,8}(?:\.[0-9]{1,2})?$"
+
+
 class GoldInput(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     icon: str = Field(default="", pattern=r"^[a-zA-Z0-9_-]{0,64}$")
-    grams: str = Field(pattern=r"^[0-9]{1,8}(?:\.[0-9]{0,4})?$")
+    grams: str = Field(pattern=GRAMS_PATTERN)
+    expected_grams: str | None = Field(default=None, pattern=GRAMS_PATTERN)
+    trade_price: str | None = Field(default=None, pattern=PRICE_PATTERN)
+
+
+def trades_by_date(db, account_id: str) -> dict[str, list[dict]]:
+    result = defaultdict(list)
+    trades = db.execute(
+        "SELECT * FROM gold_trades WHERE account_id=? ORDER BY date,time,id", (account_id,)
+    )
+    for trade in trades:
+        change = Decimal(trade["after_grams"]) - Decimal(trade["before_grams"])
+        amount = None if trade["price"] is None else cents(abs(change) * Decimal(trade["price"]))
+        result[trade["date"]].append({
+            **{k: trade[k] for k in ("time", "before_grams", "after_grams", "price")},
+            "amount": amount, "stale": bool(trade["stale"]), "actual": bool(trade["actual"]),
+        })
+    return result
+
+
+def trade_details(trades: dict[str, list[dict]], day: str, complete: int) -> dict:
+    return {"trades": trades.get(day, [] if complete else None), "trades_complete": bool(complete)}
 
 
 @router.get("")
@@ -212,19 +279,63 @@ def list_gold(book_id: str):
         quote = settle(db, at)
         result = []
         for row in db.execute("SELECT * FROM gold_accounts WHERE book_id=? ORDER BY rowid", (book_id,)):
-            balance, profit = valuation(row, quote)
+            trades = trades_by_date(db, row["id"])
+            values = valuation(row, quote)
+            values["today_profit"] = values.pop("profit")
             history = db.execute(
-                "SELECT date,grams,price,balance,profit,stale FROM gold_daily WHERE account_id=? ORDER BY date DESC",
+                """SELECT date,grams,price,balance,profit,stale,return_base,return_pct,trades_complete
+                   FROM gold_daily WHERE account_id=? ORDER BY date DESC""",
                 (row["id"],),
             )
             result.append({
                 **{k: row[k] for k in ("id", "book_id", "name", "icon", "grams")},
                 **{k: quote[k] if quote else None for k in ("price", "fetched_at", "source_day")},
-                "balance": balance, "today_profit": profit, "stale": stale(quote, at),
-                "history": [dict(h, stale=bool(h["stale"])) for h in history],
+                **values, "stale": stale(quote, at),
+                **trade_details(trades, row["day"], row["trades_complete"]),
+                "history": [dict(h, stale=bool(h["stale"]),
+                                 **trade_details(trades, h["date"], h["trades_complete"])) for h in history],
             })
         db.commit()
         return result
+
+
+def record_trade(db, row, grams: str, price: str | None, quote, at: datetime):
+    change = Decimal(grams) - Decimal(row["grams"])
+    actual = price is not None
+    old = stale_for_trade(quote, at)
+    market = Decimal(quote["price"]) if quote else None
+    reference = Decimal(price) if actual else market
+    pending = Decimal(row["pending_grams"])
+    profit = Decimal(row["profit"])
+    base = row["return_base"]
+    incomplete = row["incomplete"]
+    if actual:
+        # Mark just the change from execution to market. Without a quote,
+        # the first mark will add the remaining grams × first market price.
+        profit += change * ((market or 0) - reference)
+    if change > 0:
+        if not actual and old:
+            pending += change
+        elif base is not None:
+            base = str(Decimal(base) + change * reference)
+    elif pending or (not actual and not quoted_on(quote, row["day"])):
+        # A missing cost or an automatic sale with only yesterday's reference
+        # cannot be recovered from a later price.
+        incomplete = True
+        if pending:
+            base = None
+            pending = min(pending, Decimal(grams))
+    db.execute(
+        """INSERT INTO gold_trades(account_id,date,time,before_grams,after_grams,price,stale,actual)
+           VALUES(?,?,?,?,?,?,?,?)""",
+        (row["id"], at.date().isoformat(), at.strftime("%H:%M"), row["grams"], grams,
+         cents(reference) if reference is not None else None, old, actual),
+    )
+    db.execute(
+        """UPDATE gold_accounts SET grams=?,profit=?,return_base=?,incomplete=?,pending_grams=?,awaiting_basis=?
+           WHERE id=?""",
+        (grams, str(profit), base, incomplete, str(pending), bool(pending), row["id"]),
+    )
 
 
 @router.post("")
@@ -234,32 +345,34 @@ def save_gold(book_id: str, payload: GoldInput, request: Request):
     name = payload.name.strip()
     if not name:
         raise HTTPException(400, "请输入账户名称")
+    if payload.trade_price is not None and Decimal(payload.trade_price) <= 0:
+        raise HTTPException(422, "成交价须大于零")
     grams = format(Decimal(payload.grams).normalize(), "f")
     with _RESTORE_LOCK, get_connection() as db:
         db.execute("BEGIN IMMEDIATE")
         require_book(db, book_id)
         at = now_bj()
         quote = settle(db, at)
-        # If the service last polled before the holding existed, the first
-        # fresh price establishes its basis. Never credit a pre-purchase gain.
-        needs_basis = bool(grams != "0" and (not quote or datetime.fromisoformat(quote["fetched_at"]) < at - INTERVAL))
-        if account_id is not None:
-            updated = db.execute(
-                """UPDATE gold_accounts SET name=?,icon=?,grams=?,
-                    awaiting_basis=CASE WHEN grams='0' OR ?='0' THEN ? ELSE awaiting_basis END
-                    WHERE id=? AND book_id=?""",
-                (name, payload.icon, grams, grams, needs_basis, account_id, book_id),
-            )
-            if not updated.rowcount:
-                raise HTTPException(404, "黄金账户不存在")
-        else:
+        if account_id is None:
             account_id = str(uuid.uuid4())
             db.execute(
-                "INSERT INTO gold_accounts(id,book_id,name,icon,grams,day,awaiting_basis) VALUES(?,?,?,?,?,?,?)",
-                (account_id, book_id, name, payload.icon, grams, at.date().isoformat(), needs_basis),
+                """INSERT INTO gold_accounts(id,book_id,name,icon,grams,day,return_base,trades_complete)
+                   VALUES(?,?,?,?,'0',?,'0',1)""",
+                (account_id, book_id, name, payload.icon, at.date().isoformat()),
             )
+        row = db.execute("SELECT * FROM gold_accounts WHERE id=? AND book_id=?", (account_id, book_id)).fetchone()
+        if not row:
+            raise HTTPException(404, "黄金账户不存在")
+        if payload.expected_grams is not None and Decimal(payload.expected_grams) != Decimal(row["grams"]):
+            raise HTTPException(409, "黄金持有克数已变更，请刷新后重试")
+        if Decimal(grams) != Decimal(row["grams"]):
+            record_trade(db, row, grams, payload.trade_price, quote, at)
+        elif payload.trade_price is not None:
+            raise HTTPException(400, "持有克数未变更，无需填写成交价")
+        if (name, payload.icon) != (row["name"], row["icon"]):
+            db.execute("UPDATE gold_accounts SET name=?,icon=? WHERE id=?", (name, payload.icon, account_id))
         db.commit()
-    if needs_basis or stale(quote, at):
+    if stale_for_trade(quote, at):
         request.app.state.gold_worker.wake.set()
     return {"id": account_id}
 

@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import io
 import os
+import re
 import shutil
 import sqlite3
 import tempfile
 import threading
 import uuid
 import zipfile
+from datetime import date
+from decimal import Decimal
 from pathlib import Path, PurePosixPath
 
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
@@ -77,6 +80,52 @@ def _validated_member(name: str) -> PurePosixPath:
     return path
 
 
+def _validate_gold_records(connection: sqlite3.Connection) -> None:
+    # Imported here because the gold worker shares this module's restore lock.
+    from .gold import GRAMS_PATTERN, PRICE_PATTERN
+
+    columns = {row["name"] for row in connection.execute("PRAGMA table_info(gold_accounts)")}
+    if not connection.execute("PRAGMA table_info(gold_trades)").fetchone():
+        if "trades_complete" in columns:
+            raise HTTPException(400, "备份数据库缺少黄金增减持记录表")
+        return  # Backups predating trade tracking.
+    for grams, pending, awaiting in connection.execute("SELECT grams,pending_grams,awaiting_basis FROM gold_accounts"):
+        if not (isinstance(grams, str) and re.fullmatch(GRAMS_PATTERN, grams)
+                and isinstance(pending, str) and re.fullmatch(GRAMS_PATTERN, pending)
+                and Decimal(pending) <= Decimal(grams) and bool(Decimal(pending)) == awaiting):
+            raise HTTPException(400, "备份数据库包含无效的黄金持仓")
+    for base, pct, complete in connection.execute(
+        """SELECT return_base,NULL,trades_complete FROM gold_accounts
+           UNION ALL SELECT return_base,return_pct,trades_complete FROM gold_daily"""
+    ):
+        if complete not in (0, 1) or (base is not None and not (
+            complete and isinstance(base, str) and re.fullmatch(r"[0-9]{1,28}(?:\.[0-9]{1,6})?", base)
+        )):
+            raise HTTPException(400, "备份数据库包含无效的黄金收益基数")
+        if pct is not None and not (base and Decimal(base) > 0 and isinstance(pct, str)
+                                    and re.fullmatch(r"-?[0-9]{1,28}\.[0-9]{4,}", pct)):
+            raise HTTPException(400, "备份数据库包含无效的黄金收益率")
+    for row in connection.execute(
+        "SELECT id,account_id,date,time,before_grams,after_grams,price,stale,actual FROM gold_trades"
+    ):
+        try:
+            price = row["price"]
+            before, after = row["before_grams"], row["after_grams"]
+            valid = (
+                date.fromisoformat(row["date"]).isoformat() == row["date"]
+                and valid_transaction_time(row["time"])
+                and re.fullmatch(GRAMS_PATTERN, before) and re.fullmatch(GRAMS_PATTERN, after)
+                and Decimal(before) != Decimal(after)
+                and row["stale"] in (0, 1) and row["actual"] in (0, 1)
+                and (not row["actual"] and row["stale"] if price is None
+                     else re.fullmatch(PRICE_PATTERN, price) and Decimal(price) > 0)
+            )
+        except (ValueError, TypeError):
+            valid = False
+        if not valid:
+            raise HTTPException(400, "备份数据库包含无效的黄金增减持记录")
+
+
 def _validate_database(path: Path) -> None:
     connection = connect(path)
     try:
@@ -91,6 +140,7 @@ def _validate_database(path: Path) -> None:
                 times = connection.execute("SELECT DISTINCT transaction_time FROM records WHERE transaction_time IS NOT NULL")
                 if any(not valid_transaction_time(row[0]) for row in times):
                     raise HTTPException(status_code=400, detail="备份数据库包含无效的交易时间")
+        _validate_gold_records(connection)
     except sqlite3.DatabaseError:
         raise HTTPException(status_code=400, detail="备份数据库无法读取") from None
     finally:

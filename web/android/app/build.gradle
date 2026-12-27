@@ -7,8 +7,9 @@ android {
         applicationId "cn.jianzhang.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 30
-        versionName "1.7.1"
+        versionCode 31
+        versionName "1.8.0"
+        manifestPlaceholders = [appLabel: "@string/app_name", listenerLabel: "@string/payment_listener_label"]
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -18,6 +19,11 @@ android {
     }
     buildTypes {
         release {
+            // Both channels use the release build. Their app IDs and signing keys must never mix.
+            if (project.findProperty("receiptQa") == "true") {
+                applicationIdSuffix ".receiptqa"
+                manifestPlaceholders = [appLabel: "@string/qa_app_name", listenerLabel: "@string/qa_payment_listener_label"]
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

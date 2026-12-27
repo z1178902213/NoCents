@@ -33,13 +33,35 @@ export interface Book extends BookAppearance {
   appearance_local?: boolean;
 }
 
-export interface GoldInput {
+interface GoldHolding {
   name: string;
   icon: string;
   grams: string;
 }
 
-export interface GoldDay {
+export interface GoldInput extends GoldHolding {
+  trade_price?: string;
+  expected_grams?: string;
+}
+
+export interface GoldTrade {
+  time: string;
+  before_grams: string;
+  after_grams: string;
+  price: string | null;
+  amount: string | null;
+  stale: boolean;
+  actual: boolean;
+}
+
+interface GoldPerformance {
+  return_pct?: string | null;
+  return_base?: string | null;
+  trades?: GoldTrade[] | null;
+  trades_complete?: boolean;
+}
+
+export interface GoldDay extends GoldPerformance {
   date: string;
   grams: string;
   price: string | null;
@@ -48,7 +70,7 @@ export interface GoldDay {
   stale: boolean;
 }
 
-export interface GoldAccount extends GoldInput {
+export interface GoldAccount extends GoldHolding, GoldPerformance {
   id: string;
   book_id: string;
   balance: string | null;

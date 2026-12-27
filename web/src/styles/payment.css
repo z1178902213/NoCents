@@ -8,6 +8,17 @@
 }
 .payment-options button + button { border-top: 1px solid var(--line); }
 .payment-options strong { margin-left: auto; font-weight: 500; font-size: .84rem; color: var(--muted); }
+.payment-options button:disabled { color: var(--muted); }
+.payment-options button > svg { flex: none; }
+.payment-page .help-label { display: flex; flex-wrap: wrap; align-items: center; }
+.payment-status {
+  display: flex; flex-wrap: wrap; column-gap: .8em; margin: 0 4px;
+  font-size: .86rem; line-height: 1.55; color: var(--muted); overflow-wrap: anywhere;
+}
+@media (max-width: 360px) {
+  .payment-page .reminder-switch-copy h2 { font-size: 1rem; }
+  .payment-page .help-label > .help-trigger { margin-inline: -5px -8px; }
+}
 .payment-heading { margin: 10px 4px 0; }
 .payment-heading h2 { font-size: 1rem; margin: 0; }
 .payment-draft { padding: var(--space-md); }

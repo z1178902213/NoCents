@@ -1,5 +1,6 @@
 import { acquireImage, imageCacheGeneration, type ImageHandle } from './imageCache';
 import { receiptDateContext } from '../utils/receiptDates';
+import { compareVersion } from '../utils/appUpdates';
 import type {
   Account,
   AccountRecord,
@@ -35,6 +36,7 @@ export interface BusinessApi {
   updateBook(id: string, input: BookPatch): Promise<Book>;
   deleteBook(id: string): Promise<{ ok: true }>;
   listGold?(bookId: string, signal?: AbortSignal): Promise<GoldAccount[]>;
+  supportsGoldTrades?(): Promise<boolean>;
   saveGold?(bookId: string, input: GoldInput, id?: string): Promise<{ id: string }>;
   deleteGold?(bookId: string, id: string): Promise<{ ok: true }>;
   listAccounts(bookId: string, signal?: AbortSignal): Promise<Account[]>;
@@ -185,6 +187,15 @@ export class RealApi implements BusinessApi {
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) return [];
       throw error;
+    }
+  }
+  // With no holding to inspect, older servers can silently discard a trade price.
+  async supportsGoldTrades() {
+    try {
+      const { status, version } = await this.health();
+      return status === 'ok' && compareVersion(version, '1.6.0') >= 0;
+    } catch {
+      return false;
     }
   }
   async saveGold(bookId: string, input: GoldInput, id?: string) {

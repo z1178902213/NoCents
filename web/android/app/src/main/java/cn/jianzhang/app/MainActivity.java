@@ -26,6 +26,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ReceiptSharePlugin.class);
         registerPlugin(DailyReminderPlugin.class);
         registerPlugin(PaymentDraftsPlugin.class);
+        registerPlugin(AppUpdatePlugin.class);
         registerPlugin(LauncherIconPlugin.class);
         registerPlugin(AvatarPhotoPlugin.class);
         super.onCreate(savedInstanceState);

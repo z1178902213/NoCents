@@ -1,0 +1,65 @@
+:root[data-appearance] .route-background > .about-page {
+  .about-brand { gap: 5px; padding-block: 24px; }
+  .about-brand h2 { margin: 4px 0 0; font-size: 1.45rem; }
+  .about-brand p { margin: 0; font-variant-numeric: tabular-nums; }
+  .about-brand.compact-brand {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 2px 14px;
+    padding: 16px var(--gutter);
+  }
+  .compact-brand img { grid-row: 1 / 3; width: 52px; height: 52px; border-radius: 15px; }
+  .compact-brand h2 { margin-top: 0; font-size: 1.24rem; align-self: end; }
+  .compact-brand p { align-self: start; font-size: .94rem; }
+  .app-update {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin: 0 0 16px;
+    padding: 16px var(--gutter);
+    color: var(--ink);
+    overflow-wrap: anywhere;
+    line-height: 1.55;
+  }
+  .app-update header, .release-toggle, .update-progress > div {
+    display: flex;
+    align-items: center;
+    text-align: start;
+    gap: 6px;
+  }
+  .app-update h2, .app-update h3, .app-update p, .release-notes ul { margin: 0; }
+  .app-update h2 { font-size: max(17px, 1.18rem); font-weight: 650; line-height: 1.4; }
+  .app-update header > button:not(.help-trigger), .release-toggle, .update-progress button {
+    background: transparent;
+    border: 0;
+    padding: 0;
+    min-height: 44px;
+    color: var(--detail);
+  }
+  .app-update header > button:not(.help-trigger) {
+    min-width: 44px;
+    display: grid;
+    place-items: center;
+    margin: -9px -10px -9px auto;
+  }
+  .app-update .release-toggle {
+    margin-block: -4px -8px;
+    justify-content: space-between;
+    border-top: 1px solid var(--divide);
+    font-size: 1rem;
+  }
+  .release-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+  .release-notes { display: grid; gap: 14px; }
+  .release-notes h3 { font-size: 1rem; font-weight: 650; margin-bottom: 4px; }
+  .release-notes ul { padding-inline-start: 1.2em; }
+  .release-notes li + li { margin-top: .32em; }
+  .release-notes li, .app-update p, .update-progress { font-size: .96rem; color: var(--detail); }
+  .app-update [role="alert"] { color: var(--income-tone); }
+  .app-update > .button { width: 100%; min-height: 46px; margin: 2px 0 0; }
+  .update-progress { font-variant-numeric: tabular-nums; }
+  .update-progress button { margin-left: auto; font-weight: 600; }
+  .update-progress progress { display: block; width: 100%; height: 6px; accent-color: var(--progress); }
+  .release-web { color: var(--ink); padding-block: 10px; text-underline-offset: 4px; }
+  .page-action-row { flex-wrap: wrap; }
+  .page-action-row .button { flex: 1 1 8em; }
+}

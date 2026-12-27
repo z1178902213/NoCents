@@ -32,6 +32,12 @@ describe('payment notification drafts', () => {
     expect(result.preset).toMatchObject({ title: '咖啡', category_id: 'cafe', additional_category_ids: ['other'],
       tags: ['外卖'], amount: '18.50', date: '2026-12-31', account_id: 'bank' });
   });
+  it('drops sensitive merchant fragments in existing drafts before any AI request', () => {
+    for (const merchant of ['示例商家 18.50元', '示例商家 12:34', '示例商家 卡号1234', '尾号 1 2 3 4', '示例商家 余额', 'OTP123456', '商家 https://example.org']) {
+      expect(paymentHint({ ...draft, merchant })).toEqual({ source: '支付宝', type: 'expense', merchant: '' });
+    }
+    expect(paymentHint({ ...draft, merchant: '7-11便利店' }).merchant).toBe('7-11便利店');
+  });
   it('never infers a funding account from the notifying app or changes a refund to an expense', () => {
     const refund = { ...draft, account: '', merchant: '', type: 'refund' as const };
     const data = paymentPreset(refund, book, [{ ...account, type: 'wallet', name: '支付宝' }], []);

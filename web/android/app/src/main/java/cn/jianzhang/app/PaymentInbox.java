@@ -2,10 +2,12 @@ package cn.jianzhang.app;
 
 import android.app.*;
 import android.content.*;
+import android.content.pm.PackageManager;
 import android.os.Build;
 import android.util.AtomicFile;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
+import androidx.core.content.ContextCompat;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.*;
@@ -18,8 +20,15 @@ final class PaymentInbox {
     static final String OPEN = "cn.jianzhang.app.payment.OPEN";
     static final long TTL = 24 * 60 * 60 * 1000L;
     private static final int LIMIT = 30;
+    // Invalidate work queued before a disable/re-enable, including callbacks still being parsed.
+    static volatile int generation;
+
     private static AtomicFile file(Context c) {
         return new AtomicFile(new File(c.getNoBackupFilesDir(), "payment-drafts.json"));
+    }
+
+    private static AtomicFile diagnostic(Context c) {
+        return new AtomicFile(new File(c.getNoBackupFilesDir(), "payment-last-result.json"));
     }
 
     static boolean enabled(Context c) {
@@ -27,12 +36,28 @@ final class PaymentInbox {
     }
 
     static synchronized void setEnabled(Context c, boolean on) throws Exception {
+        if (on) channel(c);
+        if (enabled(c) != on) generation++;
         c.getSharedPreferences("payment-listener", 0).edit().putBoolean("enabled", on).apply();
         if (!on) {
-            JSONArray rows = read(c);
-            for (int i=0; i<rows.length(); i++) cancel(c, rows.getJSONObject(i));
-            file(c).delete();
+            try {
+                JSONArray rows = read(c);
+                for (int i=0; i<rows.length(); i++) cancel(c, rows.getJSONObject(i));
+            } finally {
+                diagnostic(c).delete();
+                file(c).delete();
+            }
         }
+    }
+
+    static synchronized JSONObject lastResult(Context c) {
+        if (!enabled(c)) return null;
+        try {
+            JSONObject last = new JSONObject(new String(diagnostic(c).readFully(), StandardCharsets.UTF_8));
+            if (last.getLong("at") >= System.currentTimeMillis() - TTL) return last;
+            diagnostic(c).delete();
+        } catch (Exception ignored) { /* No event yet, or an interrupted write. */ }
+        return null;
     }
 
     private static JSONArray read(Context c) throws Exception {
@@ -51,24 +76,29 @@ final class PaymentInbox {
                 rows.remove(i);
             }
         }
-        if (rows.length() != original) write(c, rows);
+        if (rows.length() != original) write(store, rows.toString());
         return rows;
     }
 
-    private static void write(Context c, JSONArray rows) throws IOException {
-        AtomicFile store = file(c);
+    private static void write(AtomicFile store, String value) throws IOException {
         FileOutputStream out = store.startWrite();
         try {
-            out.write(rows.toString().getBytes(StandardCharsets.UTF_8));
+            out.write(value.getBytes(StandardCharsets.UTF_8));
             store.finishWrite(out);
         } catch (IOException e) { store.failWrite(out); throw e; }
     }
 
     static synchronized JSONArray drafts(Context c) throws Exception {
+        if (!enabled(c)) return new JSONArray();
         JSONArray result = new JSONArray(), rows = read(c);
         for (int i=rows.length()-1; i>=0; i--) {
             JSONObject row = rows.getJSONObject(i);
-            if (!row.optBoolean("done")) result.put(row);
+            if (row.optBoolean("done")) continue;
+            row.remove("fingerprint");
+            row.remove("purchase");
+            row.remove("minute");
+            row.remove("aiToken");
+            result.put(row);
         }
         return result;
     }
@@ -80,35 +110,81 @@ final class PaymentInbox {
             if (!id.equals(row.optString("id"))) continue;
             cancel(c,row);
             // Briefly retain the deduplication key if the originating app updates its notification.
-            rows.put(i, new JSONObject().put("done",true).put("at",row.getLong("at"))
-                .put("fingerprint",row.optString("fingerprint")));
-            write(c, rows);
+            if (row.optBoolean("sample")) rows.remove(i);
+            else rows.put(i, new JSONObject().put("done",true).put("at",row.getLong("at"))
+                .put("fingerprint",row.optString("fingerprint")).put("purchase",row.optString("purchase"))
+                .put("minute",row.optString("minute")));
+            write(file(c), rows.toString());
             return;
         }
     }
 
     private static void cancel(Context c, JSONObject row) {
-        if (row.has("id")) NotificationManagerCompat.from(c).cancel(row.optString("id"), 1);
+        try {
+            if (row.has("id")) NotificationManagerCompat.from(c).cancel(row.optString("id"), 1);
+        } catch (RuntimeException ignored) { /* Still erase the local draft. */ }
     }
 
-    static synchronized void add(Context c, PaymentParser parsed, long at, String key, boolean sample) throws Exception {
-        if (!sample && (!enabled(c) || at < System.currentTimeMillis() - TTL)) return;
-        JSONArray rows = read(c);
-        String fingerprint = UUID.nameUUIDFromBytes((key + "|" + parsed.amount + "|" + parsed.type
-            + "|" + parsed.merchant).getBytes(StandardCharsets.UTF_8)).toString();
-        for (int i=0; i<rows.length(); i++) {
-            JSONObject item = rows.getJSONObject(i);
-            if (fingerprint.equals(item.optString("fingerprint"))
-                && Math.abs(at - item.getLong("at")) < 90_000L) return;
-        }
-        String id = UUID.randomUUID().toString();
-        JSONObject row = new JSONObject().put("id",id).put("at",at).put("fingerprint",fingerprint)
+    static JSONObject fields(PaymentParser parsed, long at, boolean sample) throws Exception {
+        return new JSONObject().put("id",UUID.randomUUID().toString()).put("at",at)
             .put("transactionTime",parsed.transactionTime).put("transactionDay",parsed.transactionDay)
             .put("source",parsed.source).put("type",parsed.type).put("amount",parsed.amount)
             .put("merchant",parsed.merchant).put("account",parsed.account).put("sample",sample);
-        if (rows.length() >= LIMIT) { cancel(c,rows.getJSONObject(0)); rows.remove(0); }
-        write(c, rows.put(row));
-        post(c,row);
+    }
+
+    static synchronized String receive(Context c, PaymentEvent event, long at, String key, boolean sample, int session) {
+        if (session != generation || !enabled(c)) return "disabled";
+        String outcome;
+        try {
+            if (at < System.currentTimeMillis() - TTL) return "expired";
+            outcome = event == null ? "invalid" : event.draft == null ? event.reason : add(c, event.draft, at, key, sample);
+        } catch (Exception ignored) { outcome = "failed"; }
+        if (!sample) {
+            try {
+                write(diagnostic(c), new JSONObject().put("at", at).put("reason", outcome).toString());
+            } catch (Exception ignored) { /* Diagnostics must never interrupt delivery. */ }
+        }
+        return outcome;
+    }
+
+    private static String add(Context c, PaymentParser parsed, long at, String key, boolean sample) throws Exception {
+        JSONArray rows = read(c);
+        PaymentIdentity identity = new PaymentIdentity(key, parsed);
+        int evict = -1;
+        for (int i = 0; i < rows.length(); i++) {
+            JSONObject item = rows.getJSONObject(i);
+            if (item.optBoolean("sample")) {
+                if (sample) { cancel(c, item); rows.remove(i--); }
+                else evict = i;
+                continue;
+            }
+            if (sample) continue;
+            PaymentIdentity prior = new PaymentIdentity(item.optString("fingerprint"), item.optString("purchase"), item.optString("minute"));
+            if (identity.matches(prior, at - item.getLong("at"))) return "duplicate";
+            if (evict == -1 && item.optBoolean("done")) evict = i;
+        }
+        JSONObject row = fields(parsed, at, sample);
+        if (!sample) row.put("fingerprint",identity.update).put("purchase",identity.purchase)
+            .put("minute",identity.minute).put("aiToken",UUID.randomUUID().toString());
+        if (rows.length() >= LIMIT) {
+            if (sample) return "full";
+            int index = Math.max(0, evict);
+            cancel(c, rows.getJSONObject(index));
+            rows.remove(index);
+        }
+        write(file(c), rows.put(row).toString());
+        try { return post(c, row); }
+        catch (RuntimeException ignored) { return "sendFailed"; }
+    }
+
+    static synchronized boolean aiAllowed(Context c, String id, String token) throws Exception {
+        if (!enabled(c) || token == null || token.isEmpty()) return false;
+        JSONArray rows = read(c);
+        for (int i=0; i<rows.length(); i++) {
+            JSONObject row = rows.getJSONObject(i);
+            if (id.equals(row.optString("id")) && token.equals(row.optString("aiToken"))) return true;
+        }
+        return false;
     }
 
     static void channel(Context c) {
@@ -119,21 +195,33 @@ final class PaymentInbox {
         }
     }
 
-    private static PendingIntent open(Context c, String id, boolean ai) {
+    static boolean appDisplay(Context c) {
+        return (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(c, android.Manifest.permission.POST_NOTIFICATIONS)
+            == PackageManager.PERMISSION_GRANTED) && NotificationManagerCompat.from(c).areNotificationsEnabled();
+    }
+
+    static boolean channelBlocked(Context c) {
+        if (Build.VERSION.SDK_INT < 26) return false;
+        NotificationChannel channel = c.getSystemService(NotificationManager.class).getNotificationChannel(CHANNEL);
+        return channel != null && channel.getImportance() == NotificationManager.IMPORTANCE_NONE;
+    }
+
+    private static PendingIntent open(Context c, String id, String aiToken) {
+        boolean ai = aiToken != null;
         Intent intent = new Intent(c,MainActivity.class).setAction(OPEN)
-            .putExtra("draft",id).putExtra("ai",ai)
+            .putExtra("draft",id).putExtra("ai",ai).putExtra("aiToken", aiToken)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         // The identifier keeps multiple drafts and both choices independent, including on Android 6.
-        intent.setData(android.net.Uri.parse("zz-payment://draft/" + id + (ai ? "/ai" : "/local")));
+        intent.setData(android.net.Uri.parse(PaymentOpens.uri(id, ai)));
         return PendingIntent.getActivity(c,0,intent,PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    private static void post(Context c, JSONObject row) {
+    private static String post(Context c, JSONObject row) {
         channel(c);
         NotificationManagerCompat manager = NotificationManagerCompat.from(c);
-        if (!manager.areNotificationsEnabled()) return;
+        if (!appDisplay(c) || channelBlocked(c)) return "blocked";
         String id = row.optString("id");
-        PendingIntent local = open(c,id,false);
+        PendingIntent local = open(c,id,null);
         String title = (row.optBoolean("sample") ? "示例 · " : "") + row.optString("source")
             + ("refund".equals(row.optString("type")) ? " 退款 ¥" : " 支出 ¥") + row.optString("amount");
         String merchant = row.optString("merchant");
@@ -143,8 +231,9 @@ final class PaymentInbox {
             .setContentIntent(local).setAutoCancel(true).setTimeoutAfter(TTL)
             .setOnlyAlertOnce(true).setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .addAction(0,"本机填写",local)
-            .addAction(0,"AI 填写",open(c,id,true));
+            .addAction(0,"本机填写",local);
+        if (!row.optBoolean("sample")) builder.addAction(0,"AI 填写",open(c,id,row.optString("aiToken")));
         manager.notify(id,1,builder.build());
+        return "posted";
     }
 }

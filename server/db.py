@@ -41,7 +41,10 @@ CREATE TABLE IF NOT EXISTS gold_accounts (
     day TEXT NOT NULL,
     profit TEXT NOT NULL DEFAULT '0',
     incomplete INTEGER NOT NULL DEFAULT 0,
-    awaiting_basis INTEGER NOT NULL DEFAULT 0
+    awaiting_basis INTEGER NOT NULL DEFAULT 0,
+    pending_grams TEXT NOT NULL DEFAULT '0',
+    return_base TEXT,
+    trades_complete INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_gold_book ON gold_accounts(book_id);
 CREATE TABLE IF NOT EXISTS gold_daily (
@@ -52,8 +55,23 @@ CREATE TABLE IF NOT EXISTS gold_daily (
     balance TEXT,
     profit TEXT,
     stale INTEGER NOT NULL,
+    return_base TEXT,
+    return_pct TEXT,
+    trades_complete INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY(account_id,date)
 );
+CREATE TABLE IF NOT EXISTS gold_trades (
+    id INTEGER PRIMARY KEY,
+    account_id TEXT NOT NULL REFERENCES gold_accounts(id) ON DELETE CASCADE,
+    date TEXT NOT NULL,
+    time TEXT NOT NULL,
+    before_grams TEXT NOT NULL,
+    after_grams TEXT NOT NULL,
+    price TEXT,
+    stale INTEGER NOT NULL,
+    actual INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_gold_trades ON gold_trades(account_id,date,time);
 CREATE TABLE IF NOT EXISTS gold_quote (
     id INTEGER PRIMARY KEY CHECK(id=1),
     price TEXT NOT NULL,
@@ -146,6 +164,19 @@ def init_db() -> None:
         connection.execute("BEGIN IMMEDIATE")
         if "icon" not in {row["name"] for row in connection.execute("PRAGMA table_info(accounts)")}:
             connection.execute("ALTER TABLE accounts ADD COLUMN icon TEXT NOT NULL DEFAULT ''")
+        # A pre-upgrade closing balance cannot tell us which trades occurred.
+        # Start tracking full days at the next rollover, preserving existing P/L.
+        for table in ("gold_accounts", "gold_daily"):
+            columns = {row["name"] for row in connection.execute(f"PRAGMA table_info({table})")}
+            if "return_base" not in columns:
+                connection.execute(f"ALTER TABLE {table} ADD COLUMN return_base TEXT")
+            if "trades_complete" not in columns:
+                connection.execute(f"ALTER TABLE {table} ADD COLUMN trades_complete INTEGER NOT NULL DEFAULT 0")
+            if table == "gold_daily" and "return_pct" not in columns:
+                connection.execute("ALTER TABLE gold_daily ADD COLUMN return_pct TEXT")
+            if table == "gold_accounts" and "pending_grams" not in columns:
+                connection.execute("ALTER TABLE gold_accounts ADD COLUMN pending_grams TEXT NOT NULL DEFAULT '0'")
+                connection.execute("UPDATE gold_accounts SET pending_grams=grams WHERE awaiting_basis=1")
         task_columns = {row["name"] for row in connection.execute("PRAGMA table_info(recognition_tasks)")}
         if "date_context_json" not in task_columns:
             connection.execute("ALTER TABLE recognition_tasks ADD COLUMN date_context_json TEXT")

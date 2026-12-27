@@ -1,6 +1,9 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="app_name">智账</string>
+    <string name="qa_app_name">智账新版</string>
+    <string name="payment_listener_label">智账 · 通知记账</string>
+    <string name="qa_payment_listener_label">智账新版 · 通知记账</string>
     <string name="title_activity_main">智账</string>
     <string name="package_name">cn.jianzhang.app</string>
     <string name="custom_url_scheme">cn.jianzhang.app</string>

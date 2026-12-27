@@ -94,8 +94,11 @@ export function GoldTrend({ points, metric, index, select }: {
         </span>)}
       </div>
       <div className="gold-chart-dates" aria-hidden>
-        {dates.map(day => <span key={day}>{day.slice(crossYear ? 0 : 5).replaceAll('-', '/')}</span>)}
+        {dates.map(day => <span key={day}>
+          {crossYear && <span className="gold-tick-year">{day.slice(0, 4)}</span>}{day.slice(5).replace('-', '/')}
+        </span>)}
       </div>
+      {plot.stale && <span className="gold-stale-key" aria-label="虚线表示沿用旧价">旧价</span>}
     </div>
     {(plot.stale || plot.count === 1) && <div className="gold-chart-note">
       {plot.count === 1 ? '此时段仅有一天数据' : '虚线表示沿用旧价'}
