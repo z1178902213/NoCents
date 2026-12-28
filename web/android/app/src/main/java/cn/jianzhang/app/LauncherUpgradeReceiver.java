@@ -9,6 +9,7 @@ public final class LauncherUpgradeReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context context, Intent intent) {
         if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction())) {
             LauncherIconPlugin.current(context);
+            PaymentListener.reconnect(context);
         }
     }
 }

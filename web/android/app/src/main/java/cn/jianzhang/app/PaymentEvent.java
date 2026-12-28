@@ -8,6 +8,10 @@ import java.util.regex.Pattern;
 final class PaymentEvent {
     private static final Pattern MESSAGE_START = Pattern.compile(
         "^(?:微信支付凭证|[你您]已(?:成功|向|在|使用|支付|付款|收到)|(?:交易|支付|付款|消费|退款)(?:成功|金额|到账)|实付|[¥￥])");
+    private static final Pattern SERVICE_TITLE = Pattern.compile(
+        "(?:银行卡|信用卡|借记卡|储蓄卡|账户|订单)?(?:动账|交易|消费|支付|扣款|付款|退款|订单|账务)(?:成功|通知|提醒|信息|变动|到账|凭证)");
+    private static final Pattern SERVICE_START = Pattern.compile(
+        "^(?:您(?:的)?(?:尾号|卡号|账户|信用卡|借记卡|储蓄卡|于|在)|尾号|卡号|末四位|(?:订单|本次)实付|订单已支付|订单支付成功)");
     final PaymentParser draft;
     final String reason;
 
@@ -32,8 +36,12 @@ final class PaymentEvent {
             boolean official = ("com.tencent.mm".equals(pkg) && heading.matches("微信支付(?:凭证|通知)?"))
                 || ("com.eg.android.AlipayGphone".equals(pkg) && heading.matches("支付宝|支付成功|付款成功|退款成功|退款到账"));
             CharSequence lead = text != null && text.length() > 0 ? text : bigText;
-            if (!official || lead == null || lead.length() > 800 || !MESSAGE_START.matcher(lead.toString().trim()).find())
-                return ignored();
+            if (lead == null || lead.length() > 800) return ignored();
+            String opening = lead.toString().trim();
+            boolean service = !"com.tencent.mm".equals(pkg) && !"com.eg.android.AlipayGphone".equals(pkg)
+                && (SERVICE_TITLE.matcher(heading).matches() || heading.equals(PaymentParser.source(pkg)));
+            if (!(official || service) || !(MESSAGE_START.matcher(opening).find()
+                || (service && SERVICE_START.matcher(opening).find()))) return ignored();
         }
 
         // Do not parse only the first plausible field. An expanded view can carry a

@@ -123,6 +123,19 @@ public class PaymentReplayTest {
         assertEquals("invalid", PaymentEvent.read(ALI, "支付宝", null, "支付成功15元", "a".repeat(801), null, null, null, false).reason);
     }
 
+    @Test public void serviceMessagesFromBanksAndOrdersAreNotAllChats() {
+        String bank = "com.bankcomm.Bankcomm";
+        String text = "您尾号1234的储蓄卡已消费人民币18.50元，可用余额100.00元";
+        assertNotNull(PaymentEvent.read(bank, "交易提醒", null, text, null, null, null, null, true).draft);
+        for (String pkg : new String[]{"com.taobao.taobao","com.sankuai.meituan","com.jingdong.app.mall","com.unionpay"}) {
+            assertNotNull(PaymentEvent.read(pkg, "支付成功", null, "订单实付￥18.50", null, null, null, null, true).draft);
+            assertNull(PaymentEvent.read(pkg, "商家客服", null, "订单实付￥18.50", null, null, null, null, true).draft);
+        }
+        assertNull(PaymentEvent.read(bank, "交易提醒", null, text, null, "动态码", null, null, true).draft);
+        assertNull(PaymentEvent.read(bank, "理财顾问", null, text, null, null, null, null, true).draft);
+        assertNull(PaymentEvent.read(bank, "交易提醒", null, "小明：支付成功88元", null, null, null, null, true).draft);
+    }
+
     @Test public void messageCategoryNeedsAnExactOfficialTitleAndTransaction() {
         assertNotNull(PaymentEvent.read("com.tencent.mm", "微信支付", null, "微信支付凭证 ￥12.00", null, null, null, null, true).draft);
         assertNotNull(PaymentEvent.read(ALI, "支付宝", null, "你已向示例超市付款￥9.99", null, null, null, null, true).draft);

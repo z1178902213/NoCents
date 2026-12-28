@@ -1,0 +1,30 @@
+.candidate-card .receipt-split-link,
+.receipt-split-editor > div:first-child,
+.receipt-split-link > span:last-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.candidate-card .receipt-split-link {
+  width: 100%; min-height: 44px; text-align: start; padding: 4px 0;
+  appearance: none; border: 0; background: transparent; font-family: inherit;
+  color: var(--muted); font-size: max(.88rem, 13px); line-height: 1.5;
+}
+.receipt-split-link > span:last-child { color: var(--accent); flex: none; gap: 1px; }
+.receipt-split-summary { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.receipt-split-summary strong { color: var(--text); font-weight: 550; }
+.receipt-split-editor { display: grid; gap: 8px; min-width: 0; }
+.receipt-split-editor > div:first-child { min-height: 36px; }
+.receipt-split-editor > div[role="status"] {
+  color: var(--muted); font-size: .87rem; line-height: 1.5;
+}
+.receipt-split-row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 38px; gap: 6px; }
+.receipt-split-row input { min-width: 0; width: 100%; padding-inline: 10px; }
+.receipt-split-row input[inputmode="decimal"] { text-align: end; font-variant-numeric: tabular-nums; }
+.receipt-split-row button {
+  display: grid; place-items: center; min-height: 44px; padding: 0;
+  appearance: none; border: 0; background: transparent; color: var(--muted);
+}
+.receipt-split-row button svg { background: var(--control, var(--card)); border-radius: 50%; padding: 3px; box-sizing: content-box; }
+.receipt-split-row button:active, .receipt-split-link:active { opacity: .68; }

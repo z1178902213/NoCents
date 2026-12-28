@@ -268,13 +268,16 @@ def _candidate(
             item_category = None
         cleaned_items.append(
             {
-                "title": str(item.get("title") or "商品"),
+                "title": str(item.get("title") or "").strip() or "商品",
                 "amount": item_amount,
                 "category_id": item_category,
                 "tags": [tag for tag in item["tags"] if isinstance(tag, str) and tag in valid_tags]
                 if isinstance(item.get("tags"), list) else [],
             }
         )
+    if cleaned_items and amount and sum(decimal_value(item["amount"]) for item in cleaned_items) != decimal_value(amount):
+        # Keep the original amounts visible for editing. They are not an allocation yet.
+        uncertain_field("items")
     to_amount = None
     if raw.get("to_amount") not in (None, ""):
         try:
@@ -413,6 +416,8 @@ def recognize_task(connection: sqlite3.Connection, task: sqlite3.Row) -> list[di
         "book.categories 包含当前账本全部可选分类，空键列出顶层，其余键给出该父类的子类列表。"
         "先按商品、服务、明细和补充说明定位大类，再沿子类逐层选择证据支持的最具体一项。"
         "能判断大类但无法细分时选该大类，支出不用收入类。"
+        "金额 amount 以实际扣款或到账为准。items 只填写有明确分摊依据的商品实付小计，合计必须等于 amount。"
+        "不要把原价、优惠、订单合计或重复截图再算作一项。无法对齐时返回空数组，不猜测分摊。"
         "每个分类字符串本身就是分类ID，原样填写，包含括号，不输出路径或自创名称。"
         "按商品或服务本身匹配最合适的主分类 category_id。若还有其他明确用途或消费场景，"
         "把对应分类 ID 放进 additional_category_ids 数组，去重并排除主分类，不重复列父子分类。"

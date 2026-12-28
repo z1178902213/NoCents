@@ -19,7 +19,9 @@ interface PaymentBridge {
   setEnabled(options: { enabled: boolean }): Promise<PaymentStatus>;
   openAccess(): Promise<void>;
   openNotifications(): Promise<void>;
+  openAppSettings(): Promise<void>;
   reconnect(): Promise<void>;
+  catchUp(): Promise<{ added: number }>;
   preview(): Promise<PaymentDraft>;
   sample(): Promise<void>;
   take(): Promise<Partial<PaymentOpen>>;

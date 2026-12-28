@@ -336,6 +336,30 @@ def _fund_payload(connection: sqlite3.Connection, book_id: str, payload: dict[st
     return data
 
 
+def _receipt_allocation(connection: sqlite3.Connection, book_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    """Only repair unedited AI splits from an actual completed task (including older clients)."""
+    items = payload.get("items")
+    task_id, _, index = payload["source_id"].rpartition(":")
+    if not items or not task_id or not index.isdigit():
+        return payload
+    amount = decimal_value(payload["amount"], positive=True)
+    if sum(decimal_value(item["amount"], positive=True) for item in items) == amount:
+        return payload
+    task = connection.execute(
+        "SELECT result_json FROM recognition_tasks WHERE id=? AND book_id=? AND status='done'",
+        (task_id, book_id),
+    ).fetchone()
+    if task:
+        for row in json.loads(task["result_json"]):
+            if (row.get("source_id") == payload["source_id"] and row.get("items") == items
+                    and row.get("currency") == payload.get("currency") and row.get("amount")
+                    and decimal_value(row["amount"]) == amount):
+                # Do not apportion an unknown discount across multiple items or rewrite the receipt.
+                single = len(items) == 1 and str(items[0].get("title") or "").strip()
+                return {**payload, "items": [{**items[0], "amount": money_text(amount)}] if single else []}
+    return payload
+
+
 def save_record(
     connection: sqlite3.Connection, book_id: str, payload: dict[str, Any], *, system_transfer: bool = False,
 ) -> tuple[dict[str, Any], bool]:
@@ -346,6 +370,7 @@ def save_record(
         ).fetchone()
         if existing is not None:
             return record_to_dict(existing), False
+        payload = _receipt_allocation(connection, book_id, payload)
 
     if payload.get("ensure_accounts"):
         payload = bind_confirmed_accounts(connection, book_id, payload)

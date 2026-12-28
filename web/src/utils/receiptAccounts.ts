@@ -3,6 +3,7 @@ import issuers from '../../../server/receipt_issuers.json';
 import { isCardType, splitCardName } from './cardName';
 import { newId } from './money';
 import { receiptInput } from './receiptImages';
+import { receiptItems } from './receiptItems';
 import { normalizeRecordInput } from './recordForm';
 
 export type AccountSide = 'account_id' | 'to_account_id';
@@ -139,6 +140,7 @@ export function missingRequiredAccount(row: Candidate, side: AccountSide, accoun
 export function receiptPosting(row: Candidate, accounts: Account[]): ReceiptPosting {
   const result: ReceiptPosting = {
     ...normalizeRecordInput(receiptInput(row), row).record,
+    ...(row.items?.length ? { items: receiptItems(row).items } : {}),
     id: row.id || newId(), merged_source_ids: row.mergedSourceIds,
     account_id: row.fund_flow === 'borrow_spend' ? null : row.account_id,
   };

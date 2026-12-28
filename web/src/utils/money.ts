@@ -41,10 +41,10 @@ function fromScaledInteger(value: bigint, scale: number): string {
   return `${negative && absolute !== 0n ? '-' : ''}${whole}${fraction ? `.${fraction}` : ''}`;
 }
 
-export function sumAmounts(values: (string | null | undefined)[]): string {
+export function sumAmounts(values: (string | null | undefined)[], precisionLimit = 8): string {
   const valid = values.filter((value): value is string => Boolean(value?.trim()));
   if (!valid.length) return '0';
-  const scale = Math.min(8, Math.max(0, ...valid.map((value) => decimalParts(value).scale)));
+  const scale = Math.min(precisionLimit, Math.max(0, ...valid.map((value) => decimalParts(value).scale)));
   return fromScaledInteger(valid.reduce((sum, value) => sum + scaledInteger(value, scale), 0n), scale);
 }
 

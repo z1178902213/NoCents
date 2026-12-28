@@ -20,8 +20,11 @@ import org.json.JSONObject;
 
 public final class PaymentListener extends NotificationListenerService {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    static volatile boolean connected;
-    private static long retryAfter;
+    private static final Handler main = new Handler(Looper.getMainLooper());
+    private static final PaymentRecovery recovery = new PaymentRecovery();
+    private static volatile PaymentListener live;
+    private static volatile long retryAfter;
+    static boolean connected() { return live != null; }
     private static final String TEST_BANK = "com.bankcomm.Bankcomm";
     private static final String TEST_BODY = "尾号1234储蓄卡在示例咖啡店消费人民币18.50元，余额100.00元";
 
@@ -35,20 +38,43 @@ public final class PaymentListener extends NotificationListenerService {
         return NotificationManagerCompat.getEnabledListenerPackages(c).contains(c.getPackageName());
     }
 
-    // Android may disconnect an authorized listener. Never try to acquire access in code.
-    static synchronized boolean reconnect(Context c) {
-        if (connected || !PaymentInbox.enabled(c)) return false;
-        try {
-            if (!PaymentProbe.canRebind(Build.VERSION.SDK_INT, true, access(c), connected)) return false;
-            long now = SystemClock.elapsedRealtime();
-            if (now < retryAfter) return true;
-            retryAfter = now + 5000;
-            requestRebind(component(c));
-            return true;
-        } catch (RuntimeException ignored) {
-            retryAfter = 0;
-            return false;
-        }
+    // Recheck both permissions before each attempt, including the delayed repair.
+    static void reconnect(Context context) { reconnect(context, null); }
+
+    static void reconnect(Context context, PaymentRecovery.Reply reply) {
+        Context c = context.getApplicationContext();
+        main.post(() -> {
+            if (reply == null && (connected() || SystemClock.elapsedRealtime() < retryAfter)) return;
+            if (!PaymentInbox.enabled(c) || !access(c)) {
+                if (reply != null) reply.finish(false);
+                return;
+            }
+            recovery.start(new PaymentRecovery.Host() {
+                public boolean connected() { return PaymentListener.connected(); }
+                public boolean canBind() {
+                    return PaymentProbe.canRebind(Build.VERSION.SDK_INT, PaymentInbox.enabled(c), access(c), connected());
+                }
+                public void after(int ms, Runnable task) { main.postDelayed(task, ms); }
+                public void bind(boolean reset) {
+                    retryAfter = SystemClock.elapsedRealtime() + 10000;
+                    ComponentName listener = component(c);
+                    // requestRebind alone can leave an authorized but dead system binding untouched.
+                    // Only unbind our own component; immediately undo the snooze even on a vendor error.
+                    try {
+                        if (reset && Build.VERSION.SDK_INT >= 34) requestUnbind(listener);
+                    } catch (RuntimeException ignored) {
+                        // Retry a regular bind below on systems that reject this operation.
+                    } finally {
+                        try { if (Build.VERSION.SDK_INT >= 24) requestRebind(listener); }
+                        catch (RuntimeException ignored) { /* A missing callback will time out. */ }
+                    }
+                }
+            }, reply);
+        });
+    }
+
+    static void stopRecovery() {
+        main.post(() -> { retryAfter = 0; recovery.cancel(); });
     }
 
     static JSONObject preview() throws Exception {
@@ -65,7 +91,7 @@ public final class PaymentListener extends NotificationListenerService {
 
     static void sample(Context context, Reply reply) {
         Context c = context.getApplicationContext();
-        String error = PaymentProbe.blocked(PaymentInbox.enabled(c), access(c), connected,
+        String error = PaymentProbe.blocked(PaymentInbox.enabled(c), access(c), connected(),
             PaymentInbox.appDisplay(c) && !PaymentInbox.channelBlocked(c));
         if (error != null) { reply.complete(error); return; }
         Check check = new Check(c, reply);
@@ -92,48 +118,93 @@ public final class PaymentListener extends NotificationListenerService {
     static void cancelTest(Context c) { finishTest(c, pending.get(), "通知测试已中止"); }
 
     @Override public void onListenerConnected() {
-        connected = true;
+        super.onListenerConnected();
+        live = this;
+        main.post(() -> { if (live == this) recovery.onConnected(); });
         PaymentDraftsPlugin.changed();
+        catchUp(null);
     }
 
     @Override public void onListenerDisconnected() {
-        connected = false;
+        super.onListenerDisconnected();
+        if (live != this) return;
+        live = null;
         cancelTest(this);
         PaymentDraftsPlugin.changed();
-        reconnect(this);
+        // A fast death just after binding still needs a retry when the cooldown expires.
+        Context c = getApplicationContext();
+        main.postDelayed(() -> reconnect(c), Math.max(0, retryAfter - SystemClock.elapsedRealtime()));
     }
 
     @Override public void onDestroy() {
-        if (connected) onListenerDisconnected();
+        if (live == this) onListenerDisconnected();
         worker.shutdown();
         super.onDestroy();
+    }
+
+    interface ReplayReply { void finish(int added); }
+    static void catchUp(ReplayReply reply) {
+        PaymentListener service = live;
+        int session = PaymentInbox.generation;
+        if (service != null) {
+            try {
+                service.worker.execute(() -> {
+                    int count = service.replay(session);
+                    if (reply != null) reply.finish(count);
+                });
+                return;
+            } catch (RuntimeException ignored) { /* Service was destroyed. */ }
+        }
+        if (reply != null) reply.finish(-1);
+    }
+
+    private int replay(int session) {
+        if (live != this || session != PaymentInbox.generation || !PaymentInbox.enabled(this) || !access(this)) return -1;
+        try {
+            StatusBarNotification[] active = getActiveNotifications();
+            if (active == null) return -1;
+            long now = System.currentTimeMillis(), since = PaymentInbox.enabledSince(this);
+            java.util.Arrays.sort(active, (a, b) -> Long.compare(a.getPostTime(), b.getPostTime()));
+            int added = 0;
+            boolean full = false;
+            for (StatusBarNotification event : active) {
+                if (live != this || session != PaymentInbox.generation) return -1;
+                if (!PaymentRecovery.eligible(event.getPackageName(), event.getPostTime(), now, since)) continue;
+                String result = process(event, session, null, true);
+                if ("posted".equals(result) || "sendFailed".equals(result) || "blocked".equals(result)) added++;
+                if ("full".equals(result)) full = true;
+            }
+            PaymentDraftsPlugin.changed();
+            return full && added == 0 ? -2 : added;
+        } catch (RuntimeException ignored) { return -1; } // Never log another app's notification.
     }
 
     @Override public void onNotificationPosted(StatusBarNotification event) {
         int session = PaymentInbox.generation;
         if (event == null || !PaymentInbox.enabled(this)) return;
-        String pkg = event.getPackageName();
         Check check = pending.get();
-        boolean sample = check != null && check.probe.claim(pkg, event.getTag(), event.getId());
-        if (!sample && PaymentParser.source(pkg) == null) return;
-        Notification notice = event.getNotification();
-        if (notice == null || (notice.flags & (Notification.FLAG_GROUP_SUMMARY | Notification.FLAG_ONGOING_EVENT)) != 0) return;
-        final long at = event.getPostTime();
-        final String key = event.getKey();
+        boolean sample = check != null && check.probe.claim(event.getPackageName(), event.getTag(), event.getId());
+        if (!sample && PaymentParser.source(event.getPackageName()) == null) return;
         try {
             worker.execute(() -> {
-                if (session != PaymentInbox.generation || !PaymentInbox.enabled(this)) return;
-                if (sample && check != pending.get()) return;
-                PaymentEvent parsed = extract(sample ? TEST_BANK : pkg, notice);
-                String outcome = PaymentInbox.receive(this, parsed, at, key, sample, session);
+                String outcome = process(event, session, sample ? check : null, false);
                 if (sample) {
                     String error = "posted".equals(outcome) ? null : "full".equals(outcome)
                         ? "已收到测试通知，草稿已满，请先处理一条" : "已收到测试通知，未能发送示例草稿";
                     finishTest(this, check, error);
                 }
-                PaymentDraftsPlugin.changed();
+                if (outcome != null) PaymentDraftsPlugin.changed();
             });
         } catch (RuntimeException ignored) { /* Service was destroyed before scheduling. */ }
+    }
+
+    private String process(StatusBarNotification event, int session, Check sample, boolean replay) {
+        if (session != PaymentInbox.generation || !PaymentInbox.enabled(this)) return null;
+        if (sample != null && sample != pending.get()) return null;
+        Notification notice = event.getNotification();
+        if (notice == null || (notice.flags & (Notification.FLAG_GROUP_SUMMARY | Notification.FLAG_ONGOING_EVENT)) != 0) return null;
+        PaymentEvent parsed = extract(sample == null ? event.getPackageName() : TEST_BANK, notice);
+        return PaymentInbox.receive(this, parsed, event.getPostTime(), event.getKey(), sample != null, session, replay);
     }
 
     private static PaymentEvent extract(String pkg, Notification notice) {

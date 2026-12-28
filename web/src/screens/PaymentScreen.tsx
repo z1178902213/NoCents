@@ -35,6 +35,7 @@ export function PaymentScreen() {
   const [status, setStatus] = useState<PaymentStatus>();
   const [busy, setBusy] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [checking, setChecking] = useState<'connect' | 'notifications'>();
   const [confirmOff, setConfirmOff] = useState(false);
   const revision = useRef(0);
   const refresh = useCallback(async () => {
@@ -100,7 +101,8 @@ export function PaymentScreen() {
         <div className="help-label">
           <h2 role="status">{label}</h2>
           <HelpBubble label="通知权限与测试说明">
-            请允许支付应用显示通知详情，并在智账的通知使用范围内勾选它们。断连时先恢复连接，仍无效可关闭再打开系统通知使用权。
+            请让支付应用显示通知详情，并在系统通知使用权中允许智账读取相应应用。断线时请允许智账自启动和后台运行，再重新授予通知使用权。
+            连接恢复后，智账会自动补查开启以来近 24 小时内仍在通知栏的支付提醒。已清除的通知无法补查。
             「测试通知通道」检查智账能否收到自己的测试通知，无法确认其他应用是否会发通知。「本机预览」不经过系统，也不保存草稿。
           </HelpBubble>
         </div>
@@ -119,12 +121,27 @@ export function PaymentScreen() {
       })}>
         智账发送通知<strong>{!status ? '检查中' : status.channelBlocked ? '记账渠道已关闭' : status.display ? '已允许' : '去开启'}</strong><ChevronRight size={17} />
       </button>
+      {status?.enabled && status.access && <button disabled={busy} onClick={() => void run(() => payments.openAppSettings())}>
+        后台运行<strong>系统设置</strong><ChevronRight size={17} />
+      </button>}
       {recover && <button disabled={busy} onClick={() => void run(async () => {
         if (recover === 'settings') return payments.openAccess();
-        await payments.reconnect();
-        notify('已请求系统重新连接');
+        setChecking('connect');
+        try {
+          await payments.reconnect();
+          notify('监听已连接，正在补查通知栏');
+        } finally { setChecking(undefined); }
       })}>
-        恢复连接<strong>{recover === 'settings' ? '重新授权' : '重试'}</strong><ChevronRight size={17} />
+        恢复连接<strong>{checking === 'connect' ? '连接中…' : recover === 'settings' ? '重新授权' : '重试'}</strong><ChevronRight size={17} />
+      </button>}
+      {status?.enabled && status.access && status.connected && <button disabled={busy || testing} onClick={() => void run(async () => {
+        setChecking('notifications');
+        try {
+          const { added } = await payments.catchUp();
+          notify(added ? '已补回 ' + added + ' 条草稿' : '通知栏里没有可补回的新支付提醒');
+        } finally { setChecking(undefined); }
+      })}>
+        补查通知栏<strong>{checking === 'notifications' ? '检查中…' : '近 24 小时'}</strong><ChevronRight size={17} />
       </button>}
       <button disabled={busy || testing || !canTest} onClick={() => void test()}>
         测试通知通道<strong>{testing ? '等待接收' : '发送示例'}</strong><ChevronRight size={17} />
@@ -134,7 +151,8 @@ export function PaymentScreen() {
       </button>
     </section>
     {status?.enabled && <p className="payment-status" role="status">
-      {last ? <><span>最近处理 {arrival(last.at)}</span><span>{last.reason}</span></> : '近 24 小时暂无处理记录'}
+      {recover ? '请允许智账后台运行和自启动。仍未连接时，点「通知使用权」重新授权。'
+        : last ? <><span>最近处理 {arrival(last.at)}</span><span>{last.reason}</span></> : '近 24 小时暂无处理记录'}
     </p>}
     <div className="payment-heading">
       <h2>本机草稿{status?.drafts.length ? ' · ' + status.drafts.length : ''}</h2>

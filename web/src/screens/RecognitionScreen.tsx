@@ -30,6 +30,7 @@ import { Button, InlineNotice, LoadingBlock, Sheet, TopBar } from '../components
 import type { Candidate, RecognitionTask, RecordInput } from '../types';
 import { formatMoney, isPositiveAmount, newId, sumAmounts } from '../utils/money';
 import { flowTitle, normalizeRecordInput } from '../utils/recordForm';
+import { ReceiptItemsLink } from '../components/ReceiptItems';
 import { categoryReviewField, mergeReceiptCategories, receiptCategoryText } from '../utils/recordCategories';
 import { TransactionTimeField } from '../components/TimePicker';
 import { manualReceiptDate, mergeReceiptTime, withConfirmedTime, keepReviewedTask, mergeReceiptDate, receiptInput, reviewCandidates, withConfirmedDate, withReceiptDate, withReceiptImages } from '../utils/receiptImages';
@@ -282,7 +283,7 @@ function RecognitionReview() {
   };
   const saveEdit = () => {
     if (!task || !editing || !editForm) return;
-    const normalized = normalizeRecordInput(editForm, editing).record;
+    const normalized = normalizeRecordInput(editForm).record;
     const uncertain = editing.uncertain.filter((field) => {
       if (field === 'amount') return !isPositiveAmount(editForm.amount);
       if (field === 'account_id' || field === 'account') return !editForm.account_id;
@@ -571,6 +572,7 @@ function RecognitionReview() {
                   <span><Tag size={15} aria-hidden />{receiptCategoryText(candidate, book.categories)}</span>
                   </div>
                 </div>
+                <ReceiptItemsLink value={candidate} disabled={submitting} onEdit={() => openEditor(candidate)} />
                 {missing.map(side => {
                   const to = side === 'to_account_id';
                   const hint = to ? candidate.to_account_suggestion : candidate.account_suggestion;
@@ -657,7 +659,7 @@ function RecognitionReview() {
           setAccountSelection(null);
         }} />}
       <Sheet open={Boolean(editing)} onClose={closeEditor} beforeDismiss={beforeDismissEditor} title="编辑候选" wide footer={<Button size="large" onClick={saveEdit}>保存候选</Button>}>
-        {editForm && <RecordFields value={editForm} onChange={setEditForm}
+        {editForm && <RecordFields receipt value={editForm} onChange={setEditForm}
           onTimeSelected={() => { timeSelected.current = true; }} onDateSelected={() => { dateSelected.current = true; }} />}
         {!isPositiveAmount(editForm?.amount || '') && <InlineNotice tone="warning">请填写金额后再提交。</InlineNotice>}
       </Sheet>

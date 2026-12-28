@@ -76,7 +76,9 @@ Gold has no cash account ID, transfer, expense, income, budget or journal effect
 - 服务 1.5.0 起，普通流水、转账、垫付、收回和还款支持可空的 `transaction_time`，格式为本地时分 `HH:mm`（00:00–23:59），非法值返回 422。修改时省略该字段保留原时间，显式传 `null` 清除。兼容带时间的旧 ISO 日期，提取原文时分，不转换时区。纯日期旧账不补时分。账户流水与全部流水按交易日、交易时分、首次入账时间倒序，同日未知时分排在已知之后。
 - 自 1.1.3 起，记录响应中的 `created_at` 是服务端首次写入的只读 ISO 时间，保留微秒精度。修改或重复提交不会改变它。概览按该字段倒序取最近四笔，旧服务未返回时回退到交易日期。全部流水保留交易日期分组，交易时间相同再按入账时间排序。统计沿用交易日期。
 - 可选字段 `meal_kcal` 表示一笔餐食支出的估算热量，单位为千卡。传入 1 至 10000 的 JSON 整数或 `null`。非支出记录、历史未填写的记录均返回 `null`。编辑省略此字段保留原值，显式传 `null` 或改成非支出类型则清空。该值不参与收支、预算或账户余额计算。
-- POST `/books/{id}/records/batch` `{records:RecordInput[]}` -> Record[]; atomic; `source_id` unique within book, retries return prior record. Manual client supplies stable `id`.
+- POST `/books/{id}/records/batch` `{records:RecordInput[]}` -> Record[]. The batch is atomic. Each `source_id` is unique within the book. Retries return the prior record. Manual clients supply a stable `id`.
+- Receipt item allocation (1.6.1). Recognition keeps the original item amounts in the task and marks a mismatch with `uncertain: ["items"]`. The client shows the difference before posting. Matching splits are preserved. With a single mismatched item, its booked amount becomes the record amount. Multiple mismatched items are excluded from the posting unless the user reconciles them. Never infer the distribution of a discount.
+- For older clients, the create path only applies this fallback when the source belongs to a completed task in the same book and the submitted amount, currency and items match the stored candidate. The original recognition result stays unchanged. Other mismatches, including manual edits and imports, still fail validation.
 - PATCH `/books/{id}/records/{record_id}` partial -> Record
 - DELETE same -> `{ok:true}`
 - GET `/books/{id}/summary?start=...&end=...` ->

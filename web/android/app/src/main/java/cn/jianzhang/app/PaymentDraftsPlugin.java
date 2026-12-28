@@ -78,7 +78,7 @@ public final class PaymentDraftsPlugin extends Plugin {
             JSObject state = new JSObject();
             state.put("enabled", PaymentInbox.enabled(c));
             state.put("access", PaymentListener.access(c));
-            state.put("connected", PaymentListener.connected);
+            state.put("connected", PaymentListener.connected());
             state.put("display", PaymentInbox.appDisplay(c) && !channelBlocked);
             state.put("channelBlocked", channelBlocked);
             state.put("canRebind", Build.VERSION.SDK_INT >= 24);
@@ -92,8 +92,11 @@ public final class PaymentDraftsPlugin extends Plugin {
         try {
             boolean enabled = call.getBoolean("enabled", false);
             PaymentInbox.setEnabled(getContext(), enabled);
-            if (enabled) PaymentListener.reconnect(getContext());
-            else {
+            if (enabled) {
+                if (PaymentListener.connected()) PaymentListener.catchUp(null);
+                else PaymentListener.reconnect(getContext());
+            } else {
+                PaymentListener.stopRecovery();
                 opens.take();
                 PaymentListener.cancelTest(getContext());
             }
@@ -102,8 +105,22 @@ public final class PaymentDraftsPlugin extends Plugin {
     }
 
     @PluginMethod public void reconnect(PluginCall call) {
-        if (PaymentListener.connected || PaymentListener.reconnect(getContext())) call.resolve();
-        else call.reject("请在系统通知使用权中重新授权智账");
+        PaymentListener.reconnect(getContext(), success -> {
+            if (success) call.resolve();
+            else call.reject("仍未连接，请在系统里重新授予通知使用权，并允许智账后台运行");
+        });
+    }
+
+    @PluginMethod public void catchUp(PluginCall call) {
+        PaymentListener.catchUp(added -> {
+            if (added == -2) call.reject("本机草稿已满，请先处理一条再补查");
+            else if (added < 0) call.reject("无法读取当前通知，请检查通知使用权和后台运行设置");
+            else {
+                JSObject result = new JSObject();
+                result.put("added", added);
+                call.resolve(result);
+            }
+        });
     }
 
     @PluginMethod public void openAccess(PluginCall call) {
@@ -118,6 +135,14 @@ public final class PaymentDraftsPlugin extends Plugin {
             getActivity().startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
             call.resolve();
         } catch (RuntimeException ignored) { call.reject("请在系统设置中搜索「通知使用权」"); }
+    }
+
+    @PluginMethod public void openAppSettings(PluginCall call) {
+        try {
+            getActivity().startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:" + getContext().getPackageName())));
+            call.resolve();
+        } catch (RuntimeException ignored) { call.reject("请在系统的应用管理里允许智账自启动和后台运行"); }
     }
 
     @PluginMethod public void openNotifications(PluginCall call) {

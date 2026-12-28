@@ -26,6 +26,8 @@ describe('通知记账状态', () => {
     const at = 1000;
     const result = (reason: string, enabled = true) => paymentControls({ ...connected, enabled, last: { reason, at } }).last;
     expect(result('posted')).toBeTruthy();
+    expect(result('recovered')?.reason).toContain('补查');
+    expect(result('full')?.reason).toContain('已满');
     expect(result('duplicate')).not.toEqual(result('posted'));
     expect(result('blocked')).not.toEqual(result('posted'));
     expect(result('unexpected private body')).toBeUndefined();

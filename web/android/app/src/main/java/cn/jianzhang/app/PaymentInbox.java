@@ -18,7 +18,7 @@ import java.util.UUID;
 final class PaymentInbox {
     static final String CHANNEL = "payment_drafts";
     static final String OPEN = "cn.jianzhang.app.payment.OPEN";
-    static final long TTL = 24 * 60 * 60 * 1000L;
+    static final long TTL = PaymentRecovery.WINDOW;
     private static final int LIMIT = 30;
     // Invalidate work queued before a disable/re-enable, including callbacks still being parsed.
     static volatile int generation;
@@ -35,10 +35,17 @@ final class PaymentInbox {
         return c.getSharedPreferences("payment-listener", 0).getBoolean("enabled", false);
     }
 
+    static long enabledSince(Context c) {
+        return c.getSharedPreferences("payment-listener", 0).getLong("enabledSince", 0);
+    }
+
     static synchronized void setEnabled(Context c, boolean on) throws Exception {
         if (on) channel(c);
-        if (enabled(c) != on) generation++;
-        c.getSharedPreferences("payment-listener", 0).edit().putBoolean("enabled", on).apply();
+        if (enabled(c) != on) {
+            generation++;
+            c.getSharedPreferences("payment-listener", 0).edit().putBoolean("enabled", on)
+                .putLong("enabledSince", on ? System.currentTimeMillis() : 0).apply();
+        }
         if (!on) {
             try {
                 JSONArray rows = read(c);
@@ -90,7 +97,8 @@ final class PaymentInbox {
 
     static synchronized JSONArray drafts(Context c) throws Exception {
         if (!enabled(c)) return new JSONArray();
-        JSONArray result = new JSONArray(), rows = read(c);
+        java.util.List<JSONObject> result = new java.util.ArrayList<>();
+        JSONArray rows = read(c);
         for (int i=rows.length()-1; i>=0; i--) {
             JSONObject row = rows.getJSONObject(i);
             if (row.optBoolean("done")) continue;
@@ -98,9 +106,11 @@ final class PaymentInbox {
             row.remove("purchase");
             row.remove("minute");
             row.remove("aiToken");
-            result.put(row);
+            result.add(row);
         }
-        return result;
+        // Recovered entries may be older than drafts received live.
+        java.util.Collections.sort(result, (a, b) -> Long.compare(b.optLong("at"), a.optLong("at")));
+        return new JSONArray(result);
     }
 
     static synchronized void finish(Context c, String id) throws Exception {
@@ -132,22 +142,25 @@ final class PaymentInbox {
             .put("merchant",parsed.merchant).put("account",parsed.account).put("sample",sample);
     }
 
-    static synchronized String receive(Context c, PaymentEvent event, long at, String key, boolean sample, int session) {
+    static synchronized String receive(Context c, PaymentEvent event, long at, String key, boolean sample, int session, boolean replay) {
         if (session != generation || !enabled(c)) return "disabled";
         String outcome;
         try {
             if (at < System.currentTimeMillis() - TTL) return "expired";
-            outcome = event == null ? "invalid" : event.draft == null ? event.reason : add(c, event.draft, at, key, sample);
+            outcome = event == null ? "invalid" : event.draft == null ? event.reason : add(c, event.draft, at, key, sample, replay);
         } catch (Exception ignored) { outcome = "failed"; }
-        if (!sample) {
+        if (!sample && !(replay && "duplicate".equals(outcome))) {
             try {
-                write(diagnostic(c), new JSONObject().put("at", at).put("reason", outcome).toString());
+                JSONObject last = lastResult(c);
+                if (last != null && last.optLong("at") > at) return outcome;
+                write(diagnostic(c), new JSONObject().put("at", at).put("reason",
+                    replay && "posted".equals(outcome) ? "recovered" : outcome).toString());
             } catch (Exception ignored) { /* Diagnostics must never interrupt delivery. */ }
         }
         return outcome;
     }
 
-    private static String add(Context c, PaymentParser parsed, long at, String key, boolean sample) throws Exception {
+    private static String add(Context c, PaymentParser parsed, long at, String key, boolean sample, boolean replay) throws Exception {
         JSONArray rows = read(c);
         PaymentIdentity identity = new PaymentIdentity(key, parsed);
         int evict = -1;
@@ -167,13 +180,13 @@ final class PaymentInbox {
         if (!sample) row.put("fingerprint",identity.update).put("purchase",identity.purchase)
             .put("minute",identity.minute).put("aiToken",UUID.randomUUID().toString());
         if (rows.length() >= LIMIT) {
-            if (sample) return "full";
+            if (sample || (replay && evict < 0)) return "full";
             int index = Math.max(0, evict);
             cancel(c, rows.getJSONObject(index));
             rows.remove(index);
         }
         write(file(c), rows.put(row).toString());
-        try { return post(c, row); }
+        try { return post(c, row, replay); }
         catch (RuntimeException ignored) { return "sendFailed"; }
     }
 
@@ -216,7 +229,7 @@ final class PaymentInbox {
         return PendingIntent.getActivity(c,0,intent,PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    private static String post(Context c, JSONObject row) {
+    private static String post(Context c, JSONObject row, boolean replay) {
         channel(c);
         NotificationManagerCompat manager = NotificationManagerCompat.from(c);
         if (!appDisplay(c) || channelBlocked(c)) return "blocked";
@@ -228,7 +241,9 @@ final class PaymentInbox {
         NotificationCompat.Builder builder = new NotificationCompat.Builder(c,CHANNEL)
             .setSmallIcon(R.drawable.ic_reminder).setContentTitle(title)
             .setContentText(merchant.isEmpty() ? "点按用本机填写，核对后再入账" : merchant + " · 点按填写")
-            .setContentIntent(local).setAutoCancel(true).setTimeoutAfter(TTL)
+            .setContentIntent(local).setAutoCancel(true)
+            .setWhen(row.optLong("at")).setSilent(replay)
+            .setTimeoutAfter(Math.max(1L, row.optLong("at") + TTL - System.currentTimeMillis()))
             .setOnlyAlertOnce(true).setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .addAction(0,"本机填写",local);

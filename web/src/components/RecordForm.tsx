@@ -1,4 +1,5 @@
 import { FundSwitch } from './FundSwitch';
+import { ReceiptItemsEditor } from './ReceiptItems';
 import { isFoodCategory } from '../utils/achievements';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Camera, ChevronDown, ImagePlus, Plus, X } from 'lucide-react';
@@ -69,7 +70,8 @@ function RecordTags({ presets, selected, onChange }: {
   </div>;
 }
 
-export function RecordFields({ value, onChange, onDateSelected, onTimeSelected, attachments, invalidField, allowFlow = true }: {
+export function RecordFields({ value, onChange, onDateSelected, onTimeSelected, attachments, invalidField, allowFlow = true, receipt = false }: {
+  receipt?: boolean;
   allowFlow?: boolean; value: RecordInput; onChange: (value: RecordInput) => void;
   onDateSelected?: () => void; onTimeSelected?: () => void; attachments?: ReactNode; invalidField?: keyof RecordInput;
 }) {
@@ -119,7 +121,12 @@ export function RecordFields({ value, onChange, onDateSelected, onTimeSelected, 
           <div className="amount-input-wrap">
             <span>{value.currency === 'CNY' ? '¥' : value.currency}</span>
             <input name="amount" aria-invalid={invalidField === 'amount' || undefined} className="amount-input" inputMode="decimal" value={value.amount} onChange={(event) => {
-              const result = changeRecordAmount(value, amountInput(event.target.value));
+              const amount = amountInput(event.target.value);
+              if (receipt) {
+                onChange({ ...value, amount, ...(isTransfer && amount !== value.amount ? { to_amount: null } : {}) });
+                return;
+              }
+              const result = changeRecordAmount(value, amount);
               if (result.splitsCanceled) notify('商品拆分已取消');
               onChange(isTransfer && result.record.amount !== value.amount ? { ...result.record, to_amount: null } : result.record);
             }} placeholder="0.00" />
@@ -132,6 +139,7 @@ export function RecordFields({ value, onChange, onDateSelected, onTimeSelected, 
           />
         </Field>}
       </div>
+      {receipt && <ReceiptItemsEditor value={value} onChange={onChange} />}
       {allowFlow && <FundSwitch value={value} change={onChange} />}
       <Field label="名称">
         <input name="title" placeholder={value.fund_flow ? flowTitle({ ...value, title: '' }) : undefined} aria-invalid={invalidField === 'title' || undefined} value={value.title} onChange={(event) => update('title', event.target.value)} autoComplete="off" />

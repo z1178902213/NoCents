@@ -2,6 +2,8 @@ import type { PaymentStatus } from '../api/payments';
 
 const results = new Map([
   ['posted', '已生成草稿并发送提醒'],
+  ['recovered', '已补查到支付通知并保存草稿'],
+  ['full', '本机草稿已满，请先处理后再补查'],
   ['blocked', '已保存草稿，提醒已关闭'],
   ['sendFailed', '已保存草稿，发送提醒失败'],
   ['duplicate', '已跳过重复提醒'],
