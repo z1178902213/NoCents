@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime
@@ -105,7 +106,6 @@ CREATE TABLE IF NOT EXISTS records (
     advance_request_id TEXT,
     advance_request_hash TEXT,
     created_at TEXT NOT NULL,
-    meal_kcal INTEGER,
     UNIQUE(book_id, source_id)
 );
 CREATE TABLE IF NOT EXISTS recognition_tasks (
@@ -123,6 +123,53 @@ CREATE TABLE IF NOT EXISTS recognition_tasks (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS statement_batches (
+    id TEXT PRIMARY KEY,
+    book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    mode TEXT NOT NULL,
+    status TEXT NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1,
+    task_id TEXT,
+    hide_task INTEGER NOT NULL DEFAULT 0,
+    progress INTEGER NOT NULL DEFAULT 0,
+    message TEXT NOT NULL DEFAULT '',
+    pending INTEGER NOT NULL DEFAULT 0,
+    applied INTEGER NOT NULL DEFAULT 0,
+    files_json TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    cache_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_batches_book ON statement_batches(book_id,created_at);
+CREATE TABLE IF NOT EXISTS statement_mappings (
+    book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    column_key TEXT NOT NULL,
+    mapping_json TEXT NOT NULL,
+    PRIMARY KEY (book_id,column_key)
+);
+CREATE TABLE IF NOT EXISTS statement_links (
+    book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    source_key TEXT NOT NULL,
+    record_id TEXT NOT NULL REFERENCES records(id) ON DELETE CASCADE,
+    batch_id TEXT NOT NULL REFERENCES statement_batches(id) ON DELETE CASCADE,
+    account_id TEXT,
+    posted_date TEXT,
+    transaction_date TEXT NOT NULL,
+    PRIMARY KEY (book_id,source_key)
+);
+CREATE INDEX IF NOT EXISTS idx_statement_record ON statement_links(record_id);
+CREATE TABLE IF NOT EXISTS balance_adjustments (
+    id TEXT PRIMARY KEY,
+    book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    batch_id TEXT NOT NULL REFERENCES statement_batches(id) ON DELETE CASCADE,
+    date TEXT NOT NULL,
+    amount TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_adjustment_book ON balance_adjustments(book_id,account_id);
 CREATE INDEX IF NOT EXISTS idx_accounts_book ON accounts(book_id);
 CREATE INDEX IF NOT EXISTS idx_records_book_date ON records(book_id, date DESC);
 CREATE INDEX IF NOT EXISTS idx_records_source ON records(book_id, source_id);
@@ -164,6 +211,10 @@ def init_db() -> None:
         connection.execute("BEGIN IMMEDIATE")
         if "icon" not in {row["name"] for row in connection.execute("PRAGMA table_info(accounts)")}:
             connection.execute("ALTER TABLE accounts ADD COLUMN icon TEXT NOT NULL DEFAULT ''")
+        account_columns = {row["name"] for row in connection.execute("PRAGMA table_info(accounts)")}
+        for column in ("anchor_date", "anchor_balance"):
+            if column not in account_columns:
+                connection.execute(f"ALTER TABLE accounts ADD COLUMN {column} TEXT")
         # A pre-upgrade closing balance cannot tell us which trades occurred.
         # Start tracking full days at the next rollover, preserving existing P/L.
         for table in ("gold_accounts", "gold_daily"):
@@ -194,8 +245,26 @@ def init_db() -> None:
                 "UPDATE records SET transaction_time=substr(date,12,5) "
                 "WHERE date GLOB '????-??-??[T ][0-2][0-9]:[0-5][0-9]*' AND substr(date,12,2)<'24'"
             )
-        if "meal_kcal" not in record_columns:
-            connection.execute("ALTER TABLE records ADD COLUMN meal_kcal INTEGER")
+        if "meal_kcal" in record_columns:
+            connection.execute("ALTER TABLE records DROP COLUMN meal_kcal")
+        # Recognition previews in backups can outlive the former optional record field.
+        for task in connection.execute(
+            "SELECT id,result_json FROM recognition_tasks WHERE result_json LIKE '%meal_kcal%'"
+        ).fetchall():
+            try:
+                items = json.loads(task["result_json"])
+            except (TypeError, ValueError):
+                continue
+            if not isinstance(items, list):
+                continue
+            for item in items:
+                if isinstance(item, dict):
+                    item.pop("meal_kcal", None)
+                    for key in ("uncertain", "fusion_conflicts"):
+                        if isinstance(item.get(key), list):
+                            item[key] = [field for field in item[key] if field != "meal_kcal"]
+            connection.execute("UPDATE recognition_tasks SET result_json=? WHERE id=?",
+                               (json.dumps(items, ensure_ascii=False), task["id"]))
         if "additional_category_ids_json" not in record_columns:
             connection.execute("ALTER TABLE records ADD COLUMN additional_category_ids_json TEXT NOT NULL DEFAULT '[]'")
         for name in ("fund_flow", "advance_party", "advance_id", "advance_request_id", "advance_request_hash"):

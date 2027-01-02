@@ -82,7 +82,7 @@ def _advance(db: sqlite3.Connection, book_id: str, payment: Advance, currency: s
         # Preserve source linkage, created_at, merchant, receipt, tags and original note.
         db.execute(
             "UPDATE records SET type='transfer',title=?,amount=?,account_id=?,to_account_id=?,"
-            "to_amount=?,category_id=NULL,additional_category_ids_json='[]',meal_kcal=NULL WHERE id=? AND book_id=?",
+            "to_amount=?,category_id=NULL,additional_category_ids_json='[]' WHERE id=? AND book_id=?",
             (payment.title, amount, payment.account_id, target, amount, old["id"], book_id),
         )
         return old["id"]

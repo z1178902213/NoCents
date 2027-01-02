@@ -1,5 +1,5 @@
 import { AchievementCard } from '../components/AchievementCard';
-import { BellDot } from 'lucide-react';
+import { BellDot, FileStack, ListChecks, ScanText } from 'lucide-react';
 import { supportsPayments } from '../api/payments';
 import { useUpdates, updateLabel } from '../api/updates';
 import { ChoiceSheet } from '../components/ChoiceField';
@@ -83,7 +83,7 @@ function ImageCacheRow({ active }: { active: boolean }) {
 export function SettingsScreen({ active = true }: { active?: boolean }) {
   const [sizeOpen, setSizeOpen] = useState(false);
   const update = useUpdates();
-  const { book, connection, preferences, updatePreferences, exitDemo, navigate } = useApp();
+  const { book, connection, preferences, updatePreferences, exitDemo, navigate, statements } = useApp();
   const vision = useSyncExternalStore(subscribeVisionTest, lastVisionTest);
   const budget = book && isPositiveAmount(book.budget) ? formatMoney(book.budget, book.currency) : '未设置';
   const connectionLabel = { online: '已连接', offline: '未连接', checking: '检查中', demo: '示例模式' }[connection];
@@ -101,6 +101,13 @@ export function SettingsScreen({ active = true }: { active?: boolean }) {
         <SettingsRow icon={BookOpen} title={bookName} value={bookAction} onClick={() => navigate(connection === 'offline' ? 'server' : 'books')} />
         <SettingsRow icon={Wallet} title="月度预算" value={book ? budget : undefined} disabled={!book} onClick={() => navigate('budget')} />
         <SettingsRow icon={Tags} title="分类与标签" disabled={!book} onClick={() => navigate('taxonomy')} />
+      </section>
+
+      <section className="ro-card ro-settings-group" aria-label="账单核对">
+        <SettingsRow icon={ScanText} title="批量补账" disabled={!statements.api} onClick={() => navigate('statement')} />
+        <SettingsRow icon={ListChecks} title="智能对账" disabled={!statements.api} onClick={() => navigate('reconcile')} />
+        <SettingsRow icon={FileStack} title="记账批次" disabled={!statements.api}
+          value={statements.pending.length ? statements.pending.length + ' 个待处理' : undefined} onClick={() => navigate('batches')} />
       </section>
 
       <section className="ro-card ro-settings-group" aria-label="服务与数据">

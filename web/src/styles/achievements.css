@@ -1,4 +1,4 @@
-.achievement-card, .meal-report, .rank-head {
+.achievement-card, .rank-head {
   display: block;
   width: 100%;
   padding: 16px;
@@ -30,18 +30,17 @@
 .rank-head .rank-label svg { margin-left: 0; color: inherit; }
 .rank-rows .rank-label { justify-content: center; font-size: 13px; font-weight: 600; }
 
-.meal-report { margin-top: 12px; }
-.achievement-who, .achievement-progress > span:first-child, .meal-heading, .rank-head > span:not(.achievement-track),
+.achievement-who, .achievement-progress > span:first-child, .rank-head > span:not(.achievement-track),
 .streak-row, .streak-row span, .awards-sheet h3, .rank-rows > div {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.achievement-who > svg, .meal-heading > svg:last-child, .rank-head svg:last-child { color: var(--muted); flex: none; }
+.achievement-who > svg, .rank-head svg:last-child { color: var(--muted); flex: none; }
 .achievement-progress { flex: 1; min-width: 0; }
 .achievement-progress strong { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.achievement-progress b, .meal-heading b { margin-left: auto; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.achievement-progress b { margin-left: auto; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .achievement-progress b { background: #f8f2e6; color: #795524; border-radius: 12px; padding: 3px 8px; }
 .achievement-track { display: block; height: 4px; background: var(--line); border-radius: 4px; margin-top: 10px; }
 .achievement-track i { display: block; height: 100%; border-radius: inherit; background: currentColor; }
@@ -50,9 +49,6 @@
 .achievement-numbers > span + span { border-left: 1px solid var(--line); }
 .achievement-numbers strong { display: block; font-size: min(5.3vw, 21px); line-height: 1.25; margin-bottom: 3px; font-weight: 650; }
 .achievement-numbers strong:not([class]) { color: var(--text, #202020); }
-.meal-heading { font-size: 15px; font-weight: 600; }
-.meal-heading b { color: var(--muted); font-size: 13px; }
-.meal-report .achievement-numbers strong { font-size: min(4.5vw, 18px); }
 .awards-sheet .sheet-heading > button:not(.help-trigger) { margin-left: auto; }
 .rank-head { background: var(--surface-inset); font-weight: 600; }
 .rank-head svg:last-child { margin-left: auto; }

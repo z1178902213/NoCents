@@ -18,6 +18,8 @@
     "@capacitor/local-notifications": "^7.0.7",
     "@capacitor/share": "^7.0.0",
     "@noble/hashes": "^1.8.0",
+    "@pdfsmaller/pdf-decrypt": "1.0.1",
+    "@zip.js/zip.js": "2.40.0",
     "lucide-react": "^0.468.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

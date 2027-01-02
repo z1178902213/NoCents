@@ -8,9 +8,9 @@ Base path `/api`. JSON money values are decimal strings. Dates are ISO local dat
 type Category = {id:string; name:string; icon?:string; color?:string; parent_id?:string|null};
 type BookIcon = 'book'|'home'|'wallet'|'travel'|'coffee'|'heart'|'shopping'|'briefcase'|'leaf'|'star';
 type Book = {id:string; name:string; currency:string; categories:Category[]; tags:string[]; budget:string; description:string; icon:BookIcon; cover_image:string|null};
-type Account = {id:string; book_id:string; name:string; type:'cash'|'bank'|'wallet'|'credit'|'asset'|'receivable'; currency:string; opening_balance:string; credit_limit:string; balance:string; available_credit:string};
+type Account = {id:string; book_id:string; name:string; type:'cash'|'bank'|'wallet'|'credit'|'asset'|'receivable'|'payable'; currency:string; opening_balance:string; credit_limit:string; balance:string; available_credit:string; anchor_date?:string|null; anchor_balance?:string|null};
 type Item = {title:string; amount:string; category_id?:string; tags?:string[]};
-type RecordInput = {id?:string; type:'expense'|'income'|'transfer'|'refund'; title:string; amount:string; meal_kcal?:number|null; currency:string; date:string; transaction_time?:string|null; account_id?:string|null; to_account_id?:string|null; to_amount?:string|null; category_id?:string|null; tags:string[]; items?:Item[]; images:string[]; merchant?:string; note?:string; refund_of?:string|null; source_id?:string|null};
+type RecordInput = {id?:string; type:'expense'|'income'|'transfer'|'refund'; title:string; amount:string; currency:string; date:string; transaction_time?:string|null; account_id?:string|null; to_account_id?:string|null; to_amount?:string|null; category_id?:string|null; tags:string[]; items?:Item[]; images:string[]; merchant?:string; note?:string; refund_of?:string|null; source_id?:string|null};
 type Record = RecordInput & {id:string; book_id:string; created_at?:string; advance_party?:string; advance_id?:string; advance_original_items?:Item[]};
 type ImageDay = {day:string; time?:string; source:'exif'|'media'|'capture'|'filename'|'modified'};
 type DateContext = {local_day:string; image_days:(ImageDay|null)[]};
@@ -41,7 +41,7 @@ Account accepts and returns an optional `icon` preset ID (up to 64 ASCII letters
 ## Advances and repayments
 
 - POST `/books/{id}/advances` accepts `{id,account_id,title,party,amount,date,note?,images?,personal_amount?,category_id?,record_id?}` and returns the advance transfer. The positive total payment minus the optional personal share goes into the system's same-currency receivable account. The share must be nonnegative and less than the total. A nonzero share creates a separate ordinary expense. Only that expense affects budgets and spending reports.
-- When `record_id` is present the server converts the specified expense in place. Its amount, currency and assigned payment account must agree with the submitted payment. Unassigned payments may be assigned at conversion. An expense linked to a refund cannot be converted. The transfer keeps its original ID, date, receipt images, source ID, tags, merchant and note. Original line items, if any, appear as read-only `advance_original_items` for the full purchase. No calories are assigned to either part. If no new category is supplied, the personal share inherits the original category.
+- When `record_id` is present the server converts the specified expense in place. Its amount, currency and assigned payment account must agree with the submitted payment. Unassigned payments may be assigned at conversion. An expense linked to a refund cannot be converted. The transfer keeps its original ID, date, receipt images, source ID, tags, merchant and note. Original line items, if any, appear as read-only `advance_original_items` for the full purchase. If no new category is supplied, the personal share inherits the original category.
 - POST `/books/{id}/advances/{advance_id}/repayments` accepts `{id,account_id,amount,date,note?,images?}` and returns a transfer out of the receivable account. The destination must belong to the same book and currency. Repayments cannot precede the advance date or exceed the amount still outstanding. Partial repayments are supported.
 - Supply a stable client-generated `id` for each operation. A retry with the same payload returns the original transfer. Reusing the ID for a different payload returns 409. All writes for a request happen in a single transaction.
 - The record list identifies the original transfer by `advance_party` and each repayment by its `advance_id` pointing to the transfer's record ID. The account list includes one read-only `receivable` account named 垫付待收 per used currency. Exclude it from user-selectable accounts. Ordinary record writes may not use this account or edit these transfers. Deleting a repayment via the ordinary record DELETE route restores the outstanding amount. Delete all repayments before deleting the advance. The separate personal expense remains independent.
@@ -75,7 +75,6 @@ Gold has no cash account ID, transfer, expense, income, budget or journal effect
 - POST `/books/{id}/records` RecordInput -> Record
 - 服务 1.5.0 起，普通流水、转账、垫付、收回和还款支持可空的 `transaction_time`，格式为本地时分 `HH:mm`（00:00–23:59），非法值返回 422。修改时省略该字段保留原时间，显式传 `null` 清除。兼容带时间的旧 ISO 日期，提取原文时分，不转换时区。纯日期旧账不补时分。账户流水与全部流水按交易日、交易时分、首次入账时间倒序，同日未知时分排在已知之后。
 - 自 1.1.3 起，记录响应中的 `created_at` 是服务端首次写入的只读 ISO 时间，保留微秒精度。修改或重复提交不会改变它。概览按该字段倒序取最近四笔，旧服务未返回时回退到交易日期。全部流水保留交易日期分组，交易时间相同再按入账时间排序。统计沿用交易日期。
-- 可选字段 `meal_kcal` 表示一笔餐食支出的估算热量，单位为千卡。传入 1 至 10000 的 JSON 整数或 `null`。非支出记录、历史未填写的记录均返回 `null`。编辑省略此字段保留原值，显式传 `null` 或改成非支出类型则清空。该值不参与收支、预算或账户余额计算。
 - POST `/books/{id}/records/batch` `{records:RecordInput[]}` -> Record[]. The batch is atomic. Each `source_id` is unique within the book. Retries return the prior record. Manual clients supply a stable `id`.
 - Receipt item allocation (1.6.1). Recognition keeps the original item amounts in the task and marks a mismatch with `uncertain: ["items"]`. The client shows the difference before posting. Matching splits are preserved. With a single mismatched item, its booked amount becomes the record amount. Multiple mismatched items are excluded from the posting unless the user reconciles them. Never infer the distribution of a discount.
 - For older clients, the create path only applies this fallback when the source belongs to a completed task in the same book and the submitted amount, currency and items match the stored candidate. The original recognition result stays unchanged. Other mismatches, including manual edits and imports, still fail validation.
@@ -171,13 +170,8 @@ Android 的 `PaymentDrafts` 插件在本机处理通知，默认关闭。用户�
 - POST `/books/{id}/imports/preview` multipart `file` and optional `sheet` -> `{session_id:string,sheets:string[],sheet:string,rows:RecordInput[],warnings:string[],errors:{row:number,error:string}[]}`. Stores upload in book directory. Recognize original headers automatically. Skip summary/formula rows; surface missing mappings/errors. Mixed column names supported from provided workbook. Do not import member/weight. Avoid auto-combining overlapping sheets.
 - POST `/books/{id}/imports/commit` `{session_id:string,rows?:RecordInput[]}` -> `{imported:number,skipped:number,warnings:string[]}`. Stable source IDs file+sheet+row protect repeat.
 - GET `/books/{id}/export?format=xlsx|csv` -> download
-- Excel 和 CSV 导出包含「餐食热量（千卡）」列。Excel 导入识别同名列及 `meal_kcal`，没有该列时留空，热量无效时保留账目并在预览中提示。旧数据库及旧备份恢复时自动补列。
 - GET `/backup` -> consistent SQLite+images zip, no secrets in backup; can include all books as independent data, no financial aggregate
 - POST `/backup/restore` multipart `file` -> `{ok:true}`. Validate expected archive structure, restore SQLite+images. UI asks explicit confirmation.
-
-## 餐食识别
-
-原有识别请求同时返回候选项的 `meal_kcal`。模型只在单笔餐饮的菜品和个人分量明确时估算，不按支付金额推算。仅有商户名或支付金额、图片看不清、多人份量不明、混合消费及非餐饮均要求返回 `null`。无法确定关联凭证、值异常或模型标注热量不确定时，服务端将该值留空。估算值可在确认账目时修改或清空。
 
 ## Magpie management (integration module owned separately)
 
@@ -203,7 +197,6 @@ Frontend persistent settings: server URL (empty = same origin web; native defaul
 - 以当前账本截至本地今天的收支日期计算记账天数、经验与徽章。转账、垫付、回款和退款不增加记账经验。垫付收齐仅用于专属徽章。昵称仅保存在当前设备。
 - 第 n 级的累计经验门槛为 `n × (n + 9)`，范围 0 至 100。连续记账第 1、2–6、7–29、30 天起每天分别增加 10、12、15、18 点。同日多笔只计一次。补账、修改和删除会重算进度及首次达成日期。
 - 周年按首笔收支的日历日期计算，闰年 2 月 29 日到平年按 2 月 28 日。日入斗金仅汇总同一自然日的人民币收入。
-- 餐饮占比使用所选时段内账本本币的餐饮支出与总支出，退款单列。混合小票优先使用餐饮明细。每元估算千卡仅使用有热量值的餐食及其对应餐费，缺失值不按零计算。非人民币不套用人民币称号区间。
 
 ## 随账单记录往来
 
@@ -211,3 +204,30 @@ Frontend persistent settings: server URL (empty = same origin web; native defaul
 - `fund_flow` 可选。支出的 `advance` 把付款账户的资金转入系统垫付账户。收入的 `borrow` 从系统借款账户转入到账账户。支出的 `borrow_spend` 直接从系统借款账户扣款并计一次消费，传空的 `account_id`。只在本人确实用借款直接付款时使用最后一种。
 - `advance_party` 保存可选对方，空字符串表示匿名往来。旧数据沿用原值。空白标题自动补全。单个账本每个币种各有一个受保护的 `receivable` 和 `payable`，首次使用才创建。借款负余额按符号并入资产，两种账户均不能作为普通记账账户使用。
 - 归还和收回均用 `POST /api/books/{book_id}/advances/{advance_id}/repayments`。服务按原记录确定方向，借款还款带有 `fund_flow=repay`。允许分次和跨同币种账户结清，禁止超额。结清不重复计收支。垫付、借入、还款和收款的类型为 `transfer`，借款消费为 `expense`。
+
+## 批量补账和账户对账（账本服务 1.7.0）
+
+以下路径相对 `/api/books/{book_id}/batches`，每次只能访问当前账本。金额和有符号余额使用十进制字符串。只把交易行变成候选，账单合计和页面小计仅参与检查。
+
+| 方法和路径 | 输入和作用 |
+| --- | --- |
+| `POST` 根路径 | multipart，多个 `files` 与 JSON 字符串 `options`。返回等待中的批次 |
+| `GET` 根路径、`GET /{id}` | 按创建时间倒序的概要、单个批次详情 |
+| `POST /{id}/retry` | 传入要更新的 options 字段。保留已处理行，优先复用已通过校验的图块。已提交的批次不能另选账户和月份 |
+| `POST /{id}/preview` | `{revision,decisions}`，在事务内试算并回滚，不提交账户、关联、调整或流水 |
+| `POST /{id}/commit` | 同上，按选择原子提交，可分次处理 |
+| `POST /{id}/adjust` | `{revision,type,reason}`。系统重算剩余差额，type 为 adjustment、expense 或 income。不接收客户端指定的差额金额 |
+| `POST /{id}/undo` | `{revision}`。按批次撤销并核对后续修改，冲突返回 409 |
+| `DELETE /{id}` | 取消尚无已确认操作的批次，可在处理中取消。后续模型响应无法恢复该任务 |
+
+`options.mode` 为 batch 或 reconcile。智能对账必填 `account_id` 和 `month`（YYYY-MM），另可填 `opening`、`closing`、`anchor_date` 和 `anchor_balance`。两种模式都可用 `note`、`date_context`、`use_ai`、`mappings`、`images` 和 `task_id`。转入旧识图任务要求图片与原任务一致。批次成功生成后隐藏原待办，取消或撤销恢复待办。日期优先读取行与分组，列表不以手机状态栏时间补齐每行的发生时分。
+
+支持 CSV、TSV、分隔文本 TXT、XLS、XLSX、PDF 和常用截图。单个文件最大 20 MiB，一次 1 至 30 个，合计最大 80 MiB，最多 30,000 行。单个 PDF 最多 80 页。ZIP 和支持的加密 PDF 在客户端用用户提供的密码打开，服务端没有密码参数。列映射请求含 `key, headers, sample, suggested`，按表头摘要提交 `mappings[key] = {date: 0, title: 1, amount: 2}` 这样的零基列号，限当前账本复用。表格、PDF 原件仅供重试，完成或撤销后移除，未完成文件在 24 小时后由清理流程移除。凭证图片与结构化历史随账本备份。原件过期或恢复备份后如需重新解析，可重新选择文件。
+
+批次状态依次涉及 queued、processing、ready、partial、failed、done 和 undone。概要含 `id,book_id,mode,status,files,created_at,updated_at,progress,message,pending,applied`，progress 为 0 到 100。详情增加 `revision,options,warnings,entries,mappings,balance,changes,can_undo`。每行含 `id,record,group,reason,action,sources`，可含银行入账日 `posted_date`、原流水 `target`、备选 `alternatives`、关联行 `related_id`、新账户建议 `suggestion`、历史差额 `replaces_adjustment`、处理标记 `applied`。来源保留原文件名、页码、表名、行号或截图位置及可用的渠道、流水号。
+
+- new 为建议新增，matched 为已有流水，suspect 为需判断，correction 为存在差异，extra 为仅账本中存在，ignored 为失败等不计入收支的行。相同流水来源不会重复记账。跨渠道凭证只在证据足够且对应关系唯一时合并。
+- 决策为 `{id,action,record?,target_id?,create_account?,replace_adjustment?}`。create 新增、link 关联、replace 更正、delete 删除账本多出的原记录、dismiss 忽略或保留原账。关联同批交易时省略目标 ID，并一起确认被关联的交易。新账户建议以服务端匹配为准。冲回同额调整需显式选择，且日期、金额、方向、账户同时通过检查。重传同一提交可安全获得已处理结果。批次或账本已变化时先重新核对。
+- `balance` 包含期初和期末 `opening,closing,ledger_opening,ledger_closing`、预计期末 `projected`、期初差 `opening_difference`、当前期末差 `gap`、预计剩余差 `difference`（外部减账本）、首个分歧 `first_gap`、完整性 `complete`、调整许可 `can_adjust` 和解释 `reason`。未知余额保持空白。支付平台账单不能单独证明整张银行卡的期末余额。专用 adjustment 只计入所选账户余额，不计收支和预算。
+- `PATCH /api/books/{book_id}/accounts/{account_id}` 可设置 `anchor_date` 与 `anchor_balance`。只填日期时锁定账本当日日终余额，显式传空日期解除基准。基准日及以前的交易仍计入历史统计，基准日后才继续累加到账户余额。跨月交易可保留原交易日，并按对应账户的银行入账日核对余额。
+- 开启 AI 后图片或扫描页的可见内容会交给所选模型，结构化文件仅发送分类所需的脱敏短文本与分类目录。关闭 AI 时仍可解析可读取文字的表格和 PDF，不发送图片或扫描页。文件和模型返回都是待核对数据，不能自行触发入账。

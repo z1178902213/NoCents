@@ -25,11 +25,9 @@ from .ledger import (
     book_to_dict,
     image_path,
     normalize_currency,
-    record_to_dict,
     require_book,
     task_to_dict,
 )
-from .models import MAX_MEAL_KCAL
 from .money import decimal_value, money_text
 from .receipt_accounts import resolve_receipt_account
 from .receipt_categories import decode_category_keys, prompt_catalog, receipt_categories, suggested_tags
@@ -216,7 +214,7 @@ def _candidate(
             uncertain_field("currency")
 
     images = _candidate_images(raw, task_images)
-    # Resolve ambiguous whole-batch attribution before using dates, calories or duplicate hints.
+    # Resolve ambiguous whole-batch attribution before using dates or duplicate hints.
     if multi_payment and len(images) > 1 and set(images) == set(task_images):
         images = []
     if task_images and not images:
@@ -285,11 +283,6 @@ def _candidate(
         except ValueError:
             uncertain_field("to_amount")
 
-    meal_kcal = raw.get("meal_kcal")
-    if (kind != "expense" or type(meal_kcal) is not int or not 1 <= meal_kcal <= MAX_MEAL_KCAL
-            or {"meal_kcal", "images", "type"}.intersection(uncertain)):
-        meal_kcal = None
-
     merchant = str(raw.get("merchant") or "").strip()
     title = str(raw.get("title") or "").strip() or merchant
     # A screenshot may be taken well after payment. Only a transaction clock rules out a match.
@@ -336,7 +329,6 @@ def _candidate(
         "items": cleaned_items,
         "images": images,
         "merchant": merchant,
-        "meal_kcal": meal_kcal,
         "note": str(raw.get("note") or ""),
         "refund_of": raw.get("refund_of") or None,
         "source_id": f"{task['id']}:{index}",
@@ -435,15 +427,12 @@ def recognize_task(connection: sqlite3.Connection, task: sqlite3.Row) -> list[di
         "每笔必须给出 image_indices，填入直接证明该笔交易的来源图编号（从1开始的整数数组）。"
         "同笔付款的截图与商品照片可填多个编号；一张图有多笔时可重复引用该编号。"
         "不要把整批图片分配给每笔交易。无法确认来源时填空数组并在 uncertain 加入 images。"
-        "仅当单笔餐饮支出的菜品与个人份量有明确凭据时，在 meal_kcal 粗估这一餐的总热量（正整数千卡）。"
-        "只有支付金额、仅有商户名、信息看不清、非餐饮、多人分量不明或混合消费，均填 null。"
-        "不得按金额推断热量，不要将同一餐重复估算或将其他凭证的菜品算在本笔。"
         "仅返回 JSON 对象：{\"records\":[{\"type\":\"expense|income|transfer|refund\","
         "\"title\":\"\",\"amount\":\"\",\"currency\":\"\",\"date\":\"\",\"date_text\":\"\","
         "\"transaction_time\":null,\"status_bar_time\":null,"
         "\"account_id\":null,\"account_text\":\"\",\"to_account_id\":null,\"to_account_text\":\"\","
         "\"to_amount\":null,\"category_id\":null,\"additional_category_ids\":[],"
-        "\"tags\":[],\"items\":[],\"image_indices\":[],\"meal_kcal\":null,\"merchant\":\"\",\"note\":\"\",\"uncertain\":[]}]}。"
+        "\"tags\":[],\"items\":[],\"image_indices\":[],\"merchant\":\"\",\"note\":\"\",\"uncertain\":[]}]}。"
     )
     user_content: list[dict[str, Any]] = [
         {"type": "text", "text": instructions + "\n账本上下文：" + json.dumps(context, ensure_ascii=False, separators=(",", ":")) + "\n补充文字：" + task["note"]}
@@ -652,7 +641,9 @@ def list_tasks(book_id: str):
     with get_connection() as connection:
         require_book(connection, book_id)
         rows = connection.execute(
-            "SELECT * FROM recognition_tasks WHERE book_id=? ORDER BY created_at DESC,id DESC", (book_id,)
+            """SELECT t.* FROM recognition_tasks t WHERE t.book_id=? AND NOT EXISTS (
+                SELECT 1 FROM statement_batches b WHERE b.book_id=t.book_id AND b.task_id=t.id AND b.hide_task=1
+            ) ORDER BY t.created_at DESC,t.id DESC""", (book_id,)
         ).fetchall()
         return [task_to_dict(row) for row in rows]
 

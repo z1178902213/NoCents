@@ -8,7 +8,6 @@ import shutil
 import unicodedata
 import uuid
 from contextlib import asynccontextmanager
-from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -18,7 +17,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import advances, ai, backup, excel, gold
+from . import advances, ai, backup, excel, gold, statement_batches
+from .statement_worker import StatementWorker
 from .ai import AIWorker
 from .payment_notifications import router as payment_router
 from .config import get_data_dir, get_settings, update_settings
@@ -31,12 +31,12 @@ from .ledger import (
     get_summary,
     list_records,
     normalize_currency,
-    record_to_dict,
     require_book,
     save_batch,
     update_record,
 )
 from .presets import extend_presets
+from .account_balances import has_adjustment, set_anchor
 from .models import (
     AccountCreate,
     AccountPatch,
@@ -50,7 +50,7 @@ from .models import (
 )
 from .money import ZERO, decimal_value, money_text, normalize_date
 
-VERSION = "1.6.1"
+VERSION = "1.7.0"
 DEFAULT_CATEGORIES, DEFAULT_TAGS = extend_presets([
     {"id": "food", "name": "餐饮", "icon": "utensils", "color": "#F59E0B", "parent_id": None},
     {"id": "transport", "name": "交通", "icon": "bus", "color": "#3B82F6", "parent_id": None},
@@ -156,7 +156,7 @@ def patch_book(book_id: str, payload: BookPatch):
         if changes.get("categories") is not None:
             # Validate references and apply the taxonomy under the same writer lock.
             connection.execute("BEGIN IMMEDIATE")
-        book = require_book(connection, book_id)
+        require_book(connection, book_id)
         if "name" in changes:
             name = (changes["name"] or "").strip()
             if not name:
@@ -206,6 +206,7 @@ def delete_book(book_id: str):
     data_dir = get_data_dir()
     shutil.rmtree(data_dir / "images" / book_id, ignore_errors=True)
     shutil.rmtree(data_dir / "imports" / book_id, ignore_errors=True)
+    shutil.rmtree(data_dir / "statements" / book_id, ignore_errors=True)
     return {"ok": True}
 
 
@@ -270,7 +271,7 @@ def patch_account(book_id: str, account_id: str, payload: AccountPatch):
                 "SELECT 1 FROM records WHERE book_id=? AND (account_id=? OR to_account_id=?) LIMIT 1",
                 (book_id, account_id, account_id),
             ).fetchone()
-            if used:
+            if used or row["anchor_date"] or has_adjustment(connection, book_id, account_id):
                 raise bad_request("已有流水的账户不能修改币种")
         opening = decimal_value(values["opening_balance"], "期初余额")
         limit = decimal_value(values["credit_limit"], "信用额度")
@@ -280,6 +281,12 @@ def patch_account(book_id: str, account_id: str, payload: AccountPatch):
             "UPDATE accounts SET name=?,type=?,currency=?,opening_balance=?,credit_limit=?,icon=? WHERE id=? AND book_id=?",
             (values["name"], values["type"], values["currency"], money_text(opening), money_text(limit), values["icon"], account_id, book_id),
         )
+        if "anchor_date" in changes or "anchor_balance" in changes:
+            account = connection.execute("SELECT * FROM accounts WHERE id=? AND book_id=?", (account_id, book_id)).fetchone()
+            try:
+                set_anchor(connection, book_id, account, changes.get("anchor_date", row["anchor_date"]), changes.get("anchor_balance"))
+            except ValueError as error:
+                raise bad_request(str(error)) from None
         connection.commit()
         return next(item for item in accounts_with_balances(connection, book_id) if item["id"] == account_id)
 
@@ -298,7 +305,7 @@ def delete_account(book_id: str, account_id: str):
             "SELECT COUNT(*) AS count FROM records WHERE book_id=? AND (account_id=? OR to_account_id=?)",
             (book_id, account_id, account_id),
         ).fetchone()["count"]
-        if used:
+        if used or has_adjustment(connection, book_id, account_id):
             raise bad_request("账户已被账目使用，不能删除")
         connection.execute("DELETE FROM accounts WHERE id=? AND book_id=?", (account_id, book_id))
         connection.commit()
@@ -396,11 +403,14 @@ async def lifespan(app: FastAPI):
     init_db()
     app.state.ai_worker = AIWorker()
     app.state.ai_worker.recover()
+    app.state.statement_worker = StatementWorker()
+    app.state.statement_worker.recover()
     app.state.gold_worker = gold.GoldWorker()
     app.state.gold_worker.start()
     try:
         yield
     finally:
+        app.state.statement_worker.shutdown()
         app.state.gold_worker.shutdown()
         app.state.ai_worker.shutdown()
 
@@ -439,6 +449,7 @@ def create_app() -> FastAPI:
     application.include_router(advances.router, prefix="/api")
     application.include_router(gold.router, prefix="/api")
     application.include_router(ai.router, prefix="/api")
+    application.include_router(statement_batches.router, prefix="/api")
     application.include_router(payment_router, prefix="/api")
     application.include_router(excel.router, prefix="/api")
     application.include_router(backup.router, prefix="/api")

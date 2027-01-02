@@ -10,7 +10,7 @@ def row(key, **fields):
         "title": "午餐", "merchant": "面馆", "images": ["a"], "account_id": "wallet",
         "to_account_id": None, "to_amount": None, "duplicate_id": None, "uncertain": [],
         "category_id": "food", "additional_category_ids": [], "tags": [], "items": [],
-        "meal_kcal": None, "note": "", "refund_of": None, **fields,
+        "note": "", "refund_of": None, **fields,
     }
 
 

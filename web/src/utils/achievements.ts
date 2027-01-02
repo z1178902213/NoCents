@@ -31,15 +31,6 @@ export function levelInfo(xp: number) {
   return { xp, level, title, next, progress: level === 100 ? 1 : (xp - floor) / (next - floor) };
 }
 
-export const mealBands = [
-  { min: 0, label: '精致品鉴家' },
-  { min: 15, label: '烟火美食家' },
-  { min: 30, label: '实惠饭搭子' },
-  { min: 50, label: '能量魔术师' },
-] as const;
-
-export const mealTitle = (ratio: number) => mealBands.filter(b => ratio >= b.min).at(-1)?.label;
-
 export function isFoodCategory(book: Book, id?: string | null) {
   const visited = new Set<string>();
   while (id && !visited.has(id)) {
@@ -53,34 +44,6 @@ export function isFoodCategory(book: Book, id?: string | null) {
 }
 
 // Gross purchases answer how spending was allocated. Refunds are separate cash flows.
-// Calorie density only compares meals with a known estimate to their own cost.
-export function mealStats(rows: AccountRecord[], book: Book) {
-  const expenses = rows.filter(r => r.book_id === book.id && r.currency === book.currency && r.type === 'expense');
-  const food: string[] = [];
-  const meals: AccountRecord[] = [];
-  const mealCosts: string[] = [];
-  let kcal = 0;
-  for (const row of expenses) {
-    const parts = row.items?.filter(part => isFoodCategory(book, part.category_id || row.category_id));
-    // A mixed receipt may include non-food goods. Only price its meal lines.
-    const cost = parts?.length ? sumAmounts(parts.map(part => part.amount))
-      : row.meal_kcal || (!row.items?.length && isFoodCategory(book, row.category_id)) ? row.amount : null;
-    if (!cost) continue;
-    food.push(cost);
-    if (row.meal_kcal && row.meal_kcal > 0) {
-      meals.push(row);
-      mealCosts.push(cost);
-      kcal += row.meal_kcal;
-    }
-  }
-  const total = numericAmount(sumAmounts(expenses.map(r => r.amount)));
-  const spent = sumAmounts(food);
-  const sampled = sumAmounts(mealCosts);
-  const perUnit = numericAmount(sampled) > 0 ? kcal / numericAmount(sampled) : null;
-  return { spent, sampled, kcal, meals, share: total ? numericAmount(spent) / total : 0, perUnit,
-    title: book.currency === 'CNY' && perUnit !== null ? mealTitle(perUnit) : undefined };
-}
-
 const series = [
   ['first', '开张大吉', '累计收支', '笔', [1, 10, 100, 1000, 10000]],
   ['week', '一日不落', '最长连续记账', '天', [7, 30, 100, 180, 365]],
@@ -94,7 +57,6 @@ const series = [
   ['paper', '票据藏家', '带凭证的收支', '笔', [1, 10, 50, 100, 500]],
   ['category', '井井有条', '使用过的分类', '个', [3, 5, 8, 12, 20]],
   ['tag', '标签达人', '带标签的收支', '笔', [1, 10, 50, 100, 500]],
-  ['taste', '舌尖手账', '记录有热量的餐食', '笔', [1, 10, 50, 100, 500]],
   ['mealDays', '人间烟火', '记录餐饮消费', '天', [7, 30, 90, 180, 365]],
   ['settled', '如数归来', '全额收回垫付', '笔', [1, 3, 10, 30, 100]],
 ] as const;
@@ -135,7 +97,7 @@ export function achievements(records: AccountRecord[], book: Book, today = today
     }
   };
   let xp = 0, streak = 0, longest = 0, previous = 0;
-  let incomes = 0, expenses = 0, receipts = 0, meals = 0, tagged = 0, both = 0, mealDays = 0, full = 0;
+  let incomes = 0, expenses = 0, receipts = 0, tagged = 0, both = 0, mealDays = 0, full = 0;
   const categories = new Set<string>();
   const months = new Map<string, number>();
   for (const [i, date] of dates.entries()) {
@@ -160,8 +122,7 @@ export function achievements(records: AccountRecord[], book: Book, today = today
       if (r.category_id) categories.add(r.category_id);
       for (const item of r.items || []) if (item.category_id) categories.add(item.category_id);
       if (r.type !== 'expense') continue;
-      if (r.meal_kcal && r.meal_kcal > 0) meals++;
-      if (r.meal_kcal || isFoodCategory(book, r.category_id) || r.items?.some(p => isFoodCategory(book, p.category_id))) ate = true;
+      if (isFoodCategory(book, r.category_id) || r.items?.some(p => isFoodCategory(book, p.category_id))) ate = true;
     }
     if (ate) mealDays++;
     update('first', expenses + incomes, date);
@@ -175,7 +136,6 @@ export function achievements(records: AccountRecord[], book: Book, today = today
     update('paper', receipts, date);
     update('category', categories.size, date);
     update('tag', tagged, date);
-    update('taste', meals, date);
     update('mealDays', mealDays, date);
   }
   if (dates.length) {

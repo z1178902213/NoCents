@@ -30,6 +30,7 @@ import { RecordsScreen } from './screens/RecordsScreen';
 import { ReportScreen } from './screens/ReportScreen';
 import { ServerScreen } from './screens/ServerScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
+import { StatementScreen } from './screens/StatementScreen';
 import { TaxonomyScreen } from './screens/TaxonomyScreen';
 import { ThemeScreen } from './screens/ThemeScreen';
 import { ToastViewport } from './components/ui';
@@ -39,7 +40,7 @@ import type { MainPage } from './types';
 
 function RoutedApp() {
   useEffect(observeUpdates, []);
-  const { route, book, preferences, startRecognition, goBack, navigate, notify } = useApp();
+  const { route, book, preferences, recognizeImages, goBack, navigate, notify } = useApp();
   const overlayRoute = route.name === 'record' || route.name === 'books';
   const backgroundRoute = useRef<Route>(overlayRoute ? { name: 'home' } : route);
   if (!overlayRoute) backgroundRoute.current = route;
@@ -67,13 +68,13 @@ function RoutedApp() {
     if (!book || !sharedFiles.length || sharing.current) return;
     sharing.current = true;
     const files = sharedFiles;
-    void startRecognition(files)
+    void recognizeImages(files)
       .catch(() => undefined)
       .finally(() => {
         sharing.current = false;
         setSharedFiles(previous => previous.slice(files.length));
       });
-  }, [book, sharedFiles, startRecognition]);
+  }, [book, sharedFiles, recognizeImages]);
   useEffect(() => {
     if (!supportsDailyReminder()) return;
     const demo = preferences.demoMode;
@@ -116,6 +117,12 @@ function RoutedApp() {
     case 'record': screen = <RecordDetailScreen />; break;
     case 'report': screen = <ReportScreen />; break;
     case 'recognition': screen = <RecognitionScreen />; break;
+    case 'statement':
+    case 'reconcile':
+    case 'batches':
+    case 'batch':
+      screen = <StatementScreen key={[book?.id, backgroundRoute.current.name, backgroundRoute.current.id].join('/')} />;
+      break;
     case 'books': break;
     case 'accounts': screen = <AccountsScreen />; break;
     case 'account': screen = <AccountDetailScreen key={backgroundRoute.current.id} />; break;

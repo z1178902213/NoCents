@@ -44,7 +44,7 @@ function AccountCard({ account, onEdit }: { account: Account; onEdit: () => void
 }
 
 export function AccountDetailScreen() {
-  const { route, book, accounts, records, loading, connection, goBack } = useApp();
+  const { route, book, accounts, records, loading, connection, goBack, navigate, preferences } = useApp();
   const account = accounts.find(item => item.id === route.id && item.book_id === book?.id);
   const [editing, setEditing] = useState(false);
   const [today, setToday] = useState(todayISO);
@@ -72,11 +72,16 @@ export function AccountDetailScreen() {
 
   return (
     <main className="page account-detail">
-      <TopBar title="账户详情" back />
+      <TopBar title="账户详情" back action={account && !preferences.demoMode &&
+        <Button variant="secondary" size="small" onClick={() => navigate('reconcile', account.id)}>智能对账</Button>} />
       {!account ? loading ? <LoadingBlock /> : connection === 'offline'
         ? <InlineNotice tone="warning">账户尚未加载，请检查服务器连接。</InlineNotice>
         : <EmptyState title="账户不存在或已删除" action={<Button onClick={goBack}>返回资产</Button>} /> : <>
         <AccountCard account={account} onEdit={() => setEditing(true)} />
+        {account.anchor_date && <button type="button" className="account-anchor" onClick={() => setEditing(true)}>
+          <span>余额基准日 · {account.anchor_date}</span>
+          <strong>{account.anchor_balance ? formatMoney(account.anchor_balance, account.currency) : '—'}</strong>
+        </button>}
         <div className="account-history-heading">
           <h2>账户流水</h2>
           <span className="journal-count" aria-live="polite">{filtered.length} 笔</span>

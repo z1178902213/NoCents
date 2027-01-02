@@ -129,6 +129,7 @@ function RecognitionReview() {
     navigate,
     refreshBook,
     startRecognition,
+    startStatement,
     updateRecognitionTask,
     finishRecognitionTasks,
     notify,
@@ -332,7 +333,6 @@ function RecognitionReview() {
       date: mergedDate.date,
       date_source: mergedDate.date_source,
       ...mergeReceiptTime(candidates),
-      meal_kcal: null,
       id: newId(),
       skippedAccountSides: receiptSides.filter(side => candidates.some(item => item.skippedAccountSides?.includes(side))),
       amount: sumAmounts(candidates.map((candidate) => candidate.amount)),
@@ -493,6 +493,11 @@ function RecognitionReview() {
           {(failed || hasCandidates || !hadResults) && <button type="button" className="receipt-cancel"
             disabled={submitting || loading} onClick={() => setCancelling(true)}>取消任务</button>}
         </div>}
+        {!preferences.demoMode && !processing && photos.length > 0 && (hasCandidates || !hadResults) &&
+          <button type="button" className="text-button receipt-to-batch" disabled={submitting || loading || readingFiles}
+            onClick={() => startStatement(draft?.files || [], task, note)}>
+            <Layers2 size={16} aria-hidden />改用批量补账
+          </button>}
         <input ref={fileInput} className="visually-hidden" tabIndex={-1} aria-hidden="true" type="file" accept="image/*" multiple
           onChange={event => { const files = Array.from(event.target.files || []); event.target.value = ''; picker.input(files); }} />
         {noteOpen && !processing && <div className="receipt-note recognition-note">
@@ -548,7 +553,7 @@ function RecognitionReview() {
                   <button type="button" className="candidate-check" disabled={submitting} aria-label={`${chosen ? '取消选择' : '选择'}${label}`} aria-pressed={chosen}
                     onClick={() => toggle(candidate.id)}><span className="candidate-checkbox" aria-hidden>{chosen && <Check size={16} strokeWidth={3} />}</span></button>
                   <button type="button" className={`candidate-main ${money.length > 12 ? 'has-long-amount' : ''}`} aria-label={`编辑${label}`} disabled={submitting} onClick={() => openEditor(candidate)}>
-                    <span className="candidate-title"><strong>{label}{candidate.type === 'expense' && candidate.fund_flow !== 'advance' && !!candidate.meal_kcal && ` · 约 ${candidate.meal_kcal} 千卡`}</strong><Pencil size={14} aria-hidden /></span>
+                    <span className="candidate-title"><strong>{label}</strong><Pencil size={14} aria-hidden /></span>
                     <strong data-flow={hasAmount ? candidate.type : undefined} className={`candidate-amount ${income ? 'income' : ''}`}>{money}</strong>
                   </button>
                 </div>

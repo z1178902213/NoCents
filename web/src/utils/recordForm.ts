@@ -35,7 +35,6 @@ export function normalizeRecordInput(value: RecordInput, original?: RecordInput 
     ...(splitsCanceled ? { items: [] } : {}),
     ...(value.fund_flow ? { title: flowTitle(value), advance_party: value.advance_party?.trim() || '' } : {}),
     ...(value.type !== 'transfer' ? { to_account_id: null, to_amount: null } : {}),
-    ...(value.type !== 'expense' ? { meal_kcal: null } : {}),
     ...(value.type !== 'refund' ? { refund_of: null } : {}),
   };
   return { record, splitsCanceled };

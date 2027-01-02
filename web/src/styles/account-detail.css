@@ -11,6 +11,33 @@
   overflow-wrap: anywhere;
 }
 .account-detail-card:active { opacity: .7; }
+.account-anchor {
+  display: flex;
+  align-items: center;
+  gap: 4px 10px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 2px;
+  color: var(--muted);
+  font-size: max(13px, .95rem);
+  overflow-wrap: anywhere;
+}
+.anchor-label { display: flex; align-items: center; gap: 4px; }
+.signed-balance { position: relative; }
+.signed-balance input { width: 100%; padding-right: 44px; }
+.signed-balance button {
+  position: absolute;
+  right: 0;
+  inset-block: 0;
+  width: 44px;
+  font-size: 1.3rem;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+}
+.receipt-to-batch { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; }
 .account-identity, .account-edit, .account-history-heading {
   display: flex;
   align-items: center;

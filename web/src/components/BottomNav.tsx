@@ -15,7 +15,7 @@ const items = [
 export interface BottomNavHandle { setProgress: (drop: Droplet) => void }
 
 export const BottomNav = forwardRef<BottomNavHandle, { current: MainPage }>(function BottomNav({ current }, ref) {
-  const { navigate, book, loading, startRecognition, notify, route, preferences } = useApp();
+  const { navigate, book, loading, connection, recognizeImages, notify, route, preferences } = useApp();
   const [picker] = useState(createReceiptPicker);
   useLayoutEffect(() => picker.cancel, [picker, current, route.name, route.id, book?.id,
     preferences.serverUrl, preferences.accessKey, preferences.demoMode]);
@@ -88,9 +88,9 @@ export const BottomNav = forwardRef<BottomNavHandle, { current: MainPage }>(func
             </button>
           );
         })}
-        <button type="button" className="nav-add" disabled={loading} aria-label="记一笔"
+        <button type="button" className="nav-add" disabled={loading || (!book && connection === 'checking')} aria-label="记一笔"
           onClick={() => book
-            ? void picker.pick(startRecognition, () => images.current?.click(), message => notify(message, 'error'))
+            ? void picker.pick(recognizeImages, () => images.current?.click(), message => notify(message, 'error'))
             : navigate('books', 'new')}>
           <Plus size={24} strokeWidth={2.5} aria-hidden />
         </button>

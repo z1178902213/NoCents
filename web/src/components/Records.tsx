@@ -84,13 +84,12 @@ function RecentTags({ tags }: { tags: string[] }) {
   </span>;
 }
 
-export function RecordRow({ record, onOpen, compact = false, recent = false, groupedByDate = false, showMeal = false, forAccount }: {
+export function RecordRow({ record, onOpen, compact = false, recent = false, groupedByDate = false, forAccount }: {
   record: AccountRecord;
   onOpen?: () => void;
   compact?: boolean;
   recent?: boolean;
   groupedByDate?: boolean;
-  showMeal?: boolean;
   forAccount?: Account;
 }) {
   const { book, accounts, receivables, navigate } = useApp();
@@ -131,9 +130,8 @@ export function RecordRow({ record, onOpen, compact = false, recent = false, gro
     const metadata = [
       !groupedByDate && formatDate(record.date, record.date.slice(0, 4) !== String(new Date().getFullYear())),
       recordTime(record),
-      showMeal && record.meal_kcal ? `约 ${record.meal_kcal} 千卡` : '',
       kind,
-      !showMeal && detail,
+      detail,
     ].filter(Boolean).join(' · ');
     return <button type="button" className={`record-row ro-record-row ledger-entry ${thumbnail ? 'ledger-entry-pictured' : ''} ${formatMoney(amount.amount, amount.currency).length > 12 ? 'has-long-amount' : ''}`} onClick={onOpen || (() => navigate('record', record.id))}>
       {marker && <span className="entry-marker" data-tone={tone}>

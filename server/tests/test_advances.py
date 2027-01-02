@@ -75,7 +75,7 @@ def test_in_place_conversion(client, ledger):
     path, data = ledger
     old = expense_payload(
         data["account_id"], id="old", amount="100", source_id="receipt:1", merchant="商家",
-        note="原备注", category_id="food", tags=["同事"], meal_kcal=320, transaction_time="12:20",
+        note="原备注", category_id="food", tags=["同事"], transaction_time="12:20",
         items=[{"title": "拌面", "amount": "100.00", "category_id": "food", "tags": []}],
         images=[f"/api/files/{path.split('/')[-1]}/meal.jpg"],
     )
@@ -94,7 +94,6 @@ def test_in_place_conversion(client, ledger):
     assert balances(client, path)[data["account_id"]] == "900.00"
     records = client.get(path + "/records").json()
     assert len(records) == 2
-    assert all(not row.get("meal_kcal") for row in records)
     expense = next(item for item in records if item["type"] == "expense")
     assert expense["category_id"] == "food" and expense["amount"] == "28.31"
     assert expense["transaction_time"] == old["transaction_time"]
@@ -211,7 +210,7 @@ def test_inline_fund_flow_batch_and_retries(client, ledger):
     assert balances(client, path)[main["to_account_id"]] == "100.00"
     rows = [dict(common, title="周转", type="income", fund_flow="borrow", source_id="task:0", advance_party="朋友"),
             dict(common, title="午饭", type="expense", amount="20", account_id=None, fund_flow="borrow_spend",
-                 category_id="food", meal_kcal=500, source_id="task:1"),
+                 category_id="food", source_id="task:1"),
             dict(common, title="电影", type="expense", amount="30", source_id="task:2")]
     response = client.post(path + "/fund-records/batch", json={"records": rows})
     assert response.status_code == 200, response.text
@@ -219,7 +218,7 @@ def test_inline_fund_flow_batch_and_retries(client, ledger):
     loan, purchase, ordinary = response.json()
     liability = loan["account_id"]
     assert loan["type"] == "transfer" and loan["to_account_id"] == data["account_id"]
-    assert purchase["account_id"] == liability and purchase["meal_kcal"] == 500
+    assert purchase["account_id"] == liability
     assert balances(client, path)[liability] == "-120.00"
     assert balances(client, path)[data["account_id"]] == "970.00"
     assert ordinary["type"] == "expense"

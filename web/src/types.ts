@@ -84,6 +84,8 @@ export interface GoldAccount extends GoldHolding, GoldPerformance {
 
 export interface Account {
   icon?: string;
+  anchor_date?: string | null;
+  anchor_balance?: string | null;
   id: string;
   book_id: string;
   name: string;
@@ -124,7 +126,6 @@ export interface RecordInput {
   note?: string;
   refund_of?: string | null;
   source_id?: string | null;
-  meal_kcal?: number | null;
 }
 
 export interface RepaymentInput {
@@ -361,6 +362,10 @@ export type PageName =
   | 'records'
   | 'record'
   | 'recognition'
+  | 'statement'
+  | 'reconcile'
+  | 'batches'
+  | 'batch'
   | 'books'
   | 'taxonomy'
   | 'budget'

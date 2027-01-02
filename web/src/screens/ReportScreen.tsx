@@ -1,5 +1,4 @@
 import { HelpBubble } from '../components/HelpBubble';
-import { MealReport } from '../components/MealReport';
 import { DatePicker } from '../components/DatePicker';
 import { useEffect, useMemo, useState } from 'react';
 import { DailyTrend } from '../components/DailyTrend';
@@ -202,7 +201,6 @@ export function ReportScreen() {
           <ValueRows rows={dimensionRows} currency={currency} onSelect={selectDimension} />
         )}
       </section>)}
-      {visibleSummary && <MealReport rows={rangeRecords} book={book} />}
       {visibleSummary?.other_currencies?.length ? <InlineNotice><strong>其他币种未折算</strong>{visibleSummary.other_currencies.map((item) => <div key={item.currency}>{item.currency === 'CNY' ? '人民币' : item.currency}：收入 {formatMoney(item.income, item.currency)}，支出 {formatMoney(item.expense, item.currency)}</div>)}</InlineNotice> : null}
       <Sheet open={periodOpen} onClose={() => setPeriodOpen(false)} title="选择统计时段" footer={<Button size="large" disabled={Boolean(draftError)} onClick={() => applyPeriod(draft)}>应用时段</Button>}>
         <div className="ro-period-options" role="group" aria-label="时段类型">{periods.map(item => (

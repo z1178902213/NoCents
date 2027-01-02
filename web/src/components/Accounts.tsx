@@ -10,6 +10,8 @@ import { ChoiceField } from './ChoiceField';
 import { GoldFields } from './GoldAccount';
 import { goldChange } from '../utils/goldTrade';
 import { Button, Field, Sheet } from './ui';
+import { BalanceAnchor } from './BalanceAnchor';
+import { anchorUpdate, validAnchorDate, validBalance } from '../utils/statements';
 
 type EditorType = AccountType | 'gold';
 export const accountTypes: { id: EditorType; name: string }[] = [
@@ -60,6 +62,9 @@ export function AccountEditor({ editing, onClose, onDeleted = onClose }: {
     credit_limit: card?.credit_limit ?? '',
   });
   const [grams, setGrams] = useState(gold?.grams ?? '');
+  const [anchorDate, setAnchorDate] = useState(card?.anchor_date || '');
+  const [anchorBalance, setAnchorBalance] = useState(card?.anchor_balance || '');
+  const anchor = anchorUpdate(card ?? {}, anchorDate, anchorBalance);
   const [tradePrice, setTradePrice] = useState('');
   const [tradeSupport, setTradeSupport] = useState<boolean>();
   const [tail, setTail] = useState(cardName?.tail ?? '');
@@ -83,7 +88,7 @@ export function AccountEditor({ editing, onClose, onDeleted = onClose }: {
   const validLimit = form.type !== 'credit' || !form.credit_limit || /^\+?(?:\d+(?:\.\d*)?|\.\d+)$/.test(form.credit_limit);
   const title = cardNameInput(form.name, form.type, tail, editing?.name);
   const canSave = isGold ? change.validGrams && change.validPrice && form.name.trim().length <= 100
-    : Boolean(title.name) && !title.error && validOpening && validLimit;
+    : Boolean(title.name) && !title.error && validOpening && validLimit && validBalance(anchorBalance) && validAnchorDate(anchorDate);
   const figures = form.type === 'credit' && validLimit && validOpening
     ? creditFigures(form.credit_limit, used, card) : null;
   const save = async () => {
@@ -97,6 +102,7 @@ export function AccountEditor({ editing, onClose, onDeleted = onClose }: {
         const limit = form.type === 'credit' ? form.credit_limit : editing && 'credit_limit' in editing ? editing.credit_limit : '';
         const payload = {
           ...form, type: form.type, name: title.name,
+          ...anchor,
           opening_balance: figures?.opening ?? (form.opening_balance || '0').replace(/\.$/, ''),
           credit_limit: (limit || '0').replace(/\.$/, ''),
         };
@@ -163,6 +169,15 @@ export function AccountEditor({ editing, onClose, onDeleted = onClose }: {
                 <strong>{figures && form.credit_limit ? formatMoney(figures.available, form.currency) : '—'}</strong>
               </output>
             </> : <Field label="期初余额" error={validOpening ? undefined : '请输入有效的十进制金额，可为负数'}><input inputMode="decimal" aria-invalid={!validOpening} value={form.opening_balance} onChange={(event) => setForm((previous) => ({ ...previous, opening_balance: event.target.value }))} placeholder="0.00" /></Field>}
+            {card && 'anchor_date' in card && <>
+              <BalanceAnchor date={anchorDate} balance={anchorBalance} change={(date, balance) => {
+                setAnchorDate(date);
+                setAnchorBalance(balance);
+              }} />
+              {'anchor_date' in anchor && <p className="confirm-copy">{anchorDate
+                ? '保存后，基准日及更早的补账不再改变当前余额。'
+                : '清除后，账户余额将从期初开始按全部流水重算。'}</p>}
+            </>}
           </>}
           {editing && <Button variant="danger" onClick={() => setConfirmDelete(true)}>删除账户</Button>}
         </fieldset>

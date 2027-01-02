@@ -11,9 +11,10 @@ from typing import Any, Iterable
 
 from fastapi import HTTPException
 
+from .account_balances import account_totals
 from .config import get_data_dir
 from .db import utc_now
-from .models import MAX_MEAL_KCAL, valid_transaction_time
+from .models import valid_transaction_time
 from .money import ZERO, date_only, decimal_value, money_text, normalize_date
 from .receipt_dates import parse_date_context
 from .receipt_accounts import bind_confirmed_accounts
@@ -37,7 +38,6 @@ RECORD_FIELDS = (
     "images",
     "merchant",
     "note",
-    "meal_kcal",
     "refund_of",
     "source_id",
 )
@@ -141,9 +141,6 @@ def validate_record(
     kind = payload.get("type", "expense")
     if kind not in {"expense", "income", "transfer", "refund"}:
         raise bad_request("账目类型无效")
-    meal_kcal = payload.get("meal_kcal") if kind == "expense" else None
-    if meal_kcal is not None and (type(meal_kcal) is not int or not 1 <= meal_kcal <= MAX_MEAL_KCAL):
-        raise bad_request(f"餐食热量需为 1 至 {MAX_MEAL_KCAL} 的整数千卡")
     title = str(payload.get("title") or "").strip()
     if not title:
         raise bad_request("标题不能为空")
@@ -280,7 +277,6 @@ def validate_record(
         "items": items,
         "images": images,
         "merchant": str(payload.get("merchant") or "").strip(),
-        "meal_kcal": meal_kcal,
         "note": str(payload.get("note") or "").strip(),
         "refund_of": refund_of,
         "source_id": str(payload.get("source_id")).strip() if payload.get("source_id") else None,
@@ -401,8 +397,8 @@ def save_record(
             INSERT INTO records (
                 id,book_id,type,title,amount,currency,date,transaction_time,account_id,to_account_id,to_amount,
                 category_id,additional_category_ids_json,tags_json,items_json,images_json,
-                merchant,note,refund_of,source_id,created_at,meal_kcal
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                merchant,note,refund_of,source_id,created_at
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,
             (
                 data["id"], book_id, data["type"], data["title"], data["amount"], data["currency"],
@@ -410,7 +406,7 @@ def save_record(
                 data["category_id"], json.dumps(data["additional_category_ids"], ensure_ascii=False),
                 json.dumps(data["tags"], ensure_ascii=False),
                 json.dumps(data["items"], ensure_ascii=False), json.dumps(data["images"], ensure_ascii=False),
-                data["merchant"], data["note"], data["refund_of"], data["source_id"], data["created_at"], data["meal_kcal"],
+                data["merchant"], data["note"], data["refund_of"], data["source_id"], data["created_at"],
             ),
         )
     except sqlite3.IntegrityError as error:
@@ -479,9 +475,10 @@ def save_batch(
 
 
 def update_record(
-    connection: sqlite3.Connection, book_id: str, record_id: str, changes: dict[str, Any]
+    connection: sqlite3.Connection, book_id: str, record_id: str, changes: dict[str, Any], *, within_transaction: bool = False,
 ) -> dict[str, Any]:
-    connection.execute("BEGIN IMMEDIATE")
+    if not within_transaction:
+        connection.execute("BEGIN IMMEDIATE")
     row = find_record(connection, book_id, record_id)
     if row is None:
         raise HTTPException(status_code=404, detail="账目不存在")
@@ -497,7 +494,7 @@ def update_record(
         """
         UPDATE records SET type=?,title=?,amount=?,currency=?,date=?,transaction_time=?,account_id=?,to_account_id=?,
             to_amount=?,category_id=?,additional_category_ids_json=?,tags_json=?,items_json=?,images_json=?,merchant=?,note=?,
-            refund_of=?,source_id=?,meal_kcal=? WHERE id=? AND book_id=?
+            refund_of=?,source_id=? WHERE id=? AND book_id=?
         """,
         (
             data["type"], data["title"], data["amount"], data["currency"], data["date"], data["transaction_time"],
@@ -505,16 +502,18 @@ def update_record(
             json.dumps(data["additional_category_ids"], ensure_ascii=False),
             json.dumps(data["tags"], ensure_ascii=False), json.dumps(data["items"], ensure_ascii=False),
             json.dumps(data["images"], ensure_ascii=False), data["merchant"], data["note"],
-            data["refund_of"], data["source_id"], data["meal_kcal"], record_id, book_id,
+            data["refund_of"], data["source_id"], record_id, book_id,
         ),
     )
-    connection.commit()
+    if not within_transaction:
+        connection.commit()
     updated = find_record(connection, book_id, record_id)
     return record_to_dict(updated)
 
 
-def delete_record(connection: sqlite3.Connection, book_id: str, record_id: str) -> None:
-    connection.execute("BEGIN IMMEDIATE")
+def delete_record(connection: sqlite3.Connection, book_id: str, record_id: str, *, within_transaction: bool = False) -> None:
+    if not within_transaction:
+        connection.execute("BEGIN IMMEDIATE")
     row = find_record(connection, book_id, record_id)
     if row is None:
         raise HTTPException(status_code=404, detail="账目不存在")
@@ -527,9 +526,11 @@ def delete_record(connection: sqlite3.Connection, book_id: str, record_id: str) 
         "SELECT 1 FROM records WHERE book_id=? AND advance_id=? LIMIT 1", (book_id, record_id)
     ).fetchone():
         raise bad_request("请先删除关联的还款或收款")
-    _retire_candidates(connection, book_id, row["source_id"])
+    if not within_transaction:
+        _retire_candidates(connection, book_id, row["source_id"])
     connection.execute("DELETE FROM records WHERE id=? AND book_id=?", (record_id, book_id))
-    connection.commit()
+    if not within_transaction:
+        connection.commit()
 
 
 def list_records(
@@ -592,21 +593,7 @@ def accounts_with_balances(connection: sqlite3.Connection, book_id: str) -> list
     accounts = connection.execute(
         "SELECT * FROM accounts WHERE book_id=? ORDER BY created_at,id", (book_id,)
     ).fetchall()
-    balances = {row["id"]: decimal_value(row["opening_balance"]) for row in accounts}
-    records = connection.execute("SELECT * FROM records WHERE book_id=?", (book_id,)).fetchall()
-    for row in records:
-        amount = decimal_value(row["amount"])
-        account_id = row["account_id"]
-        target_id = row["to_account_id"]
-        if row["type"] in {"income", "refund"} and account_id in balances:
-            balances[account_id] += amount
-        elif row["type"] == "expense" and account_id in balances:
-            balances[account_id] -= amount
-        elif row["type"] == "transfer":
-            if account_id in balances:
-                balances[account_id] -= amount
-            if target_id in balances:
-                balances[target_id] += decimal_value(row["to_amount"] or row["amount"])
+    balances = account_totals(connection, book_id, accounts)
     result = []
     for row in accounts:
         balance = balances[row["id"]]
@@ -623,6 +610,8 @@ def accounts_with_balances(connection: sqlite3.Connection, book_id: str) -> list
                 "icon": row["icon"],
                 "opening_balance": money_text(row["opening_balance"]),
                 "credit_limit": money_text(row["credit_limit"]),
+                "anchor_date": row["anchor_date"],
+                "anchor_balance": row["anchor_balance"],
                 "balance": money_text(balance),
                 "available_credit": money_text(available),
             }

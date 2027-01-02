@@ -25,7 +25,7 @@ from .config import get_data_dir
 from .db import get_connection
 from .ledger import book_to_dict, list_records, normalize_currency, require_book, save_batch
 from .money import decimal_value, money_text, normalize_date
-from .models import ImportCommit, MAX_MEAL_KCAL, valid_transaction_time
+from .models import ImportCommit, valid_transaction_time
 
 router = APIRouter()
 
@@ -45,7 +45,6 @@ HEADER_ALIASES = {
     "currency": {"币种", "货币", "currency"},
     "tags": {"标签", "项目", "项目标签", "tags"},
     "merchant": {"商家", "商户", "交易对方", "merchant"},
-    "meal_kcal": {"餐食热量（千卡）", "热量（千卡）", "餐食热量", "meal_kcal"},
     "note": {"备注", "说明", "注释", "note"},
     "refund_of": {"退款原记录", "退款原记录id"},
     "source_id": {"来源id", "sourceid"},
@@ -336,16 +335,8 @@ def parse_sheet(
             exported_id = _cell_text(row, mapping, "id")
             if exported_id:
                 id_map[exported_id] = new_id
-            kcal_text = _cell_text(row, mapping, "meal_kcal")
-            meal_kcal = None
-            if kind == "expense" and kcal_text:
-                if re.fullmatch(r"[0-9]{1,5}", kcal_text) and 1 <= int(kcal_text) <= MAX_MEAL_KCAL:
-                    meal_kcal = int(kcal_text)
-                else:
-                    warnings.append(f"第{row_number}行餐食热量无效，已留空")
             record = {
                 "id": new_id,
-                "meal_kcal": meal_kcal,
                 "type": kind,
                 "title": title,
                 "amount": money_text(amount),
@@ -458,7 +449,7 @@ def import_commit(book_id: str, payload: ImportCommit):
 EXPORT_HEADERS = [
     "日期", "收支类型", "收支账户", "转入账户", "商品类别", "商品名称", "金额", "转入金额",
     "币种", "标签", "商家", "备注", "退款原记录", "来源ID", "账目ID", "图片", "商品明细",
-    "餐食热量（千卡）", "关联分类", "交易时间",
+    "关联分类", "交易时间",
 ]
 
 
@@ -483,7 +474,7 @@ def _export_rows(connection: sqlite3.Connection, book_id: str) -> list[list[Any]
             record["title"], record["amount"], record["to_amount"] or "", record["currency"],
             ",".join(record["tags"]), record["merchant"], record["note"], record["refund_of"] or "",
             record["source_id"] or "", record["id"], json.dumps(record["images"], ensure_ascii=False),
-            json.dumps(record["items"], ensure_ascii=False), record["meal_kcal"],
+            json.dumps(record["items"], ensure_ascii=False),
             _category_cell([categories.get(key, key) for key in record["additional_category_ids"]]),
             record["transaction_time"] or "",
         ])

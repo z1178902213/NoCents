@@ -116,7 +116,8 @@ function WeekBars({ week, field }: { week: ReturnType<typeof recentWeek>; field:
 }
 
 export function HomeScreen({ active = true }: { active?: boolean }) {
-  const { launcher, book, accounts, receivables, gold, records, loading, connection, connectionMessage, navigate, startRecognition, preferences, exitDemo, notify } = useApp();
+  const { launcher, book, accounts, receivables, gold, records, loading, connection, connectionMessage, navigate, recognizeImages,
+    statements, preferences, exitDemo, notify } = useApp();
   const [today, setToday] = useState(todayISO);
   useLayoutEffect(() => active ? watchLocalDay(setToday) : undefined, [active]);
   const thisMonth = today.slice(0, 7);
@@ -146,7 +147,7 @@ export function HomeScreen({ active = true }: { active?: boolean }) {
   const foreignCurrencies = [...new Set(accounts.map(account => account.currency).concat(gold.length ? ['CNY'] : []).filter(unit => unit !== currency))];
   const openManual = () => book ? setManualOpen(true) : navigate('books', 'new');
   const pickImages = () => book
-    ? void picker.pick(startRecognition, () => fileInput.current?.click(), message => notify(message, 'error'))
+    ? void picker.pick(recognizeImages, () => fileInput.current?.click(), message => notify(message, 'error'))
     : navigate('books', 'new');
   const net = ready && summary ? overviewNet(summary.balance) : null;
   const total = connected && book && !loading ? accountTotal([...accounts, ...receivables], currency, gold) : null;
@@ -227,6 +228,18 @@ export function HomeScreen({ active = true }: { active?: boolean }) {
         {connection === 'offline' && !preferences.demoMode && <InlineNotice tone="warning"><CloudOff size={20} /><span>{connectionMessage || '暂时连不上服务器'}，账目尚未加载。</span><Button size="small" variant="ghost" onClick={() => navigate('server')}>去连接</Button></InlineNotice>}
         {error && <InlineNotice tone="error"><span>{error}</span><Button size="small" variant="ghost" onClick={reload}>重试</Button></InlineNotice>}
         <PendingImages active={active} />
+        {statements.pending.length > 0 && <div className="ro-pending pending-banner">
+          <button className="home-pending pending-open" type="button" onClick={() => statements.pending.length === 1
+            ? navigate('batch', statements.pending[0].id) : navigate('batches')}>
+            <span className="ro-pending-copy">
+              <strong>{statements.pending.length === 1
+                ? (statements.pending[0].mode === 'reconcile' ? '智能对账' : '批量补账')
+                : statements.pending.length + ' 个记账批次待处理'}</strong>
+              {statements.pending.length === 1 && <span>{statements.pending[0].message || '查看批次'}</span>}
+            </span>
+            <span className="ro-pending-action ledger-task-arrow"><ChevronRight size={18} aria-hidden /></span>
+          </button>
+        </div>}
 
         {emptyLedger && <section className="ro-card home-empty ledger-empty">
           <EmptyLedgerArtwork />

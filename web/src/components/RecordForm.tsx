@@ -1,6 +1,5 @@
 import { FundSwitch } from './FundSwitch';
 import { ReceiptItemsEditor } from './ReceiptItems';
-import { isFoodCategory } from '../utils/achievements';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Camera, ChevronDown, ImagePlus, Plus, X } from 'lucide-react';
 import { useApp } from '../AppContext';
@@ -77,7 +76,6 @@ export function RecordFields({ value, onChange, onDateSelected, onTimeSelected, 
 }) {
   const { book, accounts, notify } = useApp();
   const [more, setMore] = useState(Boolean(value.merchant || value.note || value.tags.length));
-  const [hasEstimate] = useState(Boolean(value.meal_kcal));
   const update = <K extends keyof RecordInput>(key: K, next: RecordInput[K]) => onChange({ ...value, [key]: next });
   const isTransfer = value.type === 'transfer';
   const fromAccount = accounts.find((item) => item.id === value.account_id);
@@ -192,16 +190,6 @@ export function RecordFields({ value, onChange, onDateSelected, onTimeSelected, 
         <RecordCategoryFields categories={book?.categories ?? []} value={value} onChange={onChange}
           invalid={invalidField === 'category_id'} />
       )}
-      {value.type === 'expense' && value.fund_flow !== 'advance' && (hasEstimate || more || (book && isFoodCategory(book, value.category_id))) &&
-        <Field label="估算热量（千卡）">
-          <input value={value.meal_kcal ?? ''} inputMode="numeric" placeholder="未估算" maxLength={5}
-            onChange={e => {
-              const digits = e.target.value.replace(/\D/g, '');
-              if (!digits) update('meal_kcal', null);
-              else if (Number(digits) > 0 && Number(digits) <= 10000) update('meal_kcal', Number(digits));
-              else notify('热量可填 1 至 10000 千卡', 'error');
-            }} />
-        </Field>}
       <button className="text-button more-fields-button" aria-expanded={more} type="button" onClick={() => setMore((value) => !value)}>
         {isTransfer ? '商家与备注' : '标签、商家与备注'} <ChevronDown size={18} className={more ? 'rotate' : ''} />
       </button>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AccountRecord, Book } from '../types';
-import { achievements, levelInfo, levelXP, mealStats, mealTitle, ranks, rankTheme } from '../utils/achievements';
+import { achievements, levelInfo, levelXP, ranks, rankTheme } from '../utils/achievements';
 
 const book: Book = { id: 'a', currency: 'CNY', name: '模拟', tags: [], budget: '100',
   categories: [{ id: 'f', name: '餐饮' }, { id: 'n', name: '面馆', parent_id: 'f' }, { id: 's', name: '购物' }] };
@@ -10,6 +10,12 @@ function row(extra: Partial<AccountRecord> = {}): AccountRecord {
 }
 
 describe('记账成就', () => {
+  it('旧备份中的估算值不影响徽章，仍按分类记录餐饮天数', () => {
+    const old = { ...row(), meal_kcal: 630 };
+    const stats = achievements([old], book, '2026-01-01');
+    expect(stats.badges.map(b => b.key)).not.toContain('taste');
+    expect(stats.badges.find(b => b.key === 'mealDays')?.value).toBe(1);
+  });
   it('等级头衔各有配色，跨档才换色', () => {
     expect(new Set(ranks.map(([start]) => rankTheme(start).color)).size).toBe(ranks.length);
     for (let i=1; i<ranks.length; i++) {
@@ -39,7 +45,7 @@ describe('记账成就', () => {
   it('每个系列五级，周年按第一笔收支的日历日期计算，闰日顺延到平年二月底', () => {
     const old = [row({date:'2020-02-29'})];
     const info = achievements(old, book, '2023-02-28');
-    expect(info.total).toBe(75);
+    expect(info.total).toBe(70);
     expect(info.badges.every(b => b.tiers.length === 5)).toBe(true);
     const years = info.badges.find(b => b.key === 'anniversary')!;
     expect(years.level).toBe(3);
@@ -63,23 +69,5 @@ describe('记账成就', () => {
     expect(earned({})).toBe('2026-01-01');
     expect(earned({ currency:'USD' })).toBeUndefined();
     expect(earned({ date:'2026-01-02' })).toBeUndefined();
-  });
-});
-describe('餐饮足迹', () => {
-  it('未估算餐食只计入餐饮占比，跨币种、退款和垫付不计', () => {
-    const entries = [row(), row({ meal_kcal:600 }), row({ category_id:'s', amount:'60' }),
-      row({ type:'transfer' }), row({ type:'refund' }), row({ currency:'USD', meal_kcal:500 }), row({ book_id:'b' })];
-    expect(mealStats(entries,book)).toMatchObject({ share:0.4, kcal:600, perUnit:30, title:'实惠饭搭子' });
-    expect(mealStats([row()], book).perUnit).toBeNull();
-    expect(mealStats([], book).share).toBe(0);
-    expect(mealStats(entries, { ...book, currency:'USD' }).title).toBeUndefined();
-  });
-  it('混合小票只统计餐饮部分', () => {
-    const r = row({ items:[{title:'面', category_id:'n', amount:'8'}, {title:'纸', category_id:'s', amount:'12'}] });
-    expect(mealStats([r],book).share).toBe(0.4);
-    expect(mealStats([{ ...r, meal_kcal:400 }],book)).toMatchObject({ share:0.4, perUnit:50 });
-  });
-  it('称号按区间切换', () => {
-    expect([14.99,15,30,50].map(mealTitle)).toEqual(['精致品鉴家','烟火美食家','实惠饭搭子','能量魔术师']);
   });
 });

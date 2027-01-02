@@ -4,6 +4,7 @@ import { useApp } from '../AppContext';
 import { realApi } from '../api/client';
 import { onImageCacheCleared, type ImageHandle } from '../api/imageCache';
 import { IconButton, Sheet } from './ui';
+import { sourceScrollTop } from '../utils/statements';
 
 export function SmartImage({ src, alt, className = '', readablePortrait = false, fullSize = false, lazy = false, onFailure }: {
   src: string; alt: string; className?: string; readablePortrait?: boolean; fullSize?: boolean; lazy?: boolean; onFailure?: () => void;
@@ -78,13 +79,20 @@ export function SmartImage({ src, alt, className = '', readablePortrait = false,
   </>;
 }
 
-export function ImageGrid({ images, title = '账目图片', className = '', compact = false, featured = false, onRemove }: { images: string[]; title?: string; className?: string; compact?: boolean; featured?: boolean; onRemove?: (index: number) => void }) {
+export function ImageGrid({ images, title = '账目图片', className = '', compact = false, featured = false, onRemove, focusY }: { images: string[]; title?: string; className?: string; compact?: boolean; featured?: boolean; onRemove?: (index: number) => void; focusY?: number }) {
   const [selected, setSelected] = useState<number | null>(null);
   const [zoomed, setZoomed] = useState(false);
   const [pageZoomed, setPageZoomed] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
   const [retry, setRetry] = useState(0);
   const strip = useRef<HTMLDivElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const locate = useCallback(() => {
+    const el = stage.current;
+    const img = el?.querySelector('img');
+    if (el && img && focusY != null) el.scrollTop = sourceScrollTop(focusY, img.clientHeight, el.clientHeight);
+  }, [focusY]);
+  useEffect(() => { if (focusY != null) locate(); }, [zoomed, focusY, locate]);
   const [stripReady, setStripReady] = useState(false);
   useEffect(() => {
     if (!featured || images.length < 2 || stripReady) return;
@@ -160,10 +168,16 @@ export function ImageGrid({ images, title = '账目图片', className = '', comp
       <Sheet className="ledger-image-sheet" open={selected !== null} onClose={() => setSelected(null)} title={title} wide>
         {selected !== null && images[selected] && (
           <div className="image-viewer">
-            <div key={selected} className={`ledger-image-stage ${zoomed ? 'is-zoomed' : ''}`} tabIndex={zoomed ? 0 : undefined}
+            <div key={selected} ref={stage} onLoadCapture={focusY == null ? undefined : locate}
+              className={`ledger-image-stage ${zoomed ? 'is-zoomed' : ''}`} tabIndex={zoomed ? 0 : undefined}
               style={{ touchAction: zoomed || pageZoomed ? 'auto' : 'pan-y pinch-zoom' }}
               onTouchStart={startSwipe} onTouchCancel={() => { touchStart.current = null; }} onTouchEnd={finishSwipe}>
-              <SmartImage key={retry} src={images[selected]} alt={`${title} ${selected + 1}`} fullSize readablePortrait onFailure={imageFailed} />
+              {focusY != null && focusY >= 0 && focusY <= 1
+                ? <div className="stmt-image-location">
+                  <SmartImage key={retry} src={images[selected]} alt={title} fullSize onFailure={imageFailed} />
+                  <span aria-hidden style={{ top: focusY * 100 + '%' }} />
+                </div>
+                : <SmartImage key={retry} src={images[selected]} alt={`${title} ${selected + 1}`} fullSize readablePortrait onFailure={imageFailed} />}
               {unavailable && <span className="ledger-image-error" role="status">原图加载失败</span>}
             </div>
               <div className="viewer-actions">

@@ -17,6 +17,7 @@ from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 
 from .ai import AIWorker
+from .statement_worker import StatementWorker
 from .config import get_data_dir
 from .db import connect, database_path, init_db
 from .models import valid_transaction_time
@@ -192,6 +193,7 @@ async def restore_backup(request: Request, file: UploadFile = File(...)):
 
             worker = request.app.state.ai_worker
             worker.shutdown()
+            request.app.state.statement_worker.shutdown()
             try:
                 with _RESTORE_LOCK:
                     _checkpoint_current_database()
@@ -266,4 +268,6 @@ async def restore_backup(request: Request, file: UploadFile = File(...)):
             finally:
                 request.app.state.ai_worker = AIWorker()
                 request.app.state.ai_worker.recover()
+                request.app.state.statement_worker = StatementWorker()
+                request.app.state.statement_worker.recover()
     return {"ok": True}

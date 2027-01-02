@@ -85,7 +85,6 @@ export function RecordDetailScreen() {
           {others.length > 0 && <div><span>关联分类</span><strong>{others.map(categoryName).join('、')}</strong></div>}
           {record.advance_party && <div><span>{loan ? '出借人' : '垫付对象'}</span><strong>{record.advance_party}</strong></div>}
           {principal && <div><span>{loan ? '尚待归还' : '尚待收回'}</span><strong>{formatMoney(due, record.currency)}</strong></div>}
-          {record.type === 'expense' && !!record.meal_kcal && <div><span>餐食热量</span><strong>约 {record.meal_kcal} 千卡</strong></div>}
           {!special && record.type === 'transfer' && record.to_amount && <div><span>实际转入</span><strong>{formatMoney(record.to_amount, targetAccount?.currency || record.currency)}</strong></div>}
           {record.merchant && <div><span>商家</span><strong>{record.merchant}</strong></div>}
           {record.note && <div><span>备注</span><strong>{record.note}</strong></div>}

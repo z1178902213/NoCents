@@ -90,7 +90,7 @@ export class RealApi implements BusinessApi {
     };
   }
 
-  private async request<T>(path: string, init: RequestInit = {}, json = true, binaryResponse = false): Promise<T> {
+  protected async request<T>(path: string, init: RequestInit = {}, json = true, binaryResponse = false): Promise<T> {
     let response: Response;
     try {
       response = await fetch(`${this.server}/api${path}`, {

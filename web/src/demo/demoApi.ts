@@ -282,7 +282,6 @@ export class DemoApi implements BusinessApi {
         record.advance_party = input.advance_party?.trim() || '';
         if (!paid) {
           record.type = 'transfer';
-          record.meal_kcal = null;
           record.to_account_id = loan ? input.account_id : system.id;
           record.to_amount = input.amount;
           record.advance_original_items = record.items;

@@ -2,6 +2,8 @@ import { useLauncherIcon } from './api/launcherIcon';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { realApi } from './api/client';
+import { useStatements } from './api/useStatements';
+import { preferStatement } from './utils/statementImages';
 import { readBookData, readMainData, type SummaryQuery } from './api/mainRefresh';
 import { deletePendingRecognition, listPendingRecognitions, pendingFiles, savePendingRecognition } from './api/offline';
 import type { BusinessApi } from './api/client';
@@ -68,6 +70,9 @@ interface AppContextValue {
   summaryQueries: Map<PageName, SummaryQuery>;
   enterDemo: () => void;
   exitDemo: () => void;
+  statements: ReturnType<typeof useStatements>;
+  startStatement: (files: File[], task?: RecognitionTask, note?: string) => void;
+  recognizeImages: (files: File[]) => Promise<void>;
   startRecognition: (files: File[], note?: string, existingImages?: string[], previousTaskId?: string) => Promise<void>;
   updateRecognitionTask: (task: RecognitionTask) => void;
   finishRecognitionTasks: (tasks: RecognitionTask[]) => void;
@@ -517,6 +522,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [api, book, dismissBookSources, navigate, notify, preferences.demoMode, replaceDraft, tasks, updateRecognitionTask],
   );
 
+  const statements = useStatements(book?.id || '', preferences, route, finishRecognitionTasks);
+  const startStatement = useCallback((files: File[], task?: RecognitionTask, note?: string) => {
+    if (!book || book.id !== bookRef.current || (task && task.book_id !== book.id)) return;
+    const id = newId();
+    if (statements.begin({ id, files, task, note })) navigate('statement', id);
+  }, [book, navigate, statements.begin]);
+  const recognizeImages = useCallback(async (files: File[]) => {
+    const origin = routeRef.current;
+    const useBatch = !!statements.api && await preferStatement(files);
+    if (origin !== routeRef.current || bookRef.current !== book?.id) return;
+    if (useBatch) startStatement(files);
+    else await startRecognition(files);
+  }, [book?.id, statements.api, startStatement, startRecognition]);
+
   const backgroundTaskIds = tasks.filter(item =>
     !item.id.startsWith('local-') && (item.status === 'queued' || item.status === 'processing') &&
     !(route.name === 'recognition' && item.id === route.id)
@@ -575,6 +594,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     summaryQueries,
     enterDemo,
     exitDemo,
+    statements,
+    startStatement,
+    recognizeImages,
     startRecognition,
     updateRecognitionTask,
     finishRecognitionTasks,
@@ -586,7 +608,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     notify,
   }), [launcher, api, preferences, updatePreferences, books, book, accounts, rememberAccount, receivables, gold, records, tasks, pendingCount,
     loading, connection, connectionMessage, navigate, goBack, switchBook, refreshBooks, refreshBook, refreshMain, summaryQueries,
-    enterDemo, exitDemo, startRecognition, updateRecognitionTask, finishRecognitionTasks, drafts,
+    enterDemo, exitDemo, statements, startStatement, recognizeImages, startRecognition, updateRecognitionTask, finishRecognitionTasks, drafts,
     dismissedSources, dismissSources, toast, dismissToast, notify]);
 
   return <SharedContext.Provider value={shared}><RouteView route={route}>{children}</RouteView></SharedContext.Provider>;

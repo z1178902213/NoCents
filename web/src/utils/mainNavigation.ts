@@ -2,6 +2,9 @@ import type { MainPage, PageName, Route } from '../types';
 
 type HistoryEntry = { route: Route; scrollY: number };
 export function historyAfterNavigation(stack: HistoryEntry[], current: Route, next: Route, scrollY: number): HistoryEntry[] {
+  if (next.name === 'batch' && (current.name === 'statement' || current.name === 'reconcile')) {
+    return stack.at(-1)?.route.name === 'recognition' ? [] : stack;
+  }
   // Every import starts an independent review. Returning from a finished
   // review's "查看流水" must also skip the task that led there.
   if (next.name === 'home' || next.name === 'recognition' ||

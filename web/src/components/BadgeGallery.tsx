@@ -9,7 +9,7 @@ import { icons as avatars } from '../api/launcherIcon';
 // Columns in medal-symbols.png, with rows for locked and levels I–V.
 const symbols: Record<Badge['key'], number> = {
   first: 0, week: 1, anniversary: 2, days: 3, months: 4, full: 5, both: 6, income: 7,
-  money: 8, paper: 9, category: 10, tag: 11, taste: 12, mealDays: 13, settled: 14,
+  money: 8, paper: 9, category: 10, tag: 11, mealDays: 13, settled: 14,
 };
 const metals = ['未解锁', '赤铜', '白银', '鎏金', '黑曜', '典藏'];
 let formatter: Intl.NumberFormat | undefined;
